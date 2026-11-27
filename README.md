@@ -86,3 +86,7 @@ M2 đọc mã nguồn từ kho M1, xác định đường biên dịch, dựng c
 ## Đóng góp và giấy phép
 
 Quy trình phát triển nằm trong [`CONTRIBUTING.md`](CONTRIBUTING.md). Kho mã được phân phối theo [Giấy phép MIT](LICENSE).
+
+## M3: so khớp tham chiếu có giám sát
+
+Xem [kế hoạch và hướng dẫn chạy M3](docs/m3_execution_plan_vi.md) để biết cách tạo nhãn, đặc trưng, chia tập theo bài, huấn luyện và xuất predictions. Lệnh mới: `python scripts/run_m3_supervised.py --help`. Các kết quả chưa có nhãn do người kiểm tra được ghi nhận là thực nghiệm chưa hoàn tất giao thức đánh giá của đề.

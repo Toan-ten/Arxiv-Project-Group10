@@ -1,0 +1,454 @@
+"""Publication-scoped supervised matching with explicit label provenance."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import math
+import platform
+import random
+import re
+import time
+import unicodedata
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any
+
+import joblib
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+import sklearn
+from rapidfuzz.fuzz import ratio
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+FEATURES = (
+    "title_exact",
+    "title_jaccard",
+    "title_ratio",
+    "author_jaccard",
+    "year_exact",
+    "year_near",
+    "title_missing",
+    "authors_missing",
+    "year_missing",
+)
+
+
+def normalize(value: Any) -> str:
+    """Normalize Unicode text and bounded TeX formatting for lexical comparison."""
+    text = unicodedata.normalize("NFKD", str(value or "")).casefold()
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = re.sub(r"\\[a-zA-Z]+", " ", text)
+    return " ".join(re.findall(r"[^\W_]+", text, flags=re.UNICODE))
+
+
+def _authors(value: Any) -> set[str]:
+    if not value:
+        return set()
+    if isinstance(value, str):
+        value = re.split(r"\s+and\s+|;", value)
+    return {normalize(x).split()[-1] for x in value if normalize(x)}
+
+
+def _jaccard(left: set, right: set) -> float:
+    return len(left & right) / len(left | right) if left and right else 0.0
+
+
+def _year(value: Any) -> int | None:
+    match = re.match(r"^(\d{4})(?:\D|$)", str(value or ""))
+    return int(match[1]) if match else None
+
+
+def features(entry: dict, ref: dict) -> list[float]:
+    """Compute pair features without labels, citation IDs, or publication IDs."""
+    a, b = normalize(entry.get("title")), normalize(ref.get("ref_title"))
+    aa, ab = _authors(entry.get("authors")), _authors(ref.get("ref_authors"))
+    ya, yb = _year(entry.get("year")), _year(ref.get("ref_submission_date"))
+    return [
+        float(bool(a and b) and a == b),
+        _jaccard(set(a.split()), set(b.split())),
+        ratio(a, b) / 100 if a and b else 0.0,
+        _jaccard(aa, ab),
+        float(ya is not None and yb is not None and ya == yb),
+        float(ya is not None and yb is not None and abs(ya - yb) <= 1),
+        float(not a or not b),
+        float(not aa or not ab),
+        float(ya is None or yb is None),
+    ]
+
+
+def automatic_label(entry: dict, refs: list[dict]) -> tuple[str | None, str]:
+    """Assign weak labels using identifiers or unique conservative title rules."""
+    url = str(entry.get("url") or "")
+    identifiers = set(
+        re.findall(
+            r"(?:arxiv\.org/(?:abs|pdf)/|arxiv:)(\d{4}\.\d{4,5}|[a-z-]+/\d{7})",
+            url,
+            re.IGNORECASE,
+        )
+    )
+    found = [r["ref_arxiv_id"] for r in refs if r["ref_arxiv_id"] in identifiers]
+    if len(set(found)) == 1:
+        return found[0], "arxiv_url"
+    title = normalize(entry.get("title"))
+    exact = [
+        r["ref_arxiv_id"]
+        for r in refs
+        if title and title == normalize(r.get("ref_title"))
+    ]
+    if len(exact) == 1:
+        return exact[0], "unique_title_exact"
+    scores = sorted(
+        [
+            (
+                ratio(title, normalize(r.get("ref_title"))) / 100
+                if title and r.get("ref_title")
+                else 0.0,
+                r,
+            )
+            for r in refs
+        ],
+        key=lambda x: (-x[0], x[1]["ref_arxiv_id"]),
+    )
+    if scores:
+        top, ref = scores[0]
+        margin = top - (scores[1][0] if len(scores) > 1 else 0.0)
+        author = _jaccard(
+            _authors(entry.get("authors")), _authors(ref.get("ref_authors"))
+        )
+        if top >= 0.96 and margin >= 0.08 and author >= 0.5:
+            return ref["ref_arxiv_id"], "title_author_rule"
+    return None, "no_rule_match"
+
+
+def reciprocal_rank(candidates: list[str], truth: str | None) -> float:
+    """Score every labeled entry; a null truth contributes zero to MRR@5."""
+    if truth is None or truth not in candidates[:5]:
+        return 0.0
+    return 1.0 / (candidates[:5].index(truth) + 1)
+
+
+def _read(path: Path) -> list[dict]:
+    if path.is_dir():
+        paths = sorted(path.glob("*.parquet"))
+        if not paths:
+            raise ValueError(f"No shards: {path}")
+        return [row for p in paths for row in pq.read_table(p).to_pylist()]
+    return pq.read_table(path).to_pylist()
+
+
+def _group(rows: list[dict], key: str) -> dict[str, list[dict]]:
+    groups: dict[str, list[dict]] = defaultdict(list)
+    seen = set()
+    for row in rows:
+        aid = row["arxiv_id"]
+        if not re.fullmatch(r"2501\.\d{5}", aid) or not 2642 <= int(aid[5:]) <= 7641:
+            raise ValueError(f"Out-of-scope publication: {aid}")
+        identity = (aid, row[key])
+        if identity in seen:
+            raise ValueError(f"Duplicate identity: {identity}")
+        seen.add(identity)
+        groups[aid].append(row)
+    for rows_for_paper in groups.values():
+        rows_for_paper.sort(key=lambda row: row[key])
+    return dict(groups)
+
+
+def prediction_schema() -> pa.Schema:
+    """Return the nine-column official prediction schema."""
+    return pa.schema(
+        [
+            pa.field("arxiv_id", pa.string(), nullable=False),
+            pa.field(
+                "partition", pa.dictionary(pa.int32(), pa.string()), nullable=False
+            ),
+            pa.field("citation_key", pa.string(), nullable=False),
+            pa.field("groundtruth_arxiv_id", pa.string()),
+            *[pa.field(f"cand_{i}", pa.string()) for i in range(1, 6)],
+        ]
+    )
+
+
+def run(
+    references: Path,
+    bibtex: Path,
+    output: Path,
+    *,
+    manual_path: Path | None = None,
+    seed: int = 24120260,
+) -> dict:
+    """Train, evaluate and export; distinguish a provisional run from final compliance."""
+    started = time.monotonic()
+    output.mkdir(parents=True, exist_ok=True)
+    refs = _group(_read(references), "ref_arxiv_id")
+    bib = _group(_read(bibtex), "citation_key")
+    eligible = sorted(set(refs) & set(bib))
+    manual_eligible = [aid for aid in eligible if len(bib[aid]) >= 20]
+    # Small complete bibliographies reduce human annotation burden; lexical tie break.
+    manual_pool = sorted(manual_eligible, key=lambda a: (len(bib[a]), a))[:5]
+    if len(manual_pool) < 5:
+        raise ValueError("Fewer than five manual-review eligible publications")
+    rng = random.Random(seed)
+    automatic_eligible = [a for a in eligible if a not in manual_pool]
+    rng.shuffle(automatic_eligible)
+    minimum_auto = math.ceil((5000 - 5) * 0.1)
+    if len(automatic_eligible) < minimum_auto:
+        raise ValueError("Insufficient eligible publications for the 10% requirement")
+    auto_pool = automatic_eligible[:minimum_auto]
+    partition = {a: "train" for a in auto_pool + manual_pool}
+    for pool in [auto_pool, manual_pool]:
+        partition[pool[0]] = "test"
+        partition[pool[1]] = "valid"
+    manual_rows = {}
+    if manual_path:
+        records = list(csv.DictReader(manual_path.open(encoding="utf-8", newline="")))
+        for row in records:
+            identity = (row["arxiv_id"], row["citation_key"])
+            if identity in manual_rows:
+                raise ValueError(f"Duplicate manual row: {identity}")
+            if (
+                not row.get("reviewer", "").strip()
+                or not row.get("evidence", "").strip()
+            ):
+                raise ValueError("Manual labels require reviewer and evidence")
+            truth = row.get("groundtruth_arxiv_id", "").strip()
+            if not truth:
+                raise ValueError("Use explicit NO_MATCH for a reviewed negative entry")
+            if identity[0] not in manual_pool or identity[1] not in {
+                b["citation_key"] for b in bib[identity[0]]
+            }:
+                raise ValueError("Unexpected manual entry")
+            if truth != "NO_MATCH" and truth not in {
+                r["ref_arxiv_id"] for r in refs[identity[0]]
+            }:
+                raise ValueError("Manual truth outside publication candidate space")
+            manual_rows[identity] = None if truth == "NO_MATCH" else truth
+        expected = {(a, b["citation_key"]) for a in manual_pool for b in bib[a]}
+        if set(manual_rows) != expected:
+            raise ValueError("Complete the entire five-publication review package")
+    # Save the review package even when the current run proceeds with weak supervision.
+    review = output / "manual_review"
+    review.mkdir(exist_ok=True)
+    with (review / "labels.csv").open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(
+            f,
+            fieldnames=[
+                "arxiv_id",
+                "citation_key",
+                "groundtruth_arxiv_id",
+                "reviewer",
+                "evidence",
+            ],
+        )
+        writer.writeheader()
+        writer.writerows(
+            {"arxiv_id": a, "citation_key": b["citation_key"]}
+            for a in manual_pool
+            for b in bib[a]
+        )
+    (review / "source.json").write_text(
+        json.dumps(
+            {a: {"entries": bib[a], "references": refs[a]} for a in manual_pool},
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    pools = {a: "automatic" for a in auto_pool}
+    if manual_rows:
+        pools.update({a: "manual" for a in manual_pool})
+    labels, reasons = {}, Counter()
+    provenance = []
+    for aid, label_source in pools.items():
+        for entry in bib[aid]:
+            identity = (aid, entry["citation_key"])
+            if label_source == "manual":
+                truth, reason = manual_rows[identity], "human_review"
+            else:
+                truth, reason = automatic_label(entry, refs[aid])
+            labels[identity] = truth
+            reasons[reason] += 1
+            provenance.append(
+                {
+                    "arxiv_id": aid,
+                    "citation_key": entry["citation_key"],
+                    "truth": truth,
+                    "source": label_source,
+                    "rule": reason,
+                    "partition": partition[aid],
+                }
+            )
+    (output / "labels.json").write_text(
+        json.dumps(provenance, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    (output / "split.json").write_text(
+        json.dumps(
+            {a: {"partition": partition[a], "source": pools[a]} for a in pools},
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    # Enumerate the complete m*n candidate matrix, including all-negative rows.
+    matrices, yparts, spans = [], [], []
+    offset = 0
+    for aid in pools:
+        for entry in bib[aid]:
+            truth = labels[(aid, entry["citation_key"])]
+            rows = [features(entry, ref) for ref in refs[aid]]
+            matrices.extend(rows)
+            yparts.extend(
+                int(truth is not None and truth == ref["ref_arxiv_id"])
+                for ref in refs[aid]
+            )
+            spans.append((aid, entry, offset, offset + len(rows)))
+            offset += len(rows)
+    print(
+        f"Prepared {len(spans)} entries and {len(matrices)} candidate pairs", flush=True
+    )
+    x = np.asarray(matrices, dtype=np.float64)
+    y = np.asarray(yparts, dtype=np.int8)
+    del matrices, yparts
+    train = np.zeros(len(y), dtype=bool)
+    for aid, _, start, stop in spans:
+        if partition[aid] == "train":
+            train[start:stop] = True
+    if len(set(y[train])) != 2:
+        raise ValueError("Training matrix requires positive and negative examples")
+    candidates = []
+    for c in (0.1, 1.0, 10.0):
+        model = make_pipeline(
+            StandardScaler(),
+            LogisticRegression(
+                C=c, class_weight="balanced", max_iter=1000, random_state=seed
+            ),
+        )
+        model.fit(x[train], y[train])
+        scores = model.predict_proba(x)[:, 1]
+        valid_rr = []
+        for aid, entry, start, stop in spans:
+            if partition[aid] != "valid":
+                continue
+            ordering = sorted(
+                range(stop - start),
+                key=lambda i: (-scores[start + i], refs[aid][i]["ref_arxiv_id"]),
+            )
+            ranked = [refs[aid][i]["ref_arxiv_id"] for i in ordering[:5]]
+            valid_rr.append(
+                reciprocal_rank(ranked, labels[(aid, entry["citation_key"])])
+            )
+        candidates.append((float(np.mean(valid_rr)), c, model, scores))
+    # Validation only determines C; test results are computed after selection.
+    _valid_mrr, best_c, model, scores = max(candidates, key=lambda v: (v[0], -v[1]))
+    joblib.dump(model, output / "model.joblib")
+    predictions, metrics = [], defaultdict(list)
+    baseline = defaultdict(list)
+    for aid, entry, start, stop in spans:
+        ordering = sorted(
+            range(stop - start),
+            key=lambda i: (-scores[start + i], refs[aid][i]["ref_arxiv_id"]),
+        )
+        ranked = [refs[aid][i]["ref_arxiv_id"] for i in ordering[:5]]
+        truth = labels[(aid, entry["citation_key"])]
+        p = partition[aid]
+        metrics[p].append(reciprocal_rank(ranked, truth))
+        base_order = sorted(
+            range(stop - start),
+            key=lambda i: (
+                -(
+                    0.6 * x[start + i, 1]
+                    + 0.25 * x[start + i, 3]
+                    + 0.15 * x[start + i, 4]
+                ),
+                refs[aid][i]["ref_arxiv_id"],
+            ),
+        )
+        baseline[p].append(
+            reciprocal_rank(
+                [refs[aid][i]["ref_arxiv_id"] for i in base_order[:5]], truth
+            )
+        )
+        predictions.append(
+            {
+                "arxiv_id": aid,
+                "partition": p,
+                "citation_key": entry["citation_key"],
+                "groundtruth_arxiv_id": truth,
+                **{
+                    f"cand_{i + 1}": ranked[i] if i < len(ranked) else None
+                    for i in range(5)
+                },
+            }
+        )
+    target = output / "data" / "predictions"
+    target.mkdir(parents=True, exist_ok=True)
+    receipts = []
+    for index, p in enumerate(("train", "valid", "test")):
+        rows = [r for r in predictions if r["partition"] == p]
+        table = pa.Table.from_pylist(rows, schema=prediction_schema())
+        path = target / f"part-{index:05d}.parquet"
+        pq.write_table(table, path, compression="zstd")
+        if not pq.read_table(path).equals(table):
+            raise ValueError("Prediction round-trip mismatch")
+        receipts.append(
+            {
+                "path": str(path.relative_to(output)),
+                "rows": len(rows),
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            }
+        )
+    # All nine columns are validated against the selected publication matrices.
+    for row in predictions:
+        legal = {r["ref_arxiv_id"] for r in refs[row["arxiv_id"]]}
+        ranked = [row[f"cand_{i}"] for i in range(1, 6) if row[f"cand_{i}"] is not None]
+        if len(ranked) != len(set(ranked)) or not set(ranked) <= legal:
+            raise ValueError("Invalid candidate IDs")
+    summary = {
+        "status": "complete" if manual_rows else "provisional_missing_manual_labels",
+        "assigned_publications": 5000,
+        "bibtex_publications": len(bib),
+        "references_publications": len(refs),
+        "eligible_publications": len(eligible),
+        "manual_eligible_publications": len(manual_eligible),
+        "reserved_manual_publications": manual_pool,
+        "manual_publications": len(manual_pool) if manual_rows else 0,
+        "manual_entries": len(manual_rows),
+        "automatic_publications": len(auto_pool),
+        "minimum_automatic_publications": minimum_auto,
+        "label_rules": dict(reasons),
+        "prediction_rows": len(predictions),
+        "pair_rows": len(y),
+        "training_pair_rows": int(train.sum()),
+        "training_positive_pairs": int(y[train].sum()),
+        "selected_C": best_c,
+        "validation_search": [{"C": a[1], "mrr_at_5": a[0]} for a in candidates],
+        "partition_publications": dict(Counter(partition[a] for a in pools)),
+        "partition_entries": {p: len(v) for p, v in metrics.items()},
+        "mrr_at_5": {p: float(np.mean(v)) for p, v in metrics.items()},
+        "baseline_mrr_at_5": {p: float(np.mean(v)) for p, v in baseline.items()},
+        "features": FEATURES,
+        "seed": seed,
+        "shards": receipts,
+        "train_feature_means_positive": dict(
+            zip(FEATURES, np.mean(x[train & (y == 1)], axis=0).tolist())
+        ),
+        "train_feature_means_negative": dict(
+            zip(FEATURES, np.mean(x[train & (y == 0)], axis=0).tolist())
+        ),
+        "coefficients": dict(zip(FEATURES, model[-1].coef_[0].tolist())),
+        "environment": {
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "scikit_learn": sklearn.__version__,
+            "pyarrow": pa.__version__,
+        },
+        "wall_seconds": time.monotonic() - started,
+    }
+    (output / "summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
+    return summary
