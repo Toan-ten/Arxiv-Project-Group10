@@ -655,6 +655,9 @@ def legacy_campaign(tmp_path,monkeypatch,request):
     path=tmp_path/"legacy_export.py";path.write_bytes(blob)
     spec=importlib.util.spec_from_file_location("legacy_export",path)
     old=importlib.util.module_from_spec(spec);spec.loader.exec_module(old)
+    # This fixture isolates helper migration with one synthetic parser release.
+    # Actual parser upgrades use a different campaign and never reuse old rows.
+    monkeypatch.setattr(old,"PARSER_COMMIT",export.PARSER_COMMIT)
     monkeypatch.setattr(old,"verify_runtime",lambda _:runner)
     monkeypatch.setattr(export,"verify_runtime",lambda _:runner)
     for n in range(101,107):fixture_archive(tmp_path,n)

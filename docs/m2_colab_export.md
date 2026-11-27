@@ -81,7 +81,11 @@ Những thành viên khác cần tự có bộ input tương ứng. Thiếu coho
 5. Chạy **Audit** trước khi chọn gói upload. Không có lệnh tự chạy cả 200 cohorts.
 
 Runtime mới: chạy lại cấu hình → Setup → Run batch, giữ nguyên cấu hình và Drive paths.
-Parser luôn ghim `072ee384efa2e22f743ada7786aa0f67113a1490`.
+Parser luôn ghim `716010564ebd737da9f0e0f949beae2dae2f2991`.
+Bản này sửa việc đổi khóa `\nocite{...}` sau khi hợp nhất BibTeX. Parser mới
+tạo campaign riêng; không sửa campaign hoặc checkpoint của parser `072ee384efa2`.
+Khi chỉ chạy lại cohort bị chặn, có thể chọn riêng cohort đó trong campaign mới.
+Nếu tổng hợp bảng từ nhiều campaign, phải lưu commit parser và coverage theo từng cohort.
 Helper nằm trong **release commit riêng** được notebook ghim bằng full SHA;
 Setup tải thẳng từ GitHub và checkout detached. Không nhúng source helper trong notebook,
 không đọc helper từ branch thay đổi hoặc yêu cầu file trên máy Windows.
@@ -184,7 +188,7 @@ TeX semantics; hai ca uppercase đã biết là 2502.10009v1 và 2502.12888v6.
 Có thể công bố batch verified trước khi đủ dải (ví dụ 5/50), nhưng ghi partial coverage.
 Sau Audit, tải gói có READY từ Drive; mở `https://huggingface.co/datasets/<HF_REPO_ID>` →
 Files and versions → Add file → Upload files.
-Giữ prefix riêng `m2/<STUDENT_ID>/072ee384efa2/<batch>/`, không upload trùng batch hay overwrite của người khác.
+Giữ prefix riêng `m2/<STUDENT_ID>/716010564ebd/<batch>/`, không upload trùng batch hay overwrite của người khác.
 Không upload raw M1, checkpoints hoặc secrets. Không thay README dataset chung bằng BATCH_CARD.
 
 Ba bảng khác schema cần ba dataset configs. Ví dụ cho **chỉ batch 0101–0105 đã verified**:
@@ -194,15 +198,15 @@ configs:
   - config_name: m2_elements
     data_files:
       - split: train
-        path: m2/24120232/072ee384efa2/0101-0105/data/elements/*.parquet
+        path: m2/24120232/716010564ebd/0101-0105/data/elements/*.parquet
   - config_name: m2_hierarchy
     data_files:
       - split: train
-        path: m2/24120232/072ee384efa2/0101-0105/data/hierarchy/*.parquet
+        path: m2/24120232/716010564ebd/0101-0105/data/hierarchy/*.parquet
   - config_name: m2_bibtex
     data_files:
       - split: train
-        path: m2/24120232/072ee384efa2/0101-0105/data/bibtex/*.parquet
+        path: m2/24120232/716010564ebd/0101-0105/data/bibtex/*.parquet
 ```
 
 Thay path theo MSSV và batch thực tế. Thêm shards verified, không liệt kê batch chưa upload.
