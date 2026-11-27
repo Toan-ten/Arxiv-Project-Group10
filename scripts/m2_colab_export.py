@@ -20,7 +20,7 @@ import sys
 import tarfile
 import uuid
 
-PARSER_COMMIT = "072ee384efa2e22f743ada7786aa0f67113a1490"
+PARSER_COMMIT = "716010564ebd737da9f0e0f949beae2dae2f2991"
 TABLES = ("elements", "hierarchy", "bibtex")
 # Verified release used by existing Drive campaigns; never accept an arbitrary
 # helper/hash pair merely because the rest of a campaign happens to match.
