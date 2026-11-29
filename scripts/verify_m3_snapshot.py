@@ -30,11 +30,8 @@ def schema_fields(path: Path) -> list[dict[str, object]]:
 def verify_snapshot(snapshot: Path, manifest: dict[str, object]) -> dict[str, object]:
     """Check exact shard inventory, bytes, hashes, rows, and schema."""
     expected = {item["path"]: item for item in manifest["shards"]}
-    actual = {
-        path.relative_to(snapshot).as_posix()
-        for table in ("papers", "references", "elements", "hierarchy", "bibtex")
-        for path in (snapshot / "data" / table).glob("*.parquet")
-    }
+    actual = {path.relative_to(snapshot).as_posix()
+              for path in snapshot.rglob("*.parquet")}
     errors = []
     if actual != set(expected):
         errors.append({"inventory_missing": sorted(set(expected) - actual),

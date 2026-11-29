@@ -16,7 +16,10 @@ import sys
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from verify_m3_snapshot import schema_fields, sha256_file, verify_snapshot
+if __package__:
+    from .verify_m3_snapshot import schema_fields, sha256_file, verify_snapshot
+else:
+    from verify_m3_snapshot import schema_fields, sha256_file, verify_snapshot
 
 
 DATASET_REPO = "anhtuan200806/Group_10_24120260"
