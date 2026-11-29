@@ -1,5 +1,7 @@
 # M3-V2-01 · Khóa và kiểm toán dữ liệu đầu vào
 
+> **Cập nhật phạm vi ngày 29/11/2026:** M3-V2-01 hiện áp dụng cho **toàn bộ Nhóm 10**, gồm 20.000 ID của bốn thành viên. Kế hoạch chi tiết bên dưới là phần kiểm toán dữ liệu `24120260` đã hoàn tất và được giữ làm bằng chứng thành phần. [Gói kiểm toán nhóm](https://drive.google.com/drive/folders/1cFJAjlQFSOlZ4QyLTDcFurJ5IfNZdI1N) ghi 75 file hiện có, các nguồn đã ghim và 5.000 ID của Toàn đang chờ ba bảng M2. Thẻ [M3-V2-01](https://trello.com/c/hhmh9bhB) ở **Cần hỗ trợ** cho đến khi có bản M2 của Toàn và các ngoại lệ được xử lý, kiểm lại độc lập.
+
 **Trương Tuấn Anh thực hiện. Lê Thành Đạt nhận bàn giao và nghiệm thu.** Hạn trên Trello là **10:00 thứ Hai, 30/11/2026**, giờ Việt Nam. Công việc gồm khóa phiên bản, kiểm toán năm bảng đầu vào và giao bằng chứng cho Đạt. Kết quả được dùng tiếp trong M3-V2-02 để thống nhất bàn giao M2 và M3-V2-03 để khóa cấu hình pipeline. [Thẻ M3-V2-01](https://trello.com/c/hhmh9bhB) · [M3-V2-02](https://trello.com/c/71cbDvjK) · [M3-V2-03](https://trello.com/c/2HGnnZeR)
 
 ## 1. Phạm vi và mốc đối chiếu
