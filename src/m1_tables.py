@@ -4,25 +4,29 @@ Module này chỉ làm việc trên giá trị trong bộ nhớ: không đọc m
 corpus. Bằng chứng gốc (datetime arXiv, tiêu đề S2 thô) vẫn nằm nguyên trong
 corpus và checkpoint; các hàm ở đây chỉ chiếu chúng sang dạng công bố.
 
-Quy tắc chiếu (hợp đồng `m1-tables-v2`):
+Quy tắc chiếu (hợp đồng `m1-tables-v3`):
 
 - Ngày công bố: ``YYYY-MM-DD`` theo UTC. Datetime có múi giờ được đổi về UTC
   rồi lấy ngày; chuỗi không phải ISO bị từ chối thay vì cắt bừa.
 - Văn bản: gộp mọi khoảng trắng (kể cả xuống dòng, tab) thành một dấu cách,
   bỏ ký tự điều khiển, strip. Không xóa LaTeX hay ký hiệu toán.
 - ``venue``: ``journal-ref`` của arXiv/Kaggle, rồi S2 ``journal.name``,
-  ``venue``, ``publicationVenue.name``; không có nguồn thì ``None``.
+  ``venue``, ``publicationVenue.name``; không có nguồn thì ``None``. Giá trị
+  S2 được giải mã thực thể HTML (``&amp;`` → ``&``); tên máy chủ preprint mà S2
+  ghi vào ô venue (``ArXiv``, ``arXiv.org``, ``CoRR``) không phải nơi công bố nên
+  bị bỏ qua và chuyển sang nguồn kế tiếp (thêm ở v3).
 - Khóa ``arxiv_id``/``ref_arxiv_id`` khai báo ``nullable=False``.
 """
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
 import hashlib
+import html
 import re
 from pathlib import Path
 from typing import Any, Iterable
 
-TABLES_CONTRACT = "m1-tables-v2"
+TABLES_CONTRACT = "m1-tables-v3"
 DEFAULT_ROWS_PER_SHARD = 50_000
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f  ]")
@@ -130,10 +134,23 @@ def select_venue(journal_ref: Any = None, s2_paper: dict | None = None) -> tuple
     for source, raw in (("s2_journal", journal.get("name")),
                         ("s2_venue", paper.get("venue")),
                         ("s2_publication_venue", publication_venue.get("name"))):
-        candidate = clean_text(raw) if isinstance(raw, str) else None
-        if candidate:
+        candidate = clean_text(html.unescape(raw)) if isinstance(raw, str) else None
+        if candidate and not is_preprint_placeholder(candidate):
             return candidate, source
     return None, None
+
+
+_PREPRINT_PLACEHOLDERS = frozenset({"arxiv", "arxivorg", "corr"})
+_HTML_ENTITY = re.compile(r"&(?:[A-Za-z]+|#\d+|#x[0-9A-Fa-f]+);")
+
+
+def _venue_key(value: str) -> str:
+    return "".join(ch for ch in value.casefold() if ch.isalnum())
+
+
+def is_preprint_placeholder(value: Any) -> bool:
+    """True khi venue chỉ là tên máy chủ preprint S2 ghi cho bài chưa công bố."""
+    return isinstance(value, str) and _venue_key(value) in _PREPRINT_PLACEHOLDERS
 
 
 def is_arxiv_identifier(value: Any) -> bool:
@@ -230,6 +247,10 @@ def validate_tables(papers: list[dict], references: list[dict], *,
         paper_ids.add(aid)
         check_text("paper_unclean_title", row["title"], aid)
         check_text("paper_unclean_venue", row["venue"], aid)
+        if is_preprint_placeholder(row["venue"]):
+            issue("paper_preprint_placeholder_venue", aid)
+        if isinstance(row["venue"], str) and _HTML_ENTITY.search(row["venue"]):
+            issue("paper_html_entity_venue", aid)
         check_list("paper_invalid_authors", row["authors"], aid)
         check_list("paper_invalid_revised_dates", row["revised_dates"], aid)
         check_date("paper_invalid_submission_date", row["submission_date"], aid)

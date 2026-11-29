@@ -30,7 +30,7 @@ Notebook dùng batch làm đường chính và chỉ phân trang bài có refere
 
 `publicationDate` là ngày xuất bản theo Semantic Scholar. Khi chuẩn hóa bảng M1, `ref_submission_date` lấy từ `submission_date` của mục S2 nếu có, nếu không thì từ `publication_date`. Nếu cả hai trường đều thiếu, giá trị là `null`. Kiểm định và chuẩn hóa không truy vấn arXiv để bổ sung ngày, không suy ngày từ ID hoặc `updated`. Bằng chứng S2 gốc được giữ trong điểm khôi phục và là căn cứ truy nguyên giá trị đã chiếu.
 
-## 4. Bảng xuất (hợp đồng `m1-tables-v2`)
+## 4. Bảng xuất (hợp đồng `m1-tables-v3`)
 
 Bảng xuất được chiếu từ bằng chứng corpus và checkpoint S2 bởi `src/m1_tables.py`. Bằng chứng gốc (datetime arXiv, chuỗi S2 thô) không bị sửa; quy tắc chiếu áp dụng như nhau cho mọi thành viên:
 
@@ -48,7 +48,7 @@ Bảng xuất được chiếu từ bằng chứng corpus và checkpoint S2 bở
 | `authors` | Danh sách chuỗi hoặc null | Tác giả. |
 | `submission_date` | `YYYY-MM-DD` hoặc null | Ngày nộp ban đầu theo arXiv. |
 | `revised_dates` | Danh sách `YYYY-MM-DD` hoặc null | Ngày của các lần nộp tiếp theo, theo thứ tự nộp. |
-| `venue` | Chuỗi hoặc null | Ưu tiên `journal-ref` của arXiv (đọc offline từ snapshot Kaggle), rồi S2 `journal.name`, `venue`, `publicationVenue.name`. Không có nguồn thì null. Nguồn được đếm trong `normalization_report.json` (`venue_sources`) và ghi theo bài trong `coverage.csv`. |
+| `venue` | Chuỗi hoặc null | Ưu tiên `journal-ref` của arXiv (đọc offline từ snapshot Kaggle), rồi S2 `journal.name`, `venue`, `publicationVenue.name`. Giá trị S2 được giải mã thực thể HTML (`&amp;` → `&`). Tên máy chủ preprint mà S2 ghi vào ô venue (`ArXiv`, `arXiv.org`, `CoRR`, so không phân biệt hoa thường và ký hiệu) không phải nơi công bố: bị bỏ qua và chuyển sang nguồn kế tiếp. Không có nguồn thì null. Kiểm bảng báo `paper_preprint_placeholder_venue` và `paper_html_entity_venue`. Hai quy tắc này là điểm khác của v3 so với v2. Nguồn được đếm trong `normalization_report.json` (`venue_sources`) và ghi theo bài trong `coverage.csv`. |
 
 Mọi bài đã phát hiện tồn tại và có metadata hợp lệ đều có một hàng, kể cả khi source của một phiên bản lỗi (Q&A 23.2). Trạng thái source nằm trong `coverage.csv`; ID không tồn tại hoặc không đọc được bị loại kèm lý do.
 
