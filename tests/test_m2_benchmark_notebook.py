@@ -127,3 +127,11 @@ def test_default_automatic_200_scope_and_no_plot_dependencies():
     config = {}; exec(cells()[0], config)
     assert (config["START_COHORT"], config["END_COHORT"], config["COHORTS_PER_BATCH"], config["AUTO_CONTINUE"]) == (1,200,50,True)
     assert "matplotlib" not in (REPO / "requirements-m2-benchmark.txt").read_text().lower()
+
+
+def test_shared_shortcut_configuration_and_discovery_diagnostics():
+    config = {}; exec(cells()[0], config)
+    assert config["INPUT_DRIVE_DIR"] == "/content/drive/MyDrive/M2_ALL_ARCHIVES"
+    controller = next(c for c in cells() if "def current_config():" in c)
+    assert 'info.get("input_discovery", {})' in controller
+    assert 'discovery.get("available_triplets")' in controller
