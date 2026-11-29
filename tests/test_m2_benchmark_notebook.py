@@ -135,3 +135,14 @@ def test_shared_shortcut_configuration_and_discovery_diagnostics():
     controller = next(c for c in cells() if "def current_config():" in c)
     assert 'info.get("input_discovery", {})' in controller
     assert 'discovery.get("available_triplets")' in controller
+
+
+def test_checkpoint_mismatch_diagnostics_point_to_actual_tracebacks():
+    nb = nbformat.read(NB, as_version=4)
+    controller = next(c for c in cells() if 'def run_benchmark(action):' in c)
+    assert 'events/<event_id>/traceback.txt' in controller
+    assert 'diagnostics/<id>.txt' in controller
+    assert 'traceback_path' in controller
+    guidance = '\n'.join(c.source for c in nb.cells if c.cell_type == 'markdown')
+    assert 'BENCHMARK_CAMPAIGN' in guidance and '0034' in guidance
+    assert 'không sửa `benchmark.json`' in guidance
