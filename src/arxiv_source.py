@@ -16,7 +16,9 @@ from src.arxiv_discovery import ID_PATTERN
 SOURCE_URL = "https://export.arxiv.org/src/"
 CHUNK_SIZE = 64 * 1024
 MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024
-MAX_UNPACKED_BYTES = 200 * 1024 * 1024
+# Giới hạn chống bom giải nén. Bản giải nén tạm bị xóa sau khi lọc ảnh; 200 MiB
+# cũ làm hỏng các source hợp lệ có nhiều hình độ phân giải cao.
+MAX_UNPACKED_BYTES = 1024 * 1024 * 1024
 MAX_MEMBERS = 10000
 KEPT_SUFFIXES = {".tex", ".bib", ".bbl"}
 
@@ -55,9 +57,13 @@ def _safe_path(name, is_directory, seen):
         raise SourceError("unsafe_archive", f"Unsafe path: {name!r}")
     is_kept = (not is_directory) and (path.suffix.lower() in KEPT_SUFFIXES)
     for index, part in enumerate(path.parts):
-        if (len(part) > 255 or part.endswith((".", " "))
-                or re.fullmatch(r"CON(?:IN\$|OUT\$)?|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]",
-                                part.split(".")[0].rstrip(" "), re.IGNORECASE)):
+        if len(part) > 255:
+            raise SourceError("unsafe_archive", f"Unsafe path: {name!r}")
+        # Tên kết thúc bằng dấu chấm/khoảng trắng chỉ bị từ chối khi phần đó
+        # thực sự được ghi ra đĩa; hình/tệp phụ bị lọc thì không ghi nên không
+        # làm hỏng cả phiên bản. Tên dành riêng của Windows (``con.tex``...) là
+        # tên hợp lệ trên POSIX/Colab/Drive và được giữ để không mất nội dung.
+        if is_kept and part.endswith((".", " ")):
             raise SourceError("unsafe_archive", f"Unsafe path: {name!r}")
         if is_kept:
             prefix = PurePosixPath(*path.parts[:index + 1]).as_posix()
@@ -140,6 +146,21 @@ def _extract_zip(payload, directory, metrics):
     return files
 
 
+def _plain_tex_tail(payload):
+    """Plain TeX một tệp kết thúc bằng ``\\bye`` hoặc ``\\end`` đứng riêng.
+
+    Marker ở đầu tệp chỉ được tìm trong khối đầu; tài liệu Plain TeX dài có
+    phần mở đầu toàn macro và chỉ lộ dấu hiệu ở cuối tệp.
+    """
+    size = payload.stat().st_size
+    with payload.open("rb") as source:
+        source.seek(max(0, size - CHUNK_SIZE))
+        tail = source.read(CHUNK_SIZE)
+    if b"\x00" in tail:
+        return False
+    return re.search(rb"(?:^|\n)[ \t]*\\(?:bye|end)[ \t]*(?:%[^\n]*)?\s*$", tail) is not None
+
+
 def _extract_payload(payload, directory, metrics):
     with payload.open("rb") as source:
         head = source.read(CHUNK_SIZE)
@@ -162,9 +183,9 @@ def _extract_payload(payload, directory, metrics):
         return []
     if stripped.lower().startswith((b"<!doctype html", b"<html", b"<?xml", b"<error")):
         raise SourceError("invalid_response", "Received HTML/XML instead of source")
-    if b"\x00" not in head and re.search(
+    if b"\x00" not in head and (re.search(
         rb"\\(?:documentclass\b|documentstyle\b|begin\s*\{\s*document\s*\}|bye\b)", head
-    ):
+    ) or _plain_tex_tail(payload)):
         metrics.update(extracted_bytes=payload.stat().st_size, removed_files=0)
         with payload.open("rb") as source:
             _save_member(source, directory / "main.tex", payload.stat().st_size)

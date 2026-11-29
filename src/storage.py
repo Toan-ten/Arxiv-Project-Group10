@@ -37,12 +37,13 @@ RETRYABLE = {
     "pending", "interrupted", "timeout", "dns_error", "connection_error",
     "rate_limited", "server_error", "transient_error",
 }
+# Phiên bản chính sách trích xuất source. Lỗi trong POLICY_REOPENABLE được ghi
+# dưới chính sách cũ sẽ được ``resume`` mở lại một lần (xem docs/contracts).
+SOURCE_EXTRACTION_POLICY = "source-extract-v2"
+POLICY_REOPENABLE = {"unsupported_source", "size_limit", "unsafe_archive"}
 PAPER_STATES = {
     "not_attempted", "in_progress", "partial", "failed", "interrupted",
     "not_found", "complete", "complete_with_no_tex", "complete_with_withdrawn",
-}
-_RESERVED = {"CON", "PRN", "AUX", "NUL"} | {
-    f"{prefix}{n}" for prefix in ("COM", "LPT") for n in range(1, 10)
 }
 
 
@@ -97,14 +98,26 @@ def _valid_date(value):
     return True
 
 
-def _relative(value):
+_RESERVED = {"CON", "PRN", "AUX", "NUL"} | {
+    f"{prefix}{n}" for prefix in ("COM", "LPT") for n in range(1, 10)
+}
+
+
+def _relative(value, *, portable=False):
+    """Kiểm đường dẫn tương đối POSIX an toàn.
+
+    ``portable=True`` còn từ chối tên thiết bị Windows (dùng cho thư mục output
+    do người dùng chọn). Tệp source arXiv như ``con.tex`` là tên hợp lệ trên
+    POSIX/Colab/Drive nên không bị từ chối theo mặc định (source-extract-v2).
+    """
     _require(isinstance(value, str) and value and "\\" not in value,
              "Source paths must use relative POSIX notation")
     parts = value.split("/")
     _require(
         all(part not in {"", ".", ".."} and not part.endswith((" ", "."))
             and not any(ord(char) < 32 or char in ':*?"<>|' for char in part)
-            and part.split(".")[0].upper() not in _RESERVED for part in parts),
+            and not (portable and part.split(".")[0].upper() in _RESERVED)
+            for part in parts),
         "Unsafe source path",
     )
     _require(not PurePosixPath(value).is_absolute(), "Absolute source path")
@@ -905,6 +918,7 @@ class CorpusStorage:
                      and confirmed_withdrawal(detail, arxiv_id, name),
                      "withdrawn_version requires exact version-scoped arXiv evidence")
         record.update(
+            extraction_policy=SOURCE_EXTRACTION_POLICY,
             status=status, source_status=status, http_status=result.get("http_status"),
             content_type=result.get("content_type"), attempts=attempts,
             archive_bytes=size if size else None, extracted_bytes=result.get("extracted_bytes"),
@@ -1053,6 +1067,29 @@ class CorpusStorage:
                 plan["verify_withdrawal"].append(name)
                 continue
 
+            if (
+                record["status"] in POLICY_REOPENABLE
+                and record.get("extraction_policy") != SOURCE_EXTRACTION_POLICY
+                and not destination.exists() and not destination.is_symlink()
+                and not record.get("files") and not record.get("file_checksums")
+            ):
+                # Lỗi do chính sách trích xuất cũ (tên Windows, ảnh bị lọc có tên
+                # lạ, giới hạn giải nén 200 MiB, Plain TeX một tệp) được thử lại
+                # đúng một lần dưới chính sách mới; lỗi cũ giữ trong lịch sử.
+                history = record.get("policy_reopen_history")
+                if not isinstance(history, list):
+                    history = []
+                history.append({
+                    "previous_status": record["status"],
+                    "previous_error": record.get("error"),
+                    "previous_policy": record.get("extraction_policy"),
+                    "policy": SOURCE_EXTRACTION_POLICY,
+                    "reopened_at": _now(),
+                })
+                record.update(status="pending", error=None, policy_reopen_history=history,
+                              extraction_policy=SOURCE_EXTRACTION_POLICY)
+                plan["retry"].append(name)
+                continue
             if record["status"] in RETRYABLE and not destination.exists():
                 plan["retry"].append(name)
             else:

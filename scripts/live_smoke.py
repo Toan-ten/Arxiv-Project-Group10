@@ -86,7 +86,7 @@ def _safe_output(value):
         raise SmokeError("Output must be an absolute path without parent traversal")
     if not _local_drive(path):
         raise SmokeError("Output requires a local drive; mapped network drives are forbidden")
-    _relative("/".join(path.parts[1:]))  # Từ chối tên thiết bị và thành phần đường dẫn Windows không an toàn.
+    _relative("/".join(path.parts[1:]), portable=True)  # Từ chối tên thiết bị và thành phần đường dẫn Windows không an toàn.
     path = batch._safe(path)
     if path == Path(path.anchor) or any(
             root == path or root.is_relative_to(path) or path.is_relative_to(root)

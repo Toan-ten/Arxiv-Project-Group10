@@ -423,6 +423,41 @@ class StorageTests(unittest.TestCase):
         self.store.record_source_result(self.result("v1", "archive_error", error="corrupt fixture"))
         self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "archive_error")
 
+    def _legacy_policy_failure(self, status):
+        """Ghi lỗi như một corpus tạo trước source-extract-v2 (không có policy)."""
+        self.discover()
+        self.store.begin_version(MSSV, ARXIV_ID, "v1")
+        self.store.record_source_result(self.result("v1", status, error=f"{status} fixture"))
+        path = next(self.root.rglob("manifest.json"))
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["versions"]["v1"].pop("extraction_policy")
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_legacy_extraction_policy_failures_are_reopened_once(self):
+        from src.storage import SOURCE_EXTRACTION_POLICY
+        for status in ("unsupported_source", "size_limit", "unsafe_archive"):
+            with self.subTest(status=status):
+                self.setUp()
+                self._legacy_policy_failure(status)
+                plan = self.store.resume(MSSV, ARXIV_ID)
+                self.assertIn("v1", plan["retry"])
+                record = plan["manifest"]["versions"]["v1"]
+                self.assertEqual(record["status"], "pending")
+                self.assertEqual(record["extraction_policy"], SOURCE_EXTRACTION_POLICY)
+                self.assertEqual(record["policy_reopen_history"][0]["previous_status"], status)
+                self.assertEqual(record["policy_reopen_history"][0]["previous_error"]["message"],
+                                 f"{status} fixture")
+                # Thất bại lại dưới chính sách mới thì bị chặn, không lặp vô hạn.
+                self.store.begin_version(MSSV, ARXIV_ID, "v1")
+                self.store.record_source_result(self.result("v1", status, error="again"))
+                self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], status)
+
+    def test_current_policy_failure_is_not_reopened(self):
+        self.discover()
+        self.store.begin_version(MSSV, ARXIV_ID, "v1")
+        self.store.record_source_result(self.result("v1", "unsafe_archive", error="../x"))
+        self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "unsafe_archive")
+
     def test_resume_plan_for_success_error_and_pending_versions(self):
         self.put_source("v1")
         self.store.begin_version(MSSV, ARXIV_ID, "v2")
