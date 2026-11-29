@@ -1,0 +1,3 @@
+# Môi trường chạy M1 theo cấu trúc nộp bài (src/requirements.txt).
+# Danh sách gốc nằm ở requirements.txt của kho; pip đọc -r theo đường dẫn tương đối với tệp này.
+-r ../requirements.txt

@@ -65,6 +65,18 @@ Trạng thái từng giai đoạn phải phân biệt ít nhất: chưa chạy, 
 
 Bài báo chỉ được coi là hoàn tất M1 khi discovery, danh sách phiên bản, source của từng phiên bản, metadata và references đã được xử lý theo yêu cầu; dữ liệu lưu trữ phải hợp lệ. Source hoàn tất khi references còn thiếu là trạng thái chưa hoàn tất M1.
 
+## Chính sách trích xuất source (`source-extract-v2`)
+
+Mỗi bản ghi phiên bản ghi `extraction_policy`. Chính sách hiện hành:
+
+- Path traversal, đường dẫn tuyệt đối, ký tự cấm (`\\ < > : " | ? *`, ký tự điều khiển), link và tệp đặc biệt luôn bị từ chối, kể cả với tệp sẽ bị lọc.
+- Tên kết thúc bằng dấu chấm hoặc khoảng trắng chỉ bị từ chối khi tệp đó được giữ (`.tex`, `.bib`, `.bbl`). Tệp hình bị lọc không làm hỏng cả phiên bản.
+- Tên thiết bị Windows (`con.tex`, `aux.bib`, `NUL.tex`) là tên hợp lệ trên POSIX/Colab/Drive và được giữ, để không mất nội dung như phần kết luận `con.tex`. Kiểm tra tên thiết bị vẫn áp dụng cho thư mục output do người dùng chọn (`_relative(..., portable=True)`).
+- Giới hạn giải nén tạm là 1 GiB (trước đây 200 MiB); bản giải nén tạm bị xóa sau khi lọc hình.
+- Một tệp TeX đơn (thường là gzip) được nhận khi phần đầu có `\documentclass`, `\documentstyle`, `\begin{document}`, `\bye`, hoặc khi tệp Plain TeX kết thúc bằng `\bye`/`\end` đứng riêng.
+
+Khi `resume()` gặp phiên bản `unsupported_source`, `size_limit` hoặc `unsafe_archive` được ghi dưới chính sách cũ (không có `extraction_policy` hiện hành) và chưa có thư mục source, phiên bản được chuyển về `pending` để thử lại **đúng một lần**. Lỗi cũ được giữ trong `policy_reopen_history`. Nếu lỗi lặp lại dưới chính sách mới, phiên bản bị chặn như trước.
+
 ## Ghi nhận lỗi và khôi phục
 
 - Lưu lỗi cùng giai đoạn, định danh liên quan và trạng thái để có thể tiếp tục xử lý; không lưu thông tin xác thực trong dữ liệu hoặc log.

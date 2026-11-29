@@ -205,16 +205,52 @@ def metadata_snapshot(metadata, result):
         value["authors"] = [a["name"] for a in authors]
     if value["venue"] is None and paper.get("venue"):
         value["venue"] = paper["venue"]
+    missing = metadata_missing_fields(value)
+    value["missing_fields"] = missing
+    value["status"] = "partial" if missing else "complete"
+    return value
+
+
+def metadata_missing_fields(value):
+    """Trường còn thiếu để metadata một bài được coi là đầy đủ.
+
+    Dùng chung cho ``metadata_snapshot`` và ``effective_metadata`` để hai đường
+    hợp nhất không lệch quy tắc.
+    """
     missing = [f for f in ("title", "authors", "submission_date") if not value[f]]
     names, dates = value["versions"], value["revised_dates"]
     if not (value["version_status"] == "resolved" and names
             and all(v["date_status"] == "verified" for v in names)
             and value["submission_date"] == names[0]["date"]
             and dates is not None and dates == [v["date"] for v in names[1:]]
-            and (len(names) == 1 or value["provenance"]["version_history"])):
+            and (len(names) == 1 or (value.get("provenance") or {}).get("version_history"))):
         missing.append("version_history")
+    return missing
+
+
+def effective_metadata(metadata, s2_result=None):
+    """Hợp nhất metadata corpus với metadata S2 trong bộ nhớ, không ghi corpus.
+
+    Luồng pha (`run_m1_s2_member`) lưu S2 vào checkpoint riêng, nên metadata
+    corpus giữ trạng thái ``partial`` từ pha arXiv. Hàm này áp đúng quy tắc của
+    ``metadata_snapshot`` khi S2 ``found``; khi S2 vắng/``not_found``/lỗi, chỉ
+    tính lại độ đầy đủ từ bằng chứng arXiv (S2 không bắt buộc cho ``papers``).
+    Trả bản sao; ``s2_status`` cho biết bằng chứng S2 đã dùng.
+    """
+    if s2_result is not None:
+        result = metadata_result(s2_result, metadata["arxiv_id"])
+        if result["status"] == "found":
+            value = metadata_snapshot(metadata, result)
+            value["s2_status"] = "found"
+            return value
+        s2_status = result["status"]
+    else:
+        s2_status = "missing"
+    value = copy.deepcopy(metadata)
+    missing = metadata_missing_fields(value)
     value["missing_fields"] = missing
     value["status"] = "partial" if missing else "complete"
+    value["s2_status"] = s2_status
     return value
 
 

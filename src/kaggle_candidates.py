@@ -828,3 +828,73 @@ def validate_discrepancy_checkpoints(checkpoint_root: str | Path,
     for path in sorted(root.glob('*.json')):
         results.append(validate_discrepancy_checkpoint(path))
     return results
+
+
+VENUE_INDEX_SCHEMA_VERSION = 1
+
+
+def build_venue_index(snapshot: str | Path, arxiv_ids: Iterable[str], output: str | Path,
+                      *, expected_sha256: str) -> dict:
+    """Đọc ``journal-ref`` của các ID được giao từ snapshot Kaggle đã xác minh.
+
+    Chỉ mục venue tách khỏi chỉ mục ứng viên để không đổi file/sha mà checkpoint
+    pha arXiv đã ghim. Bản ghi trùng hoặc hỏng không được nhận; ID vắng là
+    ``missing`` chứ không phải "không có venue".
+    """
+    snapshot, output = Path(snapshot), Path(output)
+    ids = sorted(set(arxiv_ids))
+    target = set(ids)
+    _verified_file_sha256(snapshot, expected_sha256)
+    before = _file_signature(snapshot.stat())
+    values, seen, duplicate, malformed = {}, set(), set(), 0
+    opener = gzip.open if snapshot.suffix == '.gz' else open
+    with opener(snapshot, 'rb') as stream:
+        for raw in stream:
+            if b'"id"' not in raw:
+                continue
+            try:
+                record = json.loads(raw.decode('utf-8'))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                malformed += 1
+                continue
+            aid = record.get('id') if isinstance(record, dict) else None
+            if not isinstance(aid, str) or aid not in target:
+                continue
+            if aid in seen:
+                duplicate.add(aid)
+                values.pop(aid, None)
+                continue
+            seen.add(aid)
+            journal_ref = record.get('journal-ref')
+            values[aid] = journal_ref if isinstance(journal_ref, str) and journal_ref.strip() else None
+    if _file_signature(snapshot.stat()) != before:
+        raise ValueError('snapshot changed while building venue index')
+    result = dict(schema_version=VENUE_INDEX_SCHEMA_VERSION, status='complete',
+                  snapshot_sha256=expected_sha256, dataset='Cornell-University/arxiv',
+                  field='journal-ref', created_at=datetime.now(timezone.utc).isoformat(),
+                  targets=ids, journal_refs=values,
+                  diagnostics=dict(missing_ids=sorted(target - seen), duplicate_ids=sorted(duplicate),
+                                   malformed_lines=malformed))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    _atomic_json(output, result)
+    return result
+
+
+def reuse_or_build_venue_index(snapshot: str | Path, arxiv_ids: Iterable[str],
+                               cache_dir: str | Path, expected_sha256: str) -> dict:
+    """Dùng lại chỉ mục venue chỉ khi đúng snapshot và đúng tập ID."""
+    if not isinstance(expected_sha256, str) or re.fullmatch(r'[0-9a-f]{64}', expected_sha256) is None:
+        raise ValueError('expected snapshot checksum is invalid')
+    ids = sorted(set(arxiv_ids))
+    key = hashlib.sha256(json.dumps(['venue', VENUE_INDEX_SCHEMA_VERSION, expected_sha256, ids],
+                                    separators=(',', ':')).encode()).hexdigest()
+    path = Path(cache_dir) / f'venues_{key}.json'
+    if path.exists():
+        data = json.loads(path.read_text(encoding='utf-8'))
+        if (data.get('schema_version') != VENUE_INDEX_SCHEMA_VERSION or data.get('status') != 'complete'
+                or data.get('snapshot_sha256') != expected_sha256 or data.get('targets') != ids
+                or not isinstance(data.get('journal_refs'), dict)):
+            raise ValueError('venue index invalid')
+        return dict(index_path=str(path), reused=True, index=data, index_sha256=file_sha256(path))
+    data = build_venue_index(snapshot, ids, path, expected_sha256=expected_sha256)
+    return dict(index_path=str(path), reused=False, index=data, index_sha256=file_sha256(path))

@@ -270,21 +270,10 @@ def export_to_parquet(records: List[Dict], destination: str | Path) -> None:
     dest = Path(destination)
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
-        import pyarrow as pa
         import pyarrow.parquet as pq
-        if "references" in dest.name:
-            schema = pa.schema([
-                ("arxiv_id", pa.string()), ("ref_arxiv_id", pa.string()),
-                ("ref_title", pa.string()), ("ref_authors", pa.list_(pa.string())),
-                ("ref_submission_date", pa.string()), ("ref_s2_id", pa.string()),
-            ])
-        else:
-            schema = pa.schema([
-                ("arxiv_id", pa.string()), ("title", pa.string()),
-                ("authors", pa.list_(pa.string())), ("submission_date", pa.string()),
-                ("revised_dates", pa.list_(pa.string())), ("venue", pa.string()),
-            ])
-        table = pa.Table.from_pylist(records, schema=schema)
+        from src.m1_tables import to_arrow
+        # Schema tường minh dùng chung với bảng công bố: khóa NOT NULL.
+        table = to_arrow(records, "references" if "references" in dest.name else "papers")
         pq.write_table(table, dest)
     except ImportError:
         jsonl_path = dest.with_suffix(".jsonl")
