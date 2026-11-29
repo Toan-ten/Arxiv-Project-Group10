@@ -376,6 +376,63 @@ def evidence(root, attempt, rows):
     return {str(recovery.contained(p, root).relative_to(root)): export.sha(p) for p in files}
 
 
+def first_record_difference(checkpoint, attempt, path="$"):
+    """Report one typed difference without copying scientific payload into logs."""
+    difference = dict(field_path=path, checkpoint_type=type(checkpoint).__name__,
+                      attempt_type=type(attempt).__name__)
+    if type(checkpoint) is not type(attempt):
+        return difference
+    if isinstance(checkpoint, dict):
+        for key in sorted(set(checkpoint) | set(attempt)):
+            if key not in checkpoint or key not in attempt:
+                return dict(field_path=path + "." + key,
+                            checkpoint_type=type(checkpoint[key]).__name__ if key in checkpoint else "missing",
+                            attempt_type=type(attempt[key]).__name__ if key in attempt else "missing")
+            found = first_record_difference(checkpoint[key], attempt[key], path + "." + key)
+            if found:
+                return found
+    elif isinstance(checkpoint, (list, tuple)):
+        for index, (left, right) in enumerate(zip(checkpoint, attempt)):
+            found = first_record_difference(left, right, path + f"[{index}]")
+            if found:
+                return found
+        if len(checkpoint) != len(attempt):
+            return difference
+    elif checkpoint != attempt:
+        return difference
+    return None
+
+
+def attempt_mismatch_diagnostic(attempt, rows):
+    records = {(r["arxiv_id"], r["version"]): r for r in attempt["versions_detail"]}
+    root = Path(attempt["run_root"])
+    for directory in sorted({d for _, _, _, d, _ in rows}):
+        checkpoint = root / "papers" / directory.name / "result.json"
+        for record in export.read(checkpoint)["payload"]["versions"]:
+            other = records.get((record["arxiv_id"], record["version"]))
+            found = first_record_difference(record, other)
+            if found:
+                return dict(found, arxiv_id=record["arxiv_id"], version=record["version"],
+                            checkpoint_path=str(checkpoint),
+                            mismatch_kind=("representation_mismatch" if runner.encoded(record) == runner.encoded(other)
+                                           else "real_value_mismatch"))
+    return dict(mismatch_kind="record_collection_mismatch")
+
+
+def audit_native_attempt(attempt, rows, *, expected_parser_commit):
+    """Keep the strict shared audit unchanged; enrich its failure traceback only."""
+    try:
+        return recovery.audit_attempt(attempt, rows, runner, expected_parser_commit=expected_parser_commit)
+    except ValueError as exc:
+        if str(exc) == "Attempt differs from checkpoints":
+            try:
+                diagnostic = attempt_mismatch_diagnostic(attempt, rows)
+                exc.add_note("Audit mismatch: " + json.dumps(diagnostic, ensure_ascii=False, sort_keys=True))
+            except (OSError, ValueError, TypeError, KeyError) as diagnostic_error:
+                exc.add_note("Audit mismatch diagnostic unavailable: " + type(diagnostic_error).__name__)
+        raise
+
+
 def saved_cohort(root, name, rows, item, identity):
     marker = root / "completed" / (name + ".json")
     if not marker.exists():
@@ -392,7 +449,7 @@ def saved_cohort(root, name, rows, item, identity):
         raise BenchmarkFailure("audit_invariant_error", "Native checkpoint definition differs")
     origin = attempt["provenance"]["git_commit"]
     validate_parser_origin(str(Path(runner.__file__).resolve().parents[2]), origin, identity["parser_sha"])
-    recovery.audit_attempt(attempt, rows, runner, expected_parser_commit=origin)
+    audit_native_attempt(attempt, rows, expected_parser_commit=origin)
     return record
 
 
@@ -710,13 +767,16 @@ def operate(config, action):
                 stage = "parse"
                 with measure_versions() as durations:
                     native_attempt = runner.run(corpus, root / "native" / name)
+                # Match the complete JSON representation persisted by native checkpoints.
+                # Keep every field/value; strict audit and provenance guards still run.
+                native_attempt = json.loads(runner.encoded(native_attempt))
                 if native_attempt["retryable"]:
                     raise BenchmarkFailure("unknown", "Retryable native timeout; preserve partial checkpoint and resume")
                 stage = "audit"
                 expected = recovery.native_definition(item, rows, PARSER_FINGERPRINT)
                 if export.read(Path(native_attempt["run_root"]) / "definition.json") != expected:
                     raise BenchmarkFailure("audit_invariant_error", "Native definition differs from verified benchmark input/parser/selection")
-                audit = recovery.audit_attempt(native_attempt, rows, runner, expected_parser_commit=identity["parser_sha"])
+                audit = audit_native_attempt(native_attempt, rows, expected_parser_commit=identity["parser_sha"])
                 versions, errors = version_rows(name, native_attempt, "verified", durations)
                 attempt_path = root / "native_evidence" / (event_id + ".json")
                 export.immutable(attempt_path, export.encoded(native_attempt))

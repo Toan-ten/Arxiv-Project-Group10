@@ -175,3 +175,43 @@ Với input thường, archive_directory không đổi. Với shortcut mới, ar
 helper không sửa marker cũ cho khớp nếu target/identity khác. Giữ nguyên dữ liệu để review khi bị từ chối.
 Nếu đổi từ input/range cũ 101–150 sang M2_ALL_ARCHIVES/1–200 thì dùng campaign mới; không tự migrate
 hoặc xóa campaign cũ. Nếu trước đó chỉ Plan thiếu 200 cohort thì Plan chưa tạo campaign/checkpoint.
+
+## Khôi phục cohort 0034: JSON representation và campaign hiện có
+
+Helper benchmark chuẩn hóa attempt qua JSON ngay sau `runner.run()` để so sánh cùng representation
+với checkpoint đã lưu. Không đổi parser/fingerprint, schema, nội dung LaTeX hoặc shared audit.
+Mọi field vẫn được giữ; checksum, provenance và bibliography evidence theo từng version vẫn phải PASS.
+
+Để tiếp tục campaign 0001–0200 đang có markers 0001–0033, đặt tại Configuration:
+
+```python
+BENCHMARK_CAMPAIGN = "/content/drive/MyDrive/ArxivGroup10/24120232/m2-benchmark/benchmark-0b161718cdb09a9d22e3"
+```
+
+Giữ nguyên STUDENT_ID, INPUT_DRIVE_DIR, OUTPUT_DRIVE_DIR, START_COHORT=1, END_COHORT=200 và
+COHORTS_PER_BATCH=50. Đường dẫn trên chỉ là campaign của người vận hành này; thành viên khác phải dùng
+campaign của mình. Không sửa `benchmark.json`, không xóa native cache/markers và không đổi scope thành 34–200.
+
+1. Đảm bảo runtime/writer cũ đã dừng. Mở notebook mới, chạy Configuration rồi cả hai ô Setup.
+2. Plan phải báo đúng campaign cũ, 200 triplets và markers 0001–0033; Plan chưa xác nhận checksum của markers.
+3. Report kiểm tra lại completion/evidence checksums và xuất snapshot partial cho batch 0001–0050.
+   Report không parse; snapshot mới không ghi đè snapshot cũ.
+4. Run kiểm tra lại input, checksum, historical parser provenance và strict audit của từng completed cohort
+   trước khi in `checkpoint verified; skip parse`. Các SHA thực thi cũ vẫn giữ nguyên.
+5. Cohort 0034 chưa có marker nên runner kiểm tra và dùng lại native paper cache có checksum hợp lệ;
+   chỉ tạo `completed/cohort_0034_corpus.json` sau audit PASS. Hash/provenance lệch phải dừng để review.
+6. AUTO_CONTINUE=True tiếp tục các cohort còn lại tới 0200. False dừng tại cuối batch tiếp theo,
+   không có nghĩa chỉ chạy riêng 0034. Khi runtime bị ngắt, giữ nguyên cấu hình/campaign rồi lặp lại Setup → Plan → Report → Run.
+
+Compatibility kiểm tra ancestry, toàn bộ parser bytes, scope/input/timeout và helper checksum lịch sử.
+Chỉ helper release thay đổi thì dùng BENCHMARK_CAMPAIGN để giữ identity cũ; không cần campaign mới nếu các guard PASS.
+Benchmark vẫn là nhiều phiên/resumed, không gọi đây là một cold run liên tục.
+
+Lỗi trong lúc chạy/audit cohort ghi tại `events/<event_id>/traceback.txt`; `finished.json` và CSV lỗi ghi
+`traceback_path`. Lỗi revalidation khi xuất Report có thể nằm tại `diagnostics/<id>.txt`.
+Khi `Attempt differs from checkpoints`, traceback mới thêm arxiv_id, version, field_path đầu tiên,
+checkpoint_type, attempt_type, checkpoint_path và mismatch_kind (`representation_mismatch` hoặc `real_value_mismatch`).
+Diagnostic không bỏ validation hoặc log toàn bộ nội dung scientific payload.
+
+Không có truy cập Drive trong kiểm thử release này. Phải xác minh campaign thực tế có đúng scope/input/hash,
+không có concurrent writer và filesystem Drive ghi bền trước khi coi Resume production đã được nghiệm thu.
