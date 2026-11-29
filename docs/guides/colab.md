@@ -7,7 +7,7 @@ Hướng dẫn thao tác chuẩn nằm trong [Hướng dẫn thành viên chạy
 Notebook vận hành trong repo ghim `M1_RUNTIME_COMMIT` tại:
 
 ```text
-f4b81e26ef2f5dec8a0a73fa7a79abf34534fe9c
+1585d3335f403c2e659ddb6970d902c557e0b4c2
 ```
 
 Ô cấu hình kiểm tra SHA có đủ 40 ký tự, fetch từ `origin`, checkout tới commit đó ở trạng thái detached HEAD và xác minh `HEAD` trước khi import mã M1. Nếu kernel đã nạp `src`, ô cấu hình yêu cầu khởi động lại phiên để loại bỏ module đã nạp trong bộ nhớ.
