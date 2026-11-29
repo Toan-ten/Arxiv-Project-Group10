@@ -91,3 +91,7 @@ Lượt chạy đã xuất 25.353 dòng predictions của 500 bài thành 3 shar
 MRR@5 valid đạt 0,724138; test đạt 0,176471, bằng baseline. Test có 3 entry được gán ID và 14 nhãn rỗng; cả 3 đáp án có ID đứng thứ nhất. Mẫu số vẫn là toàn bộ 17 entry. Kết quả này không chứng minh cải thiện so với baseline hoặc hiệu quả trên nhãn do người kiểm tra.
 
 Phiếu đối chiếu gồm 5 bài: `2501.02649`, `2501.02652`, `2501.02726`, `2501.03123`, `2501.03531`, mỗi bài có 20 entry. Các bài này được dành riêng và chưa xuất hiện trong predictions của lượt chạy.
+
+## 8. Kế hoạch hoàn tất sau bản thực nghiệm
+
+Xem [phân tích hiện trạng và danh sách nhiệm vụ hoàn tất M3](m3_completion_backlog_vi.md), đối chiếu ngày 29/11/2026. Tài liệu này bổ sung chủ trì, phụ thuộc, đầu ra và tiêu chí nghiệm thu cho từng nhiệm vụ; phân biệt phạm vi 24120260 với yêu cầu toàn nhóm.
