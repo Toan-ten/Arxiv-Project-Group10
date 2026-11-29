@@ -19,6 +19,7 @@ Arxiv-Project-Group10/
 │   ├── m1_workflow.py                # Đường import dùng trong notebook
 │   ├── m1_phases.py                  # API tương thích và điều phối tuần tự
 │   ├── s2_batch.py                   # Batch metadata/references theo phạm vi M1
+│   ├── m1_tables.py                  # Chiếu/kiểm/ghi bảng papers, references (m1-tables-v2)
 │   ├── m1_phase_modules/             # Triển khai nội bộ theo trách nhiệm
 │   │   ├── common.py
 │   │   ├── checkpoint.py
@@ -72,6 +73,8 @@ Cấu trúc này mô tả mã trong checkout đang đọc. Runtime Colab do SHA 
 | `src/m1_phases.py` | API công khai và điều phối các pha | `tests/test_m1_workflow.py`, `tests/test_m1_refactor_equivalence.py` |
 | `src/m1_phase_modules/` | Các trách nhiệm nội bộ của M1 | `tests/test_m1_phases.py`, `tests/test_m1_arxiv_phase_policy.py`, `tests/test_m1_phase_cleanup.py` |
 | `scripts/aggregate_m1_group.py` | Kiểm tra độ bao phủ ID và tính toàn vẹn archive | `tests/test_group_aggregator.py` |
+| `src/m1_tables.py` | Chuẩn hóa ngày/văn bản/venue, schema Arrow, kiểm bảng, ghi shard | `tests/test_m1_tables.py`, `tests/test_m1_normalization_gates.py` |
+| `scripts/verify_m1_group_tables.py` | Kiểm bốn bộ bảng M1 chính thức trước khi tách dữ liệu lên HF | `tests/test_verify_m1_group_tables.py` |
 | `scripts/aggregate_m1_group_benchmark.py` | Tổng hợp phép đo theo thành viên và phiên | `tests/test_group_benchmark_aggregator.py` |
 | `scripts/generate_m1_report.py` | Tạo báo cáo thống kê và kiểm toán M1 | `tests/test_generate_m1_report.py` |
 | `docs/contracts/` | Định nghĩa dữ liệu, lưu trữ và thống kê | Mã lưu trữ và kiểm thử hợp đồng |

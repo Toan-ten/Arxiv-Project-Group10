@@ -30,7 +30,14 @@ Notebook dùng batch làm đường chính và chỉ phân trang bài có refere
 
 `publicationDate` là ngày xuất bản theo Semantic Scholar. Khi chuẩn hóa bảng M1, `ref_submission_date` lấy từ `submission_date` của mục S2 nếu có, nếu không thì từ `publication_date`. Nếu cả hai trường đều thiếu, giá trị là `null`. Kiểm định và chuẩn hóa không truy vấn arXiv để bổ sung ngày, không suy ngày từ ID hoặc `updated`. Bằng chứng S2 gốc được giữ trong điểm khôi phục và là căn cứ truy nguyên giá trị đã chiếu.
 
-## 4. Bảng xuất
+## 4. Bảng xuất (hợp đồng `m1-tables-v2`)
+
+Bảng xuất được chiếu từ bằng chứng corpus và checkpoint S2 bởi `src/m1_tables.py`. Bằng chứng gốc (datetime arXiv, chuỗi S2 thô) không bị sửa; quy tắc chiếu áp dụng như nhau cho mọi thành viên:
+
+- **Ngày:** mọi cột ngày là `YYYY-MM-DD` theo UTC. Datetime có múi giờ được đổi về UTC rồi lấy ngày. Chuỗi không phải ISO bị từ chối, không cắt bừa. Lý do: lịch sử phiên bản Kaggle chỉ có ngày, nên không thể có giờ cho mọi phiên bản; một định dạng thống nhất tốt hơn trộn hai dạng.
+- **Văn bản:** `title`, `ref_title`, tên tác giả, `venue` được gộp khoảng trắng (kể cả xuống dòng/tab) thành một dấu cách, bỏ ký tự điều khiển và strip. LaTeX và ký hiệu toán được giữ nguyên.
+- **Metadata hiệu lực:** pha S2 ghi vào checkpoint riêng, không ghi ngược corpus. Kiểm định và chuẩn hóa dùng `s2_integration.effective_metadata()` để hợp nhất trong bộ nhớ theo đúng quy tắc của `metadata_snapshot()`. `metadata_status` trong báo cáo kiểm định là trạng thái sau hợp nhất; `corpus_metadata_status` giữ trạng thái gốc.
+- **Schema:** Parquet ghi bằng schema Arrow tường minh; `arxiv_id` và `ref_arxiv_id` khai báo `nullable=False` và bị từ chối nếu có null.
 
 ### `papers`
 
@@ -39,20 +46,38 @@ Notebook dùng batch làm đường chính và chỉ phân trang bài có refere
 | `arxiv_id` | Chuỗi, không null | ID arXiv gốc. |
 | `title` | Chuỗi hoặc null | Tiêu đề theo metadata đã đối soát. |
 | `authors` | Danh sách chuỗi hoặc null | Tác giả. |
-| `submission_date` | Ngày hoặc null | Ngày nộp ban đầu theo arXiv. |
-| `revised_dates` | Danh sách ngày hoặc null | Ngày của các lần nộp tiếp theo, theo thứ tự nộp. |
-| `venue` | Chuỗi hoặc null | Nơi xuất bản nếu có bằng chứng. |
+| `submission_date` | `YYYY-MM-DD` hoặc null | Ngày nộp ban đầu theo arXiv. |
+| `revised_dates` | Danh sách `YYYY-MM-DD` hoặc null | Ngày của các lần nộp tiếp theo, theo thứ tự nộp. |
+| `venue` | Chuỗi hoặc null | Ưu tiên `journal-ref` của arXiv (đọc offline từ snapshot Kaggle), rồi S2 `journal.name`, `venue`, `publicationVenue.name`. Không có nguồn thì null. Nguồn được đếm trong `normalization_report.json` (`venue_sources`) và ghi theo bài trong `coverage.csv`. |
+
+Mọi bài đã phát hiện tồn tại và có metadata hợp lệ đều có một hàng, kể cả khi source của một phiên bản lỗi (Q&A 23.2). Trạng thái source nằm trong `coverage.csv`; ID không tồn tại hoặc không đọc được bị loại kèm lý do.
 
 ### `references`
 
 | Cột | Kiểu | Ý nghĩa |
 |---|---|---|
 | `arxiv_id` | Chuỗi, không null | ID bài báo chứa mục trích dẫn. |
-| `ref_arxiv_id` | Chuỗi, không null | ID arXiv của mục được trích dẫn. |
+| `ref_arxiv_id` | Chuỗi, không null | ID arXiv của mục được trích dẫn (kiểu mới hoặc kiểu cũ như `hep-th/9901001`). |
 | `ref_title` | Chuỗi hoặc null | Tiêu đề mục được trích dẫn. |
 | `ref_authors` | Danh sách chuỗi hoặc null | Tác giả mục được trích dẫn. |
-| `ref_submission_date` | Ngày hoặc null | Giá trị chiếu từ bằng chứng S2 theo quy ước ở trên. Bảng không có cột provenance riêng; dùng điểm khôi phục S2 để truy nguyên nguồn. |
+| `ref_submission_date` | `YYYY-MM-DD` hoặc null | Giá trị chiếu từ bằng chứng S2 theo quy ước ở mục 3 (Q&A 19). Đây là ngày xuất bản S2, có thể muộn hơn ngày nộp arXiv. |
 | `ref_s2_id` | Chuỗi hoặc null | `paperId` S2 của mục được trích dẫn. |
+
+Chỉ bài có references S2 `complete` mới có hàng. Cạnh trùng `(arxiv_id, ref_arxiv_id)` được gộp; xung đột giá trị ghi vào `reference_conflicts.json`.
+
+### Đầu ra và cổng công bố
+
+`run_m1_normalization_member()` ghi bảng làm việc `papers.parquet`, `references.parquet`, `coverage.csv`, `reference_conflicts.json` và `normalization_report.json`. Báo cáo có `evidence_fingerprint` (SHA-256 checkpoint S2 và manifest archive từng cohort), `code_commit`, trạng thái từng cohort S2 (`s2_cohorts`), kết quả `validate_tables()` và số dòng đã làm sạch. Cohort S2 chưa hoàn tất vẫn được đọc từng bài cho bảng làm việc nhưng được liệt kê trong `s2_incomplete_cohorts`, không bị bỏ qua im lặng.
+
+`run_m1_official_export_member()` chỉ công bố khi không còn lý do chặn nào (`_official_blockers`):
+
+- Kiểm định `completed` theo `m1-validation-v2`.
+- Mọi ID được giao là `ready_for_m3`, `not_found`, hoặc ngoại lệ source có ghi chú (`source_exceptions`): phiên bản chỉ còn lỗi vĩnh viễn (HTTP 404, hoặc `unsupported_source`/`size_limit`/`unsafe_archive` đã thử lại dưới `source-extract-v2`) trong khi metadata và references đã đủ.
+- Không còn cohort S2 chưa hoàn tất.
+- `evidence_fingerprint` của kiểm định và chuẩn hóa trùng nhau.
+- Bảng đạt `validate_tables()`, và không bài tồn tại nào bị loại.
+
+Bản công bố nằm trong `official/data/{papers,references}/part-XXXXX.parquet` kèm `official/manifest.json` (số dòng, byte, SHA-256 từng shard, commit, fingerprint, ngoại lệ). Thư mục `official/` cũ được đổi tên thành `official_superseded_<UTC>` thay vì bị ghi đè. `scripts/verify_m1_group_tables.py` kiểm bốn bộ `official/` cùng commit, cùng hợp đồng, cùng schema, đúng checksum và không chồng ID trước khi tách dữ liệu lên Hugging Face.
 
 ## 5. Mã nguồn và tệp `.bbl`
 

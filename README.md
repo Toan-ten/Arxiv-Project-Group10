@@ -43,6 +43,17 @@ Cấu hình JSON là nguồn duy nhất để tạo các cặp thành viên–ID
 
 Kết thúc thu thập S2 và khớp `referenceCount` là hai kết quả riêng. Nếu đã hết trang nhưng số mục vẫn lệch, chương trình giữ dữ liệu thực nhận, ghi cảnh báo chất lượng và không tự gọi lại chỉ vì chênh lệch đó. Bảng làm việc lấy ngày của tài liệu tham khảo từ bằng chứng S2; nếu nguồn không cung cấp ngày thì để trống. Chi tiết nằm trong [hướng dẫn tích hợp S2](docs/guides/s2_integration.md).
 
+### Bảng `papers` và `references`
+
+Hai bảng được chiếu theo hợp đồng `m1-tables-v2` (`src/m1_tables.py`): ngày dạng `YYYY-MM-DD` (UTC), văn bản đã gộp khoảng trắng, khóa `NOT NULL`, `venue` lấy từ `journal-ref` arXiv rồi tới Semantic Scholar. Kiểm định và chuẩn hóa hợp nhất metadata S2 trong bộ nhớ, không sửa corpus.
+
+1. `run_m1_validation_member()` ghi báo cáo `m1-validation-v2` gồm trạng thái từng bài, `ready_for_m3`, `source_exceptions` và `evidence_fingerprint`.
+2. `run_m1_normalization_member()` tạo bảng làm việc, `coverage.csv` và `normalization_report.json`. Lô S2 chưa hoàn tất được liệt kê, không bị bỏ qua.
+3. `run_m1_official_export_member()` chỉ ghi `official/data/*/part-*.parquet` và `official/manifest.json` khi không còn lý do chặn nào.
+4. `python scripts/verify_m1_group_tables.py --member MSSV=DIR ...` kiểm bốn bộ `official/` trước khi tách dữ liệu theo thành viên lên Hugging Face.
+
+Chi tiết và lý do từng quy tắc nằm trong [hợp đồng dữ liệu nguồn](docs/contracts/source_data_contracts.md).
+
 Kho dữ liệu dùng lược đồ lưu trữ 2. Cấu trúc, xuất xứ và ý nghĩa các trường được mô tả trong [hợp đồng lưu trữ](docs/contracts/corpus_storage_contract.md) và [hợp đồng dữ liệu nguồn](docs/contracts/source_data_contracts.md).
 
 ## Môi trường và kiểm tra

@@ -1,6 +1,7 @@
 import gzip
 import io
 import json
+import shutil
 import socket
 import ssl
 import stat
@@ -255,12 +256,48 @@ class SourceExtractionTests(unittest.TestCase):
     def test_dangerous_paths_are_rejected_for_tar_and_zip(self):
         names = ["../outside.tex", "sub/../../outside.tex", "/outside.tex", "//server/a.tex",
                  "C:/outside.tex", "C:outside.tex", "sub\\outside.tex", "file.tex:stream",
-                 "NUL.tex", "COM1/file.tex", "CONIN$.tex", "COM1 .tex",
                  "sub./file.tex", "sub /file.tex", "bad\n.tex"]
         for builder in (tar_bytes, zip_bytes):
             for name in names:
                 with self.subTest(builder=builder.__name__, name=name):
                     self.assert_rejected(builder([("main.tex", TEX), (name, TEX)]), "unsafe_archive")
+
+    def test_windows_reserved_stems_are_ordinary_posix_names(self):
+        # Gặp thật: 2501.06756 (``con.tex``), 2501.04303v2 (``sec/con.tex``).
+        names = ["con.tex", "sec/con.tex", "NUL.tex", "COM1/file.tex", "aux.bib"]
+        for builder in (tar_bytes, zip_bytes):
+            with self.subTest(builder=builder.__name__):
+                result = self.extract(builder([("main.tex", TEX)] + [(name, TEX) for name in names]))
+                self.assertEqual(result["status"], "success", result)
+                self.assertEqual(sorted(result["files"]), sorted(["main.tex", *names]))
+                shutil.rmtree(self.destination)
+
+    def test_unsafe_names_of_filtered_files_do_not_fail_the_version(self):
+        # Gặp thật: 2501.07057v2 có tệp hình ``fig.`` (dấu chấm cuối) bị lọc.
+        for builder in (tar_bytes, zip_bytes):
+            with self.subTest(builder=builder.__name__):
+                result = self.extract(builder([("main.tex", TEX), ("fig.", b"png"), ("img /a.png", b"x")]))
+                self.assertEqual(result["status"], "success", result)
+                self.assertEqual(result["files"], ["main.tex"])
+                shutil.rmtree(self.destination)
+
+    def test_traversal_in_filtered_files_is_still_rejected(self):
+        for builder in (tar_bytes, zip_bytes):
+            with self.subTest(builder=builder.__name__):
+                self.assert_rejected(builder([("main.tex", TEX), ("../x.png", b"x")]), "unsafe_archive")
+
+    def test_single_file_plain_tex_is_recognized_by_its_ending(self):
+        # Gặp thật: 2501.04189v1 (kết thúc ``\\end``), 2501.06045v1 (``\\bye``, >64 KiB).
+        preamble = b"%a Plain TeX file\n\\def\\L{{\\cal L}}\n" + b"% filler\n" * 9000
+        for ending in (b"\n\\end\n\n", b"\n\\bye\n", b"\n  \\bye % done\n"):
+            with self.subTest(ending=ending):
+                result = self.extract(gzip.compress(preamble + b"Body text." + ending))
+                self.assertEqual(result["status"], "success", result)
+                self.assertEqual(result["files"], ["main.tex"])
+                shutil.rmtree(self.destination)
+
+    def test_text_ending_with_environment_end_is_not_plain_tex(self):
+        self.assert_rejected(gzip.compress(b"notes\n\\end{itemize}\n"), "unsupported_source")
 
     def test_tar_symlinks_hardlinks_and_devices_are_refused(self):
         for kind in (tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.FIFOTYPE,
