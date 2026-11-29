@@ -65,13 +65,17 @@ def fetch_enrichment(
     max_retry_wait: float = 600.0, backoff_base: float = 3.0,
     backoff_cap: float = 60.0, on_request: Callable[[], None] | None = None,
     on_split: Callable[[str], None] | None = None,
+    identity_reference: Callable[[str], dict | None] | None = None,
 ) -> list[dict]:
     """Return metadata plus verified M1 references, splitting size and identity errors.
 
     A None references value requests a paginated fallback, never an empty result.
     All identities in a response are verified before returning any of its rows.
     403/429 halt recursion/chunking; unsent rows have attempts=0. No disk writes.
+    ``identity_reference`` has the same meaning as in ``s2.fetch_metadata``.
     """
+    if identity_reference is not None and not callable(identity_reference):
+        raise ValueError("identity_reference must be callable")
     if type(batch_size) is not int or not 1 <= batch_size <= 500:
         raise ValueError("batch_size must be between 1 and 500")
     if not isinstance(arxiv_ids, (list, tuple)):
@@ -94,7 +98,7 @@ def fetch_enrichment(
         raise ValueError("Expected a shared RateLimiter")
     key = s2._key_from_environment()
 
-    def row(identifier, response, paper=None, *, unsent=False):
+    def row(identifier, response, paper=None, *, unsent=False, aliases=None):
         metadata = dict(
             arxiv_id=identifier, status=response["status"],
             http_status=None if unsent else response["http_status"],
@@ -109,6 +113,8 @@ def fetch_enrichment(
             if paper is not None:
                 metadata["paper"] = {k: copy.deepcopy(v) for k, v in paper.items()
                                      if k != "references"}
+                if aliases and identifier in aliases:
+                    metadata["identity_alias"] = aliases[identifier]
                 snapshot, reason = _snapshot(identifier, paper)
                 if reason is not None:
                     metadata["batch_fallback"] = {
@@ -122,10 +128,12 @@ def fetch_enrichment(
                      if entry["metadata"]["http_status"] in {403, 429}), None)
 
     def request(chunk):
+        aliases = {}
+        resolver = s2._alias_resolver(identity_reference, aliases)
         response = s2._request_json(
             s2.BATCH_URL + "?" + urlencode({"fields": ",".join(BATCH_FIELDS)}),
             method="POST", body=json.dumps({"ids": ["ARXIV:" + i for i in chunk]}).encode(),
-            validate=lambda value: s2._validate_batch(value, chunk, True),
+            validate=lambda value: s2._validate_batch(value, chunk, True, resolver),
             timeout=timeout, max_attempts=max_attempts, limiter=limiter, key=key,
             max_response_bytes=max_response_bytes, max_retry_wait=max_retry_wait,
             backoff_base=backoff_base, backoff_cap=backoff_cap,
@@ -144,7 +152,8 @@ def fetch_enrichment(
                 return left + [row(i, placeholder, unsent=True) for i in chunk[middle:]]
             return left + request(chunk[middle:])
         return [row(identifier, response,
-                    None if response["payload"] is None else response["payload"][i])
+                    None if response["payload"] is None else response["payload"][i],
+                    aliases=aliases)
                 for i, identifier in enumerate(chunk)]
 
     results = []

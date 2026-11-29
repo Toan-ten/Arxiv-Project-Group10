@@ -49,7 +49,7 @@ Lỗi kích thước và lỗi định danh arXiv trong batch làm lô metadata�
 
 ## Kiểm tra metadata và references
 
-Chỉ gắn metadata với ID yêu cầu khi `externalIds.ArXiv` khớp ID đó. Phần tử `null` trong response hợp lệ được ghi là `not_found`. Timeout, lỗi HTTP, response sai cấu trúc hoặc thiếu bằng chứng định danh vẫn là lỗi hay trạng thái chưa xác định.
+Chỉ gắn metadata với ID yêu cầu khi `externalIds.ArXiv` khớp ID đó, hoặc khi bản ghi S2 gộp hai arXiv ID của cùng công trình và đạt quy tắc `s2_merged_arxiv_record_v1` (tiêu đề và họ tác giả khớp metadata arXiv của chính ID trong corpus; xem `docs/guides/semantic_scholar.md`). Pha S2 chạy lại sẽ thử lại các bài đang `arxiv_identity_mismatch`; bằng chứng lỗi cũ được giữ trong `history`. Phần tử `null` trong response hợp lệ được ghi là `not_found`. Timeout, lỗi HTTP, response sai cấu trúc hoặc thiếu bằng chứng định danh vẫn là lỗi hay trạng thái chưa xác định.
 
 Đường phân trang lấy references đến khi máy chủ xác nhận không còn trang; đường batch M1 xác minh danh sách với `referenceCount`. Corpus giữ nguyên thứ tự và dữ liệu `raw` của mọi mục quan sát được, kể cả mục thiếu `citedPaper` hoặc arXiv ID. Bảng xuất chỉ nhận mục đáp ứng lược đồ. Trường title, authors, ngày hoặc S2 paperId còn thiếu được ghi trong `missing_fields`; không tự tạo dữ liệu.
 

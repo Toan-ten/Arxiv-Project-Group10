@@ -89,6 +89,20 @@ cả chunk `invalid_response / arxiv_identity_unverified`. `paperId`, title ho�
 URL S2 riêng lẻ không chứng minh quan hệ với arXiv ID đã hỏi. Null vẫn là kết quả
 not_found theo vị trí response; không có metadata để gán sang ID khác.
 
+**Bản ghi S2 gộp hai arXiv ID (`s2_merged_arxiv_record_v1`).** Một công trình
+nộp lên arXiv hai lần có thể được S2 gộp vào một bản ghi mang ArXiv ID kia, ví dụ
+`ARXIV:2501.06206` trả bản ghi `ArXiv: 2403.19664`. Khi gọi với
+`identity_reference(arxiv_id) -> {"title", "authors"}` (metadata arXiv/Kaggle của
+chính ID đã hỏi), `fetch_metadata` và `s2_batch.fetch_enrichment` chỉ chấp nhận
+mục mâu thuẫn ID nếu: khóa tiêu đề (bỏ lệnh LaTeX, NFKC, casefold, chỉ giữ chữ
+và số) dài ít nhất 10 ký tự và bằng nhau, và có ít nhất một họ tác giả chung.
+Mục được nhận có `status="found"` kèm `identity_alias` (rule, `s2_arxiv_id`, tiêu
+đề/tác giả arXiv đã dùng, khóa tiêu đề, họ chung). `s2_integration.metadata_result`
+tính lại bằng chứng này mỗi lần đọc; sửa paper, ID hoặc bằng chứng sau khi lưu đều
+bị từ chối. Không có `identity_reference` hoặc không đạt quy tắc thì vẫn là
+`invalid_response / arxiv_identity_mismatch`. Ngày và phiên bản luôn lấy từ arXiv;
+S2 chỉ lấp title/authors/venue còn trống.
+
 `require_arxiv_identity=False` là lựa chọn rõ ràng để dùng mapping positional
 cũ khi có thể chấp nhận giới hạn này. `found` trong chế độ đó **không xác minh**
 danh tính nếu external ArXiv ID thiếu; nếu có ID mâu thuẫn thì vẫn từ chối cả
