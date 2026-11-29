@@ -14,7 +14,7 @@ START_COHORT = 1
 END_COHORT = 200
 COHORTS_PER_BATCH = 50
 AUTO_CONTINUE = True
-INPUT_DRIVE_DIR = "/content/drive/MyDrive/M1-pipeline-optimization-full"
+INPUT_DRIVE_DIR = "/content/drive/MyDrive/M2_ALL_ARCHIVES"
 OUTPUT_DRIVE_DIR = f"/content/drive/MyDrive/ArxivGroup10/{STUDENT_ID}/m2-benchmark"
 BENCHMARK_CAMPAIGN = ""
 ```
@@ -29,6 +29,26 @@ Không thay đổi parser trong lúc campaign đang chạy.
 
 Input parent phải nhìn thấy archives của tất cả thành viên trong scope, qua MyDrive shortcuts hoặc Shared Drive
 được tài khoản mount. Có thể chọn `/content/drive/Shareddrives/<drive>/<folder>`.
+
+Drive shortcuts có thể hiện là symlink; `Path.rglob()` mặc định không theo chúng. Helper dùng bounded walk,
+chỉ cấp quyền bổ sung cho **shortcut thư mục trực tiếp dưới input root và tên đúng MSSV trong config Group 10**.
+Ví dụ `M2_ALL_ARCHIVES/24120010`, `/24120035`, `/24120232`, `/24120260` trỏ đến bốn thư mục archives.
+Không cần sao chép source hoặc chỉnh cấu trúc Drive. Input root vẫn phải là thư mục mount thật;
+output/scratch/repo vẫn không được dùng shortcut.
+
+Boundary được phép gồm input root và canonical target của các shortcut MSSV đã xác minh.
+Target không được trỏ về ancestor/input root hoặc giao với repo/output/scratch. Link lồng chỉ được
+trỏ trong các boundary này; không tự cấp quyền thêm cho đường dẫn ngoài. Không theo file symlink.
+Canonical directory đã ở traversal stack là cycle; alias tới directory đã thăm cũng bị từ chối để
+không che duplicate triplets. Walk giới hạn 64 tầng, 10.000 thư mục và 100.000 entries.
+Link hỏng/không đọc được hoặc vượt budget làm Plan báo discovery error và Run dừng trước parser.
+
+Index lấy ứng viên từ cả archive/manifest/sidecar nên thiếu manifest vẫn báo đúng folder/file thiếu.
+Cùng cohort xuất hiện ở hai folder hoặc qua hai shortcut alias thì không chọn tùy tiện.
+Plan hiển thị shortcut logical path, canonical target, approved roots và available_triplets.
+Plan chỉ chứng minh đủ file; hash/schema vẫn kiểm tra khi Smoke/Run. Các file được mở bằng canonical
+path đã xác minh; retarget shortcut hoặc thay path thành link sau khi lập index bị từ chối.
+
 Mỗi cohort có đúng một triplet cùng thư mục:
 
 - `cohort_XXXX_corpus.tar.gz`
@@ -141,3 +161,17 @@ python -X utf8 -B -m pytest tests/test_m2_colab_benchmark.py tests/test_m2_bench
 ```
 
 Chỉ fixture local, không truy cập Drive/API và không chạy benchmark corpus thật trong lúc phát hành.
+
+## Cập nhật release shortcut và Resume
+
+Mở notebook mới → chạy lại Configuration → Setup cả hai ô → Plan.
+Đặt INPUT_DRIVE_DIR=`/content/drive/MyDrive/M2_ALL_ARCHIVES`, range 1–200 và kiểm tra
+`input_discovery.available_triplets == 200`, không có error, bốn target đúng thư mục mong đợi.
+Chưa đạt 200 thì không chạy Smoke/Run. Không có thao tác truy cập Drive trong kiểm thử release local.
+
+Bản sửa discovery không đổi parser fingerprint hoặc schema. Campaign cũ có cùng range/input/output
+có thể tiếp tục bằng BENCHMARK_CAMPAIGN, sau khi compatibility và checksum/provenance audit PASS.
+Với input thường, archive_directory không đổi. Với shortcut mới, archive_directory lưu canonical target;
+helper không sửa marker cũ cho khớp nếu target/identity khác. Giữ nguyên dữ liệu để review khi bị từ chối.
+Nếu đổi từ input/range cũ 101–150 sang M2_ALL_ARCHIVES/1–200 thì dùng campaign mới; không tự migrate
+hoặc xóa campaign cũ. Nếu trước đó chỉ Plan thiếu 200 cohort thì Plan chưa tạo campaign/checkpoint.

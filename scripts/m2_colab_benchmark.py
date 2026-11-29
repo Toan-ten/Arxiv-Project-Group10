@@ -137,23 +137,123 @@ def batches(start, end, size=50):
     return [list(range(n, min(n + size, end + 1))) for n in range(start, end + 1, size)]
 
 
+def directory_link(path):
+    # Junctions are the Windows directory-link equivalent used by local tests.
+    return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+
+
+def build_input_index(roots):
+    """Read-only bounded walk: input root plus its explicit member shortcuts.
+
+    Only direct member-named directory shortcuts register external boundaries.
+    Nested links never authorize additional roots. Canonical paths stop cycles
+    and aliases without relying on Drive inode numbers or Python 3.13 rglob.
+    """
+    base = roots["input_drive_dir"]
+    members = {str(m["mssv"]) for m in export.read(roots["repo"] / "config/group10_id_ranges.json")["members"]}
+    boundaries = [base]
+    shortcuts = []
+    roots["input_shortcuts"] = shortcuts
+    children = sorted(base.iterdir())
+    for child in children:
+        if not directory_link(child):
+            continue
+        try:
+            target = child.resolve(strict=True)
+        except (OSError, RuntimeError) as exc:
+            raise BenchmarkFailure("input_missing", f"Broken/cyclic input shortcut: {child}: {exc}") from exc
+        if child.name not in members or not target.is_dir():
+            raise BenchmarkFailure("input_missing", f"Only direct member directory shortcuts are allowed: {child}")
+        if target == base or base.is_relative_to(target):
+            raise BenchmarkFailure("input_missing", f"Input shortcut cycle/ancestor target: {child} -> {target}")
+        protected = [roots[k] for k in ("repo", "output_drive_dir", "scratch")]
+        if any(target.is_relative_to(p) or p.is_relative_to(target) for p in protected):
+            raise BenchmarkFailure("input_missing", f"Shortcut overlaps a protected root: {child} -> {target}")
+        boundaries.append(target)
+        shortcuts.append(dict(member=child.name, path=str(child), target=str(target)))
+    roots["input_boundaries"] = boundaries
+    index = defaultdict(list)
+    seen, active = {}, set()
+    entries = 0
+    pattern = re.compile(r"^(cohort_[0-9]{4}_corpus)(?:\.tar\.gz|\.manifest\.json|\.tar\.gz\.sha256)$")
+
+    def walk(logical, depth):
+        nonlocal entries
+        if depth > 64 or len(seen) >= 10000:
+            raise BenchmarkFailure("input_missing", f"Input traversal safety budget exceeded: {logical}")
+        real = logical.resolve(strict=True)
+        if not any(real.is_relative_to(boundary) for boundary in boundaries):
+            raise BenchmarkFailure("input_missing", f"Input link escapes approved roots: {logical} -> {real}")
+        if real in active:
+            raise BenchmarkFailure("input_missing", f"Input directory cycle: {logical} -> {real}")
+        if real in seen:
+            raise BenchmarkFailure("input_missing", f"Duplicate archive directory alias: {seen[real]} and {logical} -> {real}")
+        seen[real] = logical
+        active.add(real)
+        try:
+            # Enumerate the approved physical directory, not a logical shortcut
+            # that could be retargeted between resolve and directory listing.
+            for path in sorted(real.iterdir()):
+                entries += 1
+                if entries > 100000:
+                    raise BenchmarkFailure("input_missing", "Input traversal entry budget exceeded")
+                resolved = path.resolve(strict=True)
+                if not any(resolved.is_relative_to(boundary) for boundary in boundaries):
+                    raise BenchmarkFailure("input_missing", f"Input link escapes approved roots: {path} -> {resolved}")
+                if path.is_dir():
+                    walk(path, depth + 1)
+                    continue
+                if directory_link(path):
+                    raise BenchmarkFailure("input_missing", f"Linked input file is not accepted: {path}")
+                match = pattern.fullmatch(path.name)
+                if match:
+                    if not path.is_file():
+                        raise BenchmarkFailure("input_missing", f"Input is not a regular file: {path}")
+                    folders = index[match[1]]
+                    if real not in folders:
+                        folders.append(real)
+        finally:
+            active.remove(real)
+    try:
+        walk(base, 0)
+    except (OSError, RuntimeError) as exc:
+        raise BenchmarkFailure("input_missing", f"Broken/unreadable input path: {exc}") from exc
+    return index
+
+
 def input_triplet(roots, name):
-    archive_root = roots["input_drive_dir"]
+    if "triplet_error" in roots:
+        raise BenchmarkFailure("input_missing", roots["triplet_error"])
     if "triplet_index" not in roots:
-        index = defaultdict(list)
-        for path in archive_root.rglob("*.manifest.json"):
-            index[path.name.removesuffix(".manifest.json")].append(path.parent)
-        roots["triplet_index"] = index
+        try:
+            roots["triplet_index"] = build_input_index(roots)
+        except (OSError, RuntimeError, BenchmarkFailure) as exc:
+            roots["triplet_error"] = str(exc)
+            raise BenchmarkFailure("input_missing", str(exc)) from exc
     candidates = roots["triplet_index"].get(name, [])
     if len(candidates) > 1:
         raise BenchmarkFailure("input_missing", f"Ambiguous archive triplets for {name}: {candidates}")
-    folder = candidates[0] if candidates else archive_root
+    folder = candidates[0] if candidates else roots["input_drive_dir"]
     required = [folder / (name + suffix) for suffix in (".tar.gz", ".manifest.json", ".tar.gz.sha256")]
     missing = [str(p) for p in required if not p.is_file()]
     if missing:
         raise BenchmarkFailure("input_missing", "Missing required inputs: " + ", ".join(missing))
-    if any(p.is_symlink() for path in required for p in [path, *path.parents]):
-        raise BenchmarkFailure("input_missing", "Symlink input archive path")
+    # Recheck the capability granted by a shortcut; a retargeted link must not
+    # leave its old physical directory silently authorized by the cached index.
+    for shortcut in roots.get("input_shortcuts", []):
+        target = Path(shortcut["target"])
+        if folder.is_relative_to(target):
+            try:
+                unchanged = Path(shortcut["path"]).resolve(strict=True) == target
+            except (OSError, RuntimeError):
+                unchanged = False
+            if not unchanged:
+                raise BenchmarkFailure("input_missing", f"Input shortcut changed after discovery: {shortcut['path']}")
+    for path in required:
+        if directory_link(path) or path.resolve(strict=True) != path:
+            raise BenchmarkFailure("input_missing", f"Input path changed/linked after discovery: {path}")
+        if not any(path.is_relative_to(b) for b in roots["input_boundaries"]):
+            raise BenchmarkFailure("input_missing", f"Input escapes approved roots: {path}")
     return required
 
 
@@ -528,8 +628,12 @@ def operate(config, action):
     if type(config.get("auto_continue", True)) is not bool:
         raise ValueError("AUTO_CONTINUE must be True or False")
     if action == "plan":
+        inventory = input_inventory(roots, names)
         return dict(run_id=root.name, campaign=str(root), cohorts=names, batches=groups,
-                    input_inventory=input_inventory(roots, names),
+                    input_inventory=inventory,
+                    input_discovery=dict(shortcuts=roots.get("input_shortcuts", []),
+                        approved_roots=[str(p) for p in roots.get("input_boundaries", [])],
+                        error=roots.get("triplet_error"), available_triplets=sum(r["available"] for r in inventory)),
                     existing_completions=[n for n in names if (root / "completed" / (n + ".json")).exists()],
                     note="Chỉ liệt kê marker; phải audit checksum trước khi skip. Không đọc/tạo campaign export.")
     root.mkdir(parents=True, exist_ok=True)
