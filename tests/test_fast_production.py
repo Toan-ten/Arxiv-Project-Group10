@@ -72,7 +72,8 @@ def scan_credential_text(text: str, rel_path: str = "") -> list[tuple[str, str, 
         for match in pat.finditer(text):
             key = match.group(1)
             val = match.group(2)
-            if (Path(rel_path).as_posix(), key, val) in ALLOWED_TEST_FIXTURE_ASSIGNMENTS:
+            # Chuẩn hóa cả dấu '\\' của Windows: Path(...).as_posix() trên POSIX giữ nguyên nó.
+            if (rel_path.replace("\\", "/"), key, val) in ALLOWED_TEST_FIXTURE_ASSIGNMENTS:
                 continue
             violations.append((ptype, key, val))
     return violations

@@ -153,9 +153,10 @@ class TestUnifiedNotebookContract(unittest.TestCase):
                        cwd=self.root, check=True, capture_output=True)
         subprocess.run(["git", "merge-base", "--is-ancestor", expected, "HEAD"],
                        cwd=self.root, check=True, capture_output=True)
-        # M1 modules must be byte-identical to the pinned runtime; src/m2 is the
-        # later milestone's own tree and must not invalidate the M1 pin.
-        subprocess.run(["git", "diff", "--quiet", expected, "HEAD", "--", "src", ":(exclude)src/m2"],
+        # M1 modules must be byte-identical to the pinned runtime; src/m2 and src/m3
+        # are the later milestones' own trees and must not invalidate the M1 pin.
+        subprocess.run(["git", "diff", "--quiet", expected, "HEAD", "--", "src", ":(exclude)src/m2",
+                        ":(exclude)src/m3"],
                        cwd=self.root, check=True, capture_output=True)
         colab_guide = (self.root / "docs" / "guides" / "colab.md").read_text(encoding="utf-8")
         self.assertIn(expected, colab_guide)
