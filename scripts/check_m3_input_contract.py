@@ -13,7 +13,7 @@ khi có ``--labels`` (CSV ``arxiv_id,citation_key[,label]``), nó liệt kê nh�
 alias và nhãn phải rà lại. Công cụ chỉ đọc; báo cáo ghi ra ``--output`` nếu có.
 
 Bảng M1 (``papers``, ``references``) kiểm bằng ``scripts/verify_m1_group_tables.py`` của
-nhánh M1 (runtime ``3f1362c``), không kiểm ở đây.
+nhánh M1 (runtime ``54e13ad``), không kiểm ở đây.
 
 Ví dụ::
 
