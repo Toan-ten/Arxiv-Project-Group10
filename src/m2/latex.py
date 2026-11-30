@@ -2019,6 +2019,16 @@ def environment(text, pos, name):
     raise ParseError(f"Unclosed environment: {name}")
 
 
+def strip_math_padding(value):
+    """Trim padding without turning control-space into an escaped dollar sign."""
+    stripped = value.strip()
+    # A whitespace token after an odd backslash run is an explicit TeX
+    # control-space. Removing it would escape the closing math delimiter.
+    if value != value.rstrip() and (len(stripped) - len(stripped.rstrip("\\"))) % 2:
+        stripped += " "
+    return stripped
+
+
 def normalize(text, aliases=None, *, inline=True):
     """Preserve semantic commands/math; remove a small explicit formatting set."""
     text = re.sub(r"\\label\s*\{[^{}]*\}", "", text)
@@ -2031,7 +2041,7 @@ def normalize(text, aliases=None, *, inline=True):
             break
         text = updated
     if inline:
-        text = re.sub(r"\\\((.*?)\\\)", lambda m: "$" + m[1].strip() + "$", text, flags=re.S)
+        text = re.sub(r"\\\((.*?)\\\)", lambda m: "$" + strip_math_padding(m[1]) + "$", text, flags=re.S)
     if aliases:
         def cite(m):
             # A nocite wildcard selects the entire bibliography, never an alias.

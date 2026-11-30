@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 
 from .bibliography import parse_bbl, parse_bibitems, parse_bibtex, unify, _top_level_bibitems, _bbl_comments, _bbl_format
-from .latex import Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, sentences, skip_space, splice_tokens
+from .latex import Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, sentences, skip_space, splice_tokens, strip_math_padding
 
 
 _CITATION_RE = re.compile(r"(?:[cC]ite[a-zA-Z]*|[tT]extcite|[pP]arencite|[aA]utocite|onlinecite)")
@@ -36,6 +36,10 @@ CONTAINERS = {"abstract", "abstract*", "center", "quote", "quotation", "flushlef
 KEEP_COMMANDS = {"url", "href", "path", "ref", "eqref", "autoref", "cref", "Cref",
                  "footnote", "footnotetext", "thanks", "textsuperscript", "textsubscript", "ensuremath",
                  "tikz", "collaboration", "IEEEaftertitletext", "lefttitle"}
+# Providers observed in source templates or already supported by the parser.
+# A date-shaped class name alone is not proof of provider semantics.
+SIAM_ARTICLE_CLASSES = {"siamltex", "siamart1116", "siamart190516", "siamart250211", "siamart251216",
+                        "siamonline171218", "siamonline220329", "siamonline250211"}
 FORMATTING = {"textbf", "textit", "emph", "textrm", "textsf", "texttt", "underline", "mbox",
               "textsc", "textnormal", "textup", "textsl", "rlap", "enquote", "textquote", "keywords"}
 DROP = {"maketitle", "newpage", "clearpage", "pagebreak", "noindent", "centering", "raggedright",
@@ -622,7 +626,7 @@ class Tree:
                     end += 1
                 else:
                     raise ParseError("Unclosed inline math")
-                buffer.append("$" + text[pos + len(opening):end].strip() + "$")
+                buffer.append("$" + strip_math_padding(text[pos + len(opening):end]) + "$")
                 pos = end + len(closing)
                 continue
             if text[pos] != "\\":
@@ -954,6 +958,37 @@ class Tree:
                   and (self.gatherer.packages & {"lineno", "linenoaa"}
                        or (self.gatherer.document_class or "").startswith("aastex"))):
                 self.layout_metadata.append(dict(command=name))
+            elif (name == "uat" and name not in self.gatherer.macros
+                  and (self.gatherer.document_class or "").startswith("aastex")):
+                # AASTeX UAT links display the first argument; the second is
+                # a literal thesaurus concept ID, not scientific prose.
+                label, start = group(text, end)
+                concept_id, end = group(text, start)
+                identifier = concept_id.strip()
+                if identifier and not re.fullmatch(r"[0-9]+", identifier):
+                    raise ParseError("Unsupported dynamic AASTeX UAT identifier")
+                if not identifier:
+                    self.warnings.append("AASTeX UAT label has no concept identifier; target remains unverified")
+                self.layout_metadata.append(dict(command=name, label=label,
+                                                 concept_id=identifier or None))
+                text = splice_tokens(text, pos, label, end)
+                continue
+            elif (name == "doi" and name not in self.gatherer.macros
+                  and (self.gatherer.document_class or "").startswith("aastex")):
+                identifier, end = group(text, end)
+                if not re.fullmatch(r"10\.[0-9]{4,9}/[^\s{}\\]+", identifier):
+                    raise ParseError("Unsupported dynamic AASTeX DOI identifier")
+                target = "https://doi.org/" + identifier
+                self.layout_metadata.append(dict(command=name, identifier=identifier, target=target))
+                text = splice_tokens(text, pos, r"\href{" + target + "}{" + identifier + "}", end)
+                continue
+            elif (name == "submitjournal" and name not in self.gatherer.macros
+                  and (self.gatherer.document_class or "").startswith("aastex")):
+                raw, end = group(text, end)
+                flush()
+                container = self.add("component", "submission journal", current())
+                self.layout_metadata.append(dict(command=name, arguments=[raw]))
+                self.parse(raw, container, depth + 1)
             elif (name == "dataset" and name not in self.gatherer.macros
                   and (self.gatherer.document_class or "").startswith("aastex")):
                 start = skip_space(text, end)
@@ -963,7 +998,10 @@ class Tree:
                 label, end = group(text, start)
                 original_target = target
                 if target is not None:
-                    if re.fullmatch(r"10\.[0-9]{4,9}/[^\s{}\\]+", target):
+                    prefixed = re.fullmatch(r"doi:\s*(10\.[0-9]{4,9}/[^\s{}\\]+)", target)
+                    if prefixed:
+                        target = "https://doi.org/" + prefixed[1]
+                    elif re.fullmatch(r"10\.[0-9]{4,9}/[^\s{}\\]+", target):
                         target = "https://doi.org/" + target
                     elif not re.fullmatch(r"https?://[^\s{}\\]+", target):
                         raise ParseError("Unsupported dynamic AASTeX dataset target")
@@ -1557,8 +1595,9 @@ class Tree:
                         heading = self.add("component", "box title", container)
                         self.parse(title, heading, depth + 1)
                     self.parse(raw, container, depth + 1)
-                elif env == "AMS" and self.gatherer.document_class in {"siamltex", "siamart1116"}:
-                    if optional_title is not None or env in self.gatherer.local_environments:
+                elif env in {"AMS", "MSCcodes"} and self.gatherer.document_class in SIAM_ARTICLE_CLASSES:
+                    if (optional_title is not None or env in self.gatherer.local_environments
+                            or {env, "end" + env} & self.gatherer.macros.keys()):
                         raise ParseError("Unsupported/local AMS classification environment")
                     container = self.add("component", "AMS subject classification", current())
                     self.parse(raw, container, depth + 1)
@@ -1723,7 +1762,9 @@ class Tree:
                     self.parse(raw, container, depth + 1)
                 elif (env in {"keyword", "keywords"} and (
                       self.gatherer.document_class in {"elsarticle", "IEEEtran", "ceurart", "mnras", "cas-dc", "cas-sc", "interact", "l4dc2025", "autart", "imsart", "siamltex", "siamart1116", "JFM-FLM_Au", "ifacconf"}
-                      or env == "keywords" and self.gatherer.packages & {"spconf", "jmlr2e"})):
+                      or env == "keywords" and (
+                          self.gatherer.packages & {"spconf", "jmlr2e"}
+                          or self.gatherer.document_class in SIAM_ARTICLE_CLASSES))):
                     if optional_title is not None or env in self.gatherer.local_environments:
                         raise ParseError("Unsupported/local keyword environment semantics: " + env)
                     container = self.add("component", "keywords", current())
@@ -2536,6 +2577,16 @@ class Tree:
                 self.layout_metadata.append(dict(command=name, arguments=[raw]))
                 flush()
                 self.parse(raw, current(), depth + 1)
+            elif (name in {"funding", "data"} and name not in self.gatherer.macros
+                  and self.gatherer.document_class == "iopjournal"):
+                raw, end = group(text, end)
+                flush()
+                if depth == 0:
+                    headings.clear()
+                label = "funding" if name == "funding" else "data availability"
+                container = self.add("component", label, current())
+                self.layout_metadata.append(dict(command=name, arguments=[raw]))
+                self.parse(raw, container, depth + 1)
             elif (name in {"correspondingauthor", "revised", "accepted", "published"}
                   and name not in self.gatherer.macros
                   and (self.gatherer.document_class or "").startswith("aastex")):
@@ -2754,7 +2805,12 @@ class Tree:
                 continue
             elif name == "phantomsection" and "hyperref" in self.gatherer.packages and name not in self.gatherer.macros:
                 self.layout_metadata.append(dict(command=name))
-            elif name == "text" and self.gatherer.packages & {"amsmath", "amstext", "mathtools"} and name not in self.gatherer.macros:
+            elif (name == "text" and name not in self.gatherer.macros and (
+                    self.gatherer.packages & {"amsmath", "amstext", "mathtools"}
+                    or self.gatherer.document_class in {"revtex4", "revtex4-1", "revtex4-2"}
+                    and "amsmath" in self.gatherer.class_options)):
+                # REVTeX's explicit amsmath class option loads the provider;
+                # do not infer it for unrelated classes or absent options.
                 raw, end = group(text, end)
                 text = splice_tokens(text, pos, raw, end)
                 continue
@@ -2927,7 +2983,7 @@ class Tree:
                     raise ParseError("Macro expansion limit/cycle")
                 text = splice_tokens(text, pos, replacement, start)
                 continue
-            elif name in {"'", '"', chr(96), "^", "~", "=", ".", "c", "v", "u", "H", "r", "d"}:
+            elif name in {"'", '"', chr(96), "^", "~", "=", ".", "c", "v", "u", "H", "r", "d", "k"}:
                 start = skip_space(text, end)
                 if text[start:start + 1] == "{":
                     value, end = group(text, start)
@@ -2950,7 +3006,7 @@ class Tree:
                     raise ParseError("Unsupported compound text accent")
                 mark = {"'": "\u0301", '"': "\u0308", chr(96): "\u0300", "^": "\u0302",
                         "~": "\u0303", "=": "\u0304", ".": "\u0307", "c": "\u0327",
-                        "v": "\u030c", "u": "\u0306", "H": "\u030b", "r": "\u030a", "d": "\u0323"}[name]
+                        "v": "\u030c", "u": "\u0306", "H": "\u030b", "r": "\u030a", "d": "\u0323", "k": "\u0328"}[name]
                 buffer.append(unicodedata.normalize("NFC", value + mark))
             elif name == "ensuremath":
                 value, end = group(text, end)
