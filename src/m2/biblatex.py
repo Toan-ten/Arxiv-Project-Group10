@@ -85,7 +85,7 @@ def _prefix(text):
 
 
 def parse_biblatex(text):
-    from .bibliography import _entry
+    from .bibliography import _entry, _bbl_setup
     text = _comments(text)
     has_refsection = bool(re.search(r"\\refsection\b", text))
     first = re.search(r"\\refsection\b" if has_refsection else r"\\datalist\b", text)
@@ -238,6 +238,13 @@ def parse_biblatex(text):
                 previous_metadata["source_occurrences"] += 1
                 previous_metadata["datalist_evidence"].extend(
                     entry["biblatex_metadata"]["datalist_evidence"])
+        elif name == "preamble" and section and listing:
+            setup, cursor = group(text, cursor)
+            _bbl_setup(setup)
+        elif name == "missing" and section and not listing:
+            key, cursor = group(text, cursor)
+            if not re.fullmatch(r"[^\s{}\\,*]+", key):
+                raise ParseError("Unsafe BibLaTeX missing key")
         elif name == "enddatalist" and listing:
             listing = False
         elif name == "endrefsection" and section and not listing and not implicit_global_section:

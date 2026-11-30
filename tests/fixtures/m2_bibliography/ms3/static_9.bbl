@@ -1,0 +1,18 @@
+\begin{thebibliography}{DMMN24}
+\expandafter\ifx\csname url\endcsname\relax
+  \def\url#1{\texttt{#1}}\fi
+\expandafter\ifx\csname doi\endcsname\relax
+  \def\doi#1{\burlalt{#1}{http://dx.doi.org/#1}}\fi
+\expandafter\ifx\csname urlprefix\endcsname\relax\def\urlprefix{}\fi
+\expandafter\ifx\csname href\endcsname\relax
+  \def\href#1#2{#2}\fi
+\expandafter\ifx\csname burlalt\endcsname\relax
+  \def\burlalt#1#2{\href{#2}{#1}}\fi
+
+\bibitem[AC08]{Ale_Cabib_08}
+G. Alessandrini and E. Cabib.
+\newblock E{IT} and the average conductivity.
+\newblock {\em J. Inverse Ill-Posed Probl.}, 16(8):727--736, 2008.
+\newblock \doi{10.1515/JIIP.2008.045}.
+
+\end{thebibliography}

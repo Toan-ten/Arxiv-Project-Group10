@@ -1,0 +1,13 @@
+\newcommand{\etalchar}[1]{$^{#1}$}
+\def\cfudot#1{\ifmmode\setbox7\hbox{$\accent"5E#1$}\else \setbox7\hbox{\accent"5E#1}\penalty 10000\relax\fi\raise 1\ht7 \hbox{\raise.1ex\hbox to 1\wd7{\hss.\hss}}\penalty 10000 \hskip-1\wd7\penalty 10000\box7}
+\providecommand{\bysame}{\leavevmode\hbox to3em{\hrulefill}\thinspace}
+\providecommand{\MR}{\relax\ifhmode\unskip\space\fi MR }
+ \providecommand{\MRhref}[2]{   \href{http://www.ams.org/mathscinet-getitem?mr=#1}{#2}
+}
+\providecommand{\href}[2]{#2}
+\begin{thebibliography}{BGH{\etalchar{+}}22}
+
+\bibitem[Abb10]{abbes2010rigid}
+Ahmed Abbes, \emph{\'{E}l\'{e}ments de g\'{e}om\'{e}trie rigide. {V}olume {I}}, Progress in Mathematics, vol. 286, Birkh\"{a}user/Springer Basel AG, Basel, 2010, Construction et \'{e}tude g\'{e}om\'{e}trique des espaces rigides. [Construction and geometric study of rigid spaces], With a preface by Michel Raynaud. \MR{2815110}
+
+\end{thebibliography}

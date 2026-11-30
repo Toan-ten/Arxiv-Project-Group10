@@ -101,3 +101,12 @@ mapping is implemented; it must not flatten them into one publication bibliograp
 - Missing author metadata has complete=false in field_evidence.
 - Use one writer per output. The artifact reader currently retains all selected
   BBL bytes in memory; large artifact campaigns need a memory/scale qualification.
+
+Bộ đọc chấp nhận các setup tĩnh đã kiểm tra: khoảng cách danh sách literal (kể
+cả `plus`/`minus`, tên length không ngoặc), màu RGB, hyphenation, helper dấu
+`cfudot`/`cprime`/`polhk`, fallback liên kết và ký hiệu toán. `bibitemdeclare`
+phải khớp key của bibitem liền sau. Khai báo boolean không chọn nhánh; điều kiện
+bao mục vẫn bị từ chối. `ifmmode` cục bộ chỉ được đi qua khi cả hai nhánh không
+chứa cấu trúc bibliography hay lệnh đọc tệp. AMSRefs giữ nhiều editor trong
+bằng chứng; BibLaTeX nhận preamble tĩnh và marker missing, không tạo entry cho
+key mà nguồn báo thiếu. Các định nghĩa chưa nhận diện vẫn báo lỗi.

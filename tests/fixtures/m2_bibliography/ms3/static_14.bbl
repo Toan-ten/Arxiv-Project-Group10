@@ -1,0 +1,18 @@
+\providecommand{\bysame}{\leavevmode\hbox to3em{\hrulefill}\thinspace}
+\providecommand{\href}[2]{#2}
+\begin{thebibliography}{10}
+\expandafter\ifx\csname urlpdf\endcsname\relax
+  \def\urlpdf#1{\url{#1}}\fi
+\expandafter\ifx\csname arxiv\endcsname\relax
+  \def\arxiv#1{\burlalt{arXiv:#1}{http://arxiv.org/abs/#1}}\fi
+\expandafter\ifx\csname doi\endcsname\relax
+  \def\doi#1{\burlalt{doi:#1}{http://dx.doi.org/#1}}\fi
+\expandafter\ifx\csname href\endcsname\relax
+  \def\href#1#2{#2}\fi
+\expandafter\ifx\csname burlalt\endcsname\relax
+  \def\burlalt#1#2{\href{#2}{#1}}\fi
+
+\bibitem{MR3375485}
+Radjesvarane Alexandre, Jie Liao, and Chunjin Lin, \emph{Some a priori estimates for the homogeneous {L}andau equation with soft potentials}, Kinet. Relat. Models \textbf{8} (2015), no.~4, 617--650, \doi{10.3934/krm.2015.8.617}.
+
+\end{thebibliography}

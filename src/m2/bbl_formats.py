@@ -46,13 +46,14 @@ def _initial_author(value: str) -> bool:
 
 def parse_harvard(text: str) -> list[dict]:
     """Read static harvarditem records without evaluating style macros."""
-    from .bibliography import _bbl_comments, _entry, plain
+    from .bibliography import _bbl_comments, _bbl_setup, _entry, plain
 
     text = _bbl_comments(text)
     start = re.search(r"\\begin\s*\{thebibliography\}\s*\{[^{}]*\}", text)
     end = re.search(r"\\end\s*\{thebibliography\}", text)
-    if not start or not end or text[:start.start()].strip() or text[end.end():].strip():
+    if not start or not end or text[end.end():].strip():
         raise ParseError("Unsupported Harvard bibliography wrapper")
+    _bbl_setup(text[:start.start()])
     body = text[start.end():end.start()]
     markers, cursor = [], 0
     forbidden = {"else", "fi", "input", "include", "def", "gdef", "edef",
@@ -104,12 +105,13 @@ def parse_harvard(text: str) -> list[dict]:
 
 def parse_amsrefs(text: str) -> list[dict]:
     """Read amsrefs bib records and preserve repeated author fields."""
-    from .bibliography import _bbl_comments, _entry, _value, plain
+    from .bibliography import _bbl_comments, _bbl_setup, _entry, _value, plain
 
     text = _bbl_comments(text)
-    outer = re.match(r"\s*\\begin\s*\{bibdiv\}", text)
+    outer = re.search(r"\\begin\s*\{bibdiv\}", text)
     if not outer:
         raise ParseError("Unsupported AMSRefs setup")
+    _bbl_setup(text[:outer.start()])
     inside, outer_end = environment(text, outer.end(), "bibdiv")
     if text[outer_end:].strip() not in {"", r"\endinput"}:
         raise ParseError("Unsupported AMSRefs content after bibdiv")
@@ -135,7 +137,7 @@ def parse_amsrefs(text: str) -> list[dict]:
         raw_fields, cursor = group(body, cursor)
         if not re.fullmatch(r"[^\s{}\\,]+", key) or not re.fullmatch(r"[A-Za-z]+", typ):
             raise ParseError("Unsafe AMSRefs entry identity")
-        fields, authors, offset = {}, [], 0
+        fields, authors, editors, offset = {}, [], [], 0
         while (offset := skip_space(raw_fields, offset)) < len(raw_fields):
             if raw_fields[offset] == ",":
                 offset += 1
@@ -147,12 +149,16 @@ def parse_amsrefs(text: str) -> list[dict]:
             value, offset = _value(raw_fields, offset + match.end(), {})
             if field == "author":
                 authors.append(value)
+            elif field == "editor":
+                editors.append(value)
             elif field in fields and fields[field] != value:
                 raise ParseError("Conflicting AMSRefs field: " + key + "." + field)
             else:
                 fields[field] = value
         if authors:
             fields["author"] = " and ".join(authors)
+        if editors:
+            fields["editor"] = " and ".join(editors)
         date = fields.get("date", "")
         if re.fullmatch(r"\d{4}", date):
             fields["year"] = date

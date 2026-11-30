@@ -1,0 +1,13 @@
+\begin{thebibliography}{10}
+
+\bibitem{vanderhorst23continuous_frechet}
+Thijs van~der Horst, Marc~J. van Kreveld, Tim Ophelders, and Bettina Speckmann.
+\newblock A subquadratic
+  \emph{n}\({}^{\mbox{{\(\varepsilon\)}}}\)-approximation for the continuous
+  {F}r{\'{e}}chet distance.
+\newblock In {\em proc. {ACM-SIAM} Symposium on Discrete Algorithms (SODA)},
+  pages 1759--1776, 2023.
+\newblock \href {https://doi.org/10.1137/1.9781611977554.ch67}
+  {\path{doi:10.1137/1.9781611977554.ch67}}.
+
+\end{thebibliography}

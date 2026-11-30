@@ -1,0 +1,15 @@
+\begin{thebibliography}{}
+
+\bibitem [\protect \citeauthoryear { Hesse }{ Hesse }{ {\protect \APACyear {2008}} }]{ hesse2012phd}
+\APACinsertmetastar { hesse2012phd} \begin{APACrefauthors} Hesse, M\BPBI A. \end{APACrefauthors} \unskip\
+\newblock
+\APACrefYear{2008}.
+\unskip\
+\newblock
+\APACrefbtitle {Mathematical modeling and multiscale simulation for {C}{O}2 storage in saline aquifers} {Mathematical modeling and multiscale simulation for {C}{O}2 storage in saline aquifers}\ \APACtypeAddressSchool {\BUPhD}{}{}.
+\unskip\
+\newblock
+\APACaddressSchool {}{Department of Energy Resources Engineering, Stanford University}.
+\PrintBackRefs{\CurrentBib}
+
+\end{thebibliography}
