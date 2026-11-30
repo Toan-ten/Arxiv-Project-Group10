@@ -162,13 +162,47 @@ def _top_level_bibitems(body):
     return matches
 
 
+def _quoted_bibitem_fields(raw: str) -> dict:
+    """Nhận title có dấu nháy và venue tách biệt; không suy từ citation key."""
+    from .bbl_formats import _comma_parts
+
+    cursor = 0
+    while cursor < len(raw):
+        if raw[cursor] == "{":
+            _, cursor = group(raw, cursor)
+        elif raw[cursor] == "\\":
+            name, cursor = command(raw, cursor)
+            if name in {"newblock", "bibinfo", "bibfield", "href"}:
+                return {}
+        elif raw.startswith("``", cursor) or raw[cursor] == "“":
+            opening = "``" if raw.startswith("``", cursor) else "“"
+            closing = "''" if opening == "``" else "”"
+            stop = raw.find(closing, cursor + len(opening))
+            if stop < 0:
+                return {}
+            prefix = raw[:cursor].strip(" ,\n")
+            suffix = raw[stop + len(closing):]
+            if (not prefix or not re.match(
+                    r"\s*,?\s*(?:in\b|\\(?:emph|textit)\b|\{\\em\b)", suffix, re.I)):
+                return {}
+            title = raw[cursor + len(opening):stop].strip().rstrip(",")
+            if not title:
+                return {}
+            people = [re.sub(r"^and\s+", "", part).strip()
+                      for part in _comma_parts(prefix)]
+            return {"author": " and ".join(filter(None, people)), "title": title}
+        else:
+            cursor += 1
+    return {}
+
+
 def parse_bibitems(body: str) -> list[dict]:
     """Read top-level bibitems from an already selected bibliography body."""
     matches = _top_level_bibitems(body)
     entries = []
     for idx, (_, end, key) in enumerate(matches):
         raw = body[end:matches[idx + 1][0] if idx + 1 < len(matches) else len(body)].strip()
-        # Only explicit newblock boundaries justify author/title assignment.
+        # newblock và cặp nháy có venue là hai ranh giới trường độc lập.
         blocks = re.split(r"\\newblock\b", raw)
         fields = {}
         if len(blocks) >= 2:
@@ -191,6 +225,8 @@ def parse_bibitems(body: str) -> list[dict]:
                 fields["title"] = re.sub(
                     r"[,\s]+(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+)?"
                     r"(?:18|19|20)\d{2}\.?\s*$", "", second).strip(" .\n")
+        quoted = _quoted_bibitem_fields(raw)
+        fields.update(quoted)
         doi = re.search(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", raw)
         url = re.search(r"\\(?:url|href)\{([^}]+)\}", raw)
         year = re.search(r"(?<!\d)((?:18|19|20)\d{2})(?!\d)", raw)
@@ -201,6 +237,8 @@ def parse_bibitems(body: str) -> list[dict]:
         if year:
             fields["year"] = year[1]
         entry = _entry(key, "misc", fields, raw, "bibitem_conservative")
+        if quoted:
+            entry["field_methods"] = {"title": "rendered_quote", "authors": "rendered_quote_prefix"}
         if r"\bibinfo" in raw:
             # Inline thebibliography can contain the exact same labelled BBL
             # records as a separate file. Reuse its field reader, not a guess.

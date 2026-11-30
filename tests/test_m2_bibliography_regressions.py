@@ -1,4 +1,4 @@
-"""Đoạn nguồn thật khóa sáu lỗi đã biết; MS1 chỉ ghi nhận xfail nghiêm ngặt."""
+"""Đoạn nguồn thật khóa sáu lỗi; chỉ giữ xfail cho milestone chưa xử lý."""
 import hashlib
 import json
 from pathlib import Path
@@ -36,7 +36,7 @@ def test_real_fixture_inventory_and_checksums():
 
 
 @pytest.mark.parametrize("case", [
-    pytest.param(c, id=c["fixture"], marks=pytest.mark.xfail(
+    pytest.param(c, id=c["fixture"], marks=[] if c["issue"] == 2 else pytest.mark.xfail(
         strict=True, reason=REASONS[c["issue"]], raises=(AssertionError, ParseError)))
     for c in CASES
 ])
