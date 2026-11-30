@@ -294,6 +294,110 @@ def audit_auto_vs_manual(manual_pool, bib, refs, manual_rows):
     }
 
 
+def validate_predictions(refs, bib, predictions, pools, output, experiment_id, member_id, input_fp, receipts):
+    """Validate predictions against the official schema and write validation_report.json."""
+    import hashlib
+
+    expected_columns = ["arxiv_id", "partition", "citation_key", "groundtruth_arxiv_id",
+                        "cand_1", "cand_2", "cand_3", "cand_4", "cand_5"]
+    errors = []
+    # Schema check
+    schema_ok = True
+    try:
+        import pyarrow as pa
+        # predictions is a list of dicts
+        if predictions:
+            keys = list(predictions[0].keys())
+            if keys != expected_columns:
+                schema_ok = False
+                errors.append({"check": "schema_columns", "expected": expected_columns, "actual": keys})
+    except Exception as exc:
+        schema_ok = False
+        errors.append({"check": "schema", "error": str(exc)})
+
+    # (arxiv_id, citation_key) uniqueness
+    identities = [(r["arxiv_id"], r["citation_key"]) for r in predictions]
+    unique_ok = len(identities) == len(set(identities))
+    if not unique_ok:
+        errors.append({"check": "unique_identity", "total": len(identities), "unique": len(set(identities))})
+
+    # Each identity present in bibtex of same publication
+    bib_keys = {(r["arxiv_id"], r["citation_key"]) for r in bib_rows_flat(bib)}
+    in_bib_ok = all(ident in bib_keys for ident in identities)
+    if not in_bib_ok:
+        missing = [ident for ident in identities if ident not in bib_keys]
+        errors.append({"check": "identity_in_bibtex", "missing_count": len(missing), "sample": missing[:5]})
+
+    # Candidates/answer belong to references of same publication, no duplicates
+    cand_ok = True
+    for row in predictions:
+        legal = {r["ref_arxiv_id"] for r in refs[row["arxiv_id"]]}
+        ranked = [row[f"cand_{i}"] for i in range(1, 6) if row[f"cand_{i}"] is not None]
+        if len(ranked) != len(set(ranked)):
+            cand_ok = False
+            errors.append({"check": "duplicate_candidates", "identity": (row["arxiv_id"], row["citation_key"])})
+            break
+        if not set(ranked) <= legal:
+            cand_ok = False
+            errors.append({"check": "candidate_outside_publication", "identity": (row["arxiv_id"], row["citation_key"])})
+            break
+        gt = row["groundtruth_arxiv_id"]
+        if gt is not None and gt not in legal:
+            cand_ok = False
+            errors.append({"check": "groundtruth_outside_publication", "identity": (row["arxiv_id"], row["citation_key"])})
+            break
+
+    # Row count == total entries of articles in 3 partitions
+    expected_rows = sum(len(bib[a]) for a in pools)
+    count_ok = len(predictions) == expected_rows
+    if not count_ok:
+        errors.append({"check": "row_count", "expected": expected_rows, "actual": len(predictions)})
+
+    # Partition values
+    partitions = set(r["partition"] for r in predictions)
+    partition_ok = partitions <= {"train", "valid", "test"}
+    if not partition_ok:
+        errors.append({"check": "partition_values", "values": sorted(partitions)})
+
+    # Shard checksums (already in receipts)
+    shard_ok = all("sha256" in r and "rows" in r for r in receipts)
+
+    report = {
+        "experiment_id": experiment_id,
+        "member_id": member_id,
+        "input_fingerprint": input_fp,
+        "checks": {
+            "schema": schema_ok,
+            "unique_identity": unique_ok,
+            "identity_in_bibtex": in_bib_ok,
+            "candidates_legal": cand_ok,
+            "row_count": count_ok,
+            "partition_values": partition_ok,
+            "shard_checksums": shard_ok,
+        },
+        "passed": not errors,
+        "errors": errors,
+        "row_counts": {
+            "total": len(predictions),
+            "expected": expected_rows,
+            "by_partition": {p: sum(1 for r in predictions if r["partition"] == p) for p in ("train", "valid", "test")},
+        },
+        "shards": receipts,
+    }
+    (output / "validation_report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return report
+
+
+def bib_rows_flat(bib):
+    out = []
+    for aid, rows in bib.items():
+        for r in rows:
+            out.append({"arxiv_id": aid, "citation_key": r["citation_key"]})
+    return out
+
+
 def run(
     references: Path,
     bibtex: Path,
@@ -600,6 +704,7 @@ def run(
         ranked = [row[f"cand_{i}"] for i in range(1, 6) if row[f"cand_{i}"] is not None]
         if len(ranked) != len(set(ranked)) or not set(ranked) <= legal:
             raise ValueError("Invalid candidate IDs")
+    validation = validate_predictions(refs, bib, predictions, pools, output, run_output.name, member_id, computed_fp, receipts)
     if release and not manual_rows:
         raise ValueError("Release mode requires completed manual labels (--manual-labels)")
     if release and len(manual_rows) < 5 * 20:
@@ -620,6 +725,7 @@ def run(
         "automatic_publications": len(auto_pool),
         "minimum_automatic_publications": minimum_auto,
         "label_rules": dict(reasons),
+        "validation_passed": validation["passed"],
         "auto_label_status_counts": dict(Counter(p["label_status"] for p in provenance if p["source"] == "automatic")),
         "audit": audit,
         "prediction_rows": len(predictions),

@@ -26,6 +26,9 @@ def main() -> None:
                         help="Unique experiment id; defaults to a timestamped run-* directory")
     parser.add_argument("--release", action="store_true",
                         help="Release mode: requires completed manual labels and full audit")
+    parser.add_argument("--step", type=str, default=None,
+                        choices=["prepare", "review", "split", "features", "train", "evaluate", "export", "summary", "all"],
+                        help="Run only up to this step (default: all)")
     args = parser.parse_args()
     result = run(
         args.references,
@@ -36,6 +39,7 @@ def main() -> None:
         config_path=args.config,
         experiment_id=args.experiment_id,
         release=args.release,
+        step=args.step,
     )
     print(result.get("status"))
 
