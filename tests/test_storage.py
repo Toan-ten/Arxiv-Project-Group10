@@ -473,6 +473,36 @@ class StorageTests(unittest.TestCase):
         self.store.record_source_result(self.result("v1", "invalid_response", error=HTML_SOURCE_ERROR))
         self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "invalid_response")
 
+    def test_legacy_zip_misdetection_is_reopened_once(self):
+        from src.storage import ZIP_MISDETECTION_ERROR, ZIP_SIGNATURE_POLICY
+        self.discover()
+        self.store.begin_version(MSSV, ARXIV_ID, "v1")
+        self.store.record_source_result(self.result("v1", "archive_error", error=ZIP_MISDETECTION_ERROR))
+        path = next(self.root.rglob("manifest.json"))
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["versions"]["v1"].pop("zip_signature_policy")
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        plan = self.store.resume(MSSV, ARXIV_ID)
+        self.assertIn("v1", plan["retry"])
+        record = plan["manifest"]["versions"]["v1"]
+        self.assertEqual((record["status"], record["zip_signature_policy"]), ("pending", ZIP_SIGNATURE_POLICY))
+        self.assertEqual(record["policy_reopen_history"][-1]["previous_error"]["message"],
+                         ZIP_MISDETECTION_ERROR)
+        # Zip hỏng thật bị từ chối lại thì bị chặn, không lặp vô hạn.
+        self.store.begin_version(MSSV, ARXIV_ID, "v1")
+        self.store.record_source_result(self.result("v1", "archive_error", error=ZIP_MISDETECTION_ERROR))
+        self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "archive_error")
+
+    def test_other_archive_error_is_not_reopened(self):
+        self.discover()
+        self.store.begin_version(MSSV, ARXIV_ID, "v1")
+        self.store.record_source_result(self.result("v1", "archive_error", error="unexpected end of data"))
+        path = next(self.root.rglob("manifest.json"))
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["versions"]["v1"].pop("zip_signature_policy")
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "archive_error")
+
     def test_other_invalid_response_is_not_reopened(self):
         self.discover()
         self.store.begin_version(MSSV, ARXIV_ID, "v1")

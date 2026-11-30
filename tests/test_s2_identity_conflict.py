@@ -2,6 +2,9 @@
 
 Ví dụ thật (24120035, 30/11/2026): S2 trả ``ARXIV:2507.16687`` về bản ghi mang
 ``ArXiv: 2508.11089`` với tiêu đề khác hẳn; DOI arXiv và tìm theo tiêu đề đều 404.
+Ví dụ thật cho ``s2_other_arxiv_record_v1`` (24120232, 30/11/2026): S2 gộp
+``ARXIV:2502.12527`` vào bản ghi ``ArXiv: 2505.15450`` cùng tác giả, tiêu đề gần
+giống (độ giống 0,88) nhưng không trùng, nên không đạt alias.
 Kiểm tra ngoại tuyến, không gọi mạng.
 """
 import copy
@@ -52,21 +55,50 @@ def test_conflict_evidence_for_real_foreign_record():
 
 @pytest.mark.parametrize("change, reference", [
     ({"title": ARXIV_TITLE}, REFERENCE),  # cùng công trình: thuộc quy tắc alias
-    ({"title": ARXIV_TITLE.replace("emission", "transmission")
-      .replace("Assessing", "Testing")}, {**REFERENCE, "authors": ["Someone Else"]}),
     ({"externalIds": {"ArXiv": REQUESTED}}, REFERENCE),
     ({"externalIds": {"ArXiv": "not-an-id"}}, REFERENCE),
     ({"externalIds": {}}, REFERENCE),
-    ({"title": "Short"}, REFERENCE),
     ({"title": None}, REFERENCE),
-    ({}, {"title": "Short", "authors": []}),
+    ({"title": "!!!"}, REFERENCE),
     ({}, None),
     ({}, {"title": ARXIV_TITLE, "authors": None}),
 ])
-def test_conflict_evidence_requires_clearly_different_work(change, reference):
+def test_conflict_evidence_requires_other_arxiv_record(change, reference):
     value = foreign_paper()
     value.update(change)
     assert s2.identity_conflict_evidence(REQUESTED, value, reference) is None
+
+
+@pytest.mark.parametrize("change, reference", [
+    ({"title": ARXIV_TITLE.replace("emission", "transmission")
+      .replace("Assessing", "Testing")}, {**REFERENCE, "authors": ["Someone Else"]}),
+    ({"title": "Short"}, REFERENCE),
+    ({}, {"title": "Short", "authors": []}),
+])
+def test_similar_or_short_titles_are_other_arxiv_records(change, reference):
+    value = foreign_paper()
+    value.update(change)
+    evidence = s2.identity_conflict_evidence(REQUESTED, value, reference)
+    assert evidence["rule"] == s2.IDENTITY_OTHER_RECORD_RULE
+    assert s2.identity_conflict_evidence(REQUESTED, s2.conflict_record(evidence), reference) == evidence
+
+
+def test_real_merged_resubmission_is_other_arxiv_record():
+    requested = "2502.12527"
+    authors = ["Die Chen", "Zhiwen Li", "Cen Chen", "Yuexiang Xie", "Xiaodan Li", "Jinyan Ye"]
+    reference = {"title": "Comprehensive Assessment and Analysis for NSFW Content Erasure in "
+                          "Text-to-Image Diffusion Models", "authors": authors}
+    value = paper(requested)
+    value.update(externalIds={"ArXiv": "2505.15450"},
+                 title="Comprehensive Evaluation and Analysis for NSFW Concept Erasure in "
+                       "Text-to-Image Diffusion Models",
+                 authors=[{"authorId": str(i), "name": n} for i, n in enumerate(
+                     ["Die Chen", "Zhi-Wen Li", "Cen Chen", "Yue-Xiang Xie", "Xiao-Dan Li", "Jin-Yan Ye"])])
+    assert s2.identity_alias_evidence(requested, value, reference) is None
+    evidence = s2.identity_conflict_evidence(requested, value, reference)
+    assert evidence["rule"] == "s2_other_arxiv_record_v1"
+    assert evidence["s2_arxiv_id"] == "2505.15450"
+    assert evidence["title_similarity"] >= s2.IDENTITY_CONFLICT_MAX_SIMILARITY
 
 
 def test_fetch_metadata_marks_foreign_record_not_found(transport):  # noqa: F811
@@ -78,12 +110,13 @@ def test_fetch_metadata_marks_foreign_record_not_found(transport):  # noqa: F811
     assert s2_integration.metadata_result(row, REQUESTED) is row
 
 
-def test_fetch_metadata_keeps_blocking_ambiguous_titles(transport):  # noqa: F811
+def test_fetch_metadata_marks_similar_other_record_not_found(transport):  # noqa: F811
     similar = ARXIV_TITLE.replace("emission", "transmission").replace("Assessing", "Testing")
     transport.outcomes.append([foreign_paper(title=similar)])
     row = _fetch(transport, [REQUESTED], identity_reference=lambda _id: REFERENCE)[0]
-    assert (row["status"], row["error"]) == ("invalid_response", "arxiv_identity_mismatch")
-    assert "identity_conflict" not in row
+    assert (row["status"], row["paper"], row["error"]) == ("not_found", None, None)
+    assert row["identity_conflict"]["rule"] == s2.IDENTITY_OTHER_RECORD_RULE
+    assert s2_integration.metadata_result(row, REQUESTED) is row
 
 
 def test_fetch_metadata_without_reference_still_blocks(transport):  # noqa: F811
@@ -128,6 +161,7 @@ def _conflict_row():
     lambda row: row["identity_conflict"].update(s2_arxiv_id=REQUESTED),
     lambda row: row["identity_conflict"].update(title_similarity=0.01),
     lambda row: row["identity_conflict"].update(rule="other"),
+    lambda row: row["identity_conflict"].update(rule="s2_other_arxiv_record_v1"),
     lambda row: row["identity_conflict"].pop("requested_title"),
     lambda row: row.update(identity_conflict="yes"),
     lambda row: row.update(status="found", paper=foreign_paper()),
@@ -151,6 +185,14 @@ def test_conflict_references_snapshot_is_terminal_evidence():
     with pytest.raises(StorageError):
         s2_integration.references_evidence(tampered, REQUESTED)
     assert not s2_integration.is_identity_conflict_references(tampered)
+
+
+def test_other_record_references_snapshot_keeps_its_rule():
+    snapshot = s2_integration.identity_conflict_references(REQUESTED, s2.IDENTITY_OTHER_RECORD_RULE)
+    assert s2_integration.references_evidence(snapshot, REQUESTED) == "fresh"
+    assert s2_integration.is_identity_conflict_references(snapshot)
+    assert s2_integration.is_identity_conflict_references(snapshot, s2.IDENTITY_OTHER_RECORD_RULE)
+    assert not s2_integration.is_identity_conflict_references(snapshot, s2.IDENTITY_CONFLICT_RULE)
 
 
 def test_s2_resume_replaces_foreign_references_and_completes_cohort(tmp_path, monkeypatch):

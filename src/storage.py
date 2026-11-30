@@ -45,6 +45,10 @@ POLICY_REOPENABLE = {"unsupported_source", "size_limit", "unsafe_archive"}
 # đúng một lần các phiên bản đó dưới quy tắc ``html-submission-v1``.
 HTML_SUBMISSION_POLICY = "html-submission-v1"
 HTML_SOURCE_ERROR = "Received HTML/XML instead of source"
+# Tar có tệp đầu tên bắt đầu bằng ``PK`` từng bị nhận nhầm là zip và ghi
+# ``archive_error``; ``resume`` mở lại đúng một lần dưới quy tắc ``zip-signature-v1``.
+ZIP_SIGNATURE_POLICY = "zip-signature-v1"
+ZIP_MISDETECTION_ERROR = "File is not a zip file"
 PAPER_STATES = {
     "not_attempted", "in_progress", "partial", "failed", "interrupted",
     "not_found", "complete", "complete_with_no_tex", "complete_with_withdrawn",
@@ -924,6 +928,7 @@ class CorpusStorage:
         record.update(
             extraction_policy=SOURCE_EXTRACTION_POLICY,
             html_submission_policy=HTML_SUBMISSION_POLICY,
+            zip_signature_policy=ZIP_SIGNATURE_POLICY,
             status=status, source_status=status, http_status=result.get("http_status"),
             content_type=result.get("content_type"), attempts=attempts,
             archive_bytes=size if size else None, extracted_bytes=result.get("extracted_bytes"),
@@ -1117,6 +1122,28 @@ class CorpusStorage:
                 })
                 record.update(status="pending", error=None, policy_reopen_history=history,
                               html_submission_policy=HTML_SUBMISSION_POLICY)
+                plan["retry"].append(name)
+                continue
+            if (
+                record["status"] == "archive_error" and message == ZIP_MISDETECTION_ERROR
+                and record.get("zip_signature_policy") != ZIP_SIGNATURE_POLICY
+                and not destination.exists() and not destination.is_symlink()
+                and not record.get("files") and not record.get("file_checksums")
+            ):
+                # Có thể là tar bị nhận nhầm là zip theo hai byte ``PK``; thử lại một
+                # lần với chữ ký zip đầy đủ, lỗi cũ giữ trong lịch sử.
+                history = record.get("policy_reopen_history")
+                if not isinstance(history, list):
+                    history = []
+                history.append({
+                    "previous_status": record["status"],
+                    "previous_error": error,
+                    "previous_policy": record.get("zip_signature_policy"),
+                    "policy": ZIP_SIGNATURE_POLICY,
+                    "reopened_at": _now(),
+                })
+                record.update(status="pending", error=None, policy_reopen_history=history,
+                              zip_signature_policy=ZIP_SIGNATURE_POLICY)
                 plan["retry"].append(name)
                 continue
             if record["status"] in RETRYABLE and not destination.exists():

@@ -114,8 +114,18 @@ rule, `s2_arxiv_id`, `s2_paper_id`, `s2_title`, tiêu đề/tác giả arXiv đ�
 references qua `ARXIV:<id>` cho mục này (đường đó trả references của bài kia) mà
 ghi snapshot references `not_found` với `error.type="identity_conflict"`;
 snapshot cũ, kể cả `complete`, được chuyển vào `history`. Không có
-`identity_reference`, hoặc tiêu đề giống từ 0,5 trở lên mà không đạt alias, thì
-vẫn là `invalid_response / arxiv_identity_mismatch` và lô S2 chưa hoàn tất.
+`identity_reference` thì vẫn là `invalid_response / arxiv_identity_mismatch` và lô
+S2 chưa hoàn tất; tiêu đề giống từ 0,5 trở lên thuộc quy tắc dưới đây.
+
+**Bản ghi S2 mang arXiv ID khác (`s2_other_arxiv_record_v1`).** Khi ArXiv ID của S2
+hợp lệ, khác ID đã hỏi, không đạt alias và cũng không đạt điều kiện "khác hẳn" ở
+trên (tiêu đề gần giống hoặc khóa tiêu đề dưới 10 ký tự), mục vẫn được ghi
+`not_found` kèm `identity_conflict` với `rule = "s2_other_arxiv_record_v1"`. Ví dụ
+thật: `ARXIV:2502.12527` trả bản ghi `ArXiv: 2505.15450` cùng tác giả, tiêu đề gần
+giống (độ giống 0,88): tác giả nộp lại thành ID mới và S2 gộp về ID mới. M1 không
+mượn metadata/references của ID kia vì references có thể là của bản nộp sau. Hai
+khóa tiêu đề phải khác rỗng; thiếu tiêu đề hay tác giả arXiv thì vẫn chặn như cũ.
+References tương ứng là `not_found` với `error.message` bằng đúng rule của metadata.
 
 `require_arxiv_identity=False` là lựa chọn rõ ràng để dùng mapping positional
 cũ khi có thể chấp nhận giới hạn này. `found` trong chế độ đó **không xác minh**
