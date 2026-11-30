@@ -25,6 +25,9 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+RULE_VERSION = "auto-v1"
+AUTO_THRESHOLDS = {"title_ratio": 0.96, "title_margin": 0.08, "author_jaccard": 0.5}
+
 FEATURES = (
     "title_exact",
     "title_jaccard",
@@ -241,6 +244,56 @@ def _input_fingerprint(references, bibtex):
     return digest.hexdigest()
 
 
+def audit_auto_vs_manual(manual_pool, bib, refs, manual_rows):
+    """Cross-check automatic labels against manual labels for the reserved publications.
+
+    Returns a report dict with per-rule agreement counts and entry-level detail.
+    """
+    from collections import defaultdict
+
+    per_rule: dict = defaultdict(lambda: {"total": 0, "agree": 0, "disagree": 0})
+    entries = []
+    for aid in manual_pool:
+        for entry in bib[aid]:
+            identity = (aid, entry["citation_key"])
+            auto_truth, auto_rule = automatic_label(entry, refs[aid])
+            manual_truth = manual_rows.get(identity)
+            agree = auto_truth == manual_truth
+            if not entry.get("title") or not refs[aid]:
+                status = "unresolved"
+            elif auto_truth is None:
+                status = "heuristic_no_match"
+            else:
+                status = "matched"
+            per_rule[auto_rule]["total"] += 1
+            if agree:
+                per_rule[auto_rule]["agree"] += 1
+            else:
+                per_rule[auto_rule]["disagree"] += 1
+            entries.append(
+                {
+                    "arxiv_id": aid,
+                    "citation_key": entry["citation_key"],
+                    "auto_truth": auto_truth,
+                    "auto_rule": auto_rule,
+                    "manual_truth": manual_truth,
+                    "agree": agree,
+                    "label_status": status,
+                }
+            )
+    total = len(entries)
+    agrees = sum(1 for e in entries if e["agree"])
+    return {
+        "rule_version": RULE_VERSION,
+        "thresholds": AUTO_THRESHOLDS,
+        "entries": total,
+        "agreements": agrees,
+        "agreement_rate": (agrees / total) if total else 0.0,
+        "per_rule": {k: dict(v) for k, v in per_rule.items()},
+        "entries_detail": entries,
+    }
+
+
 def run(
     references: Path,
     bibtex: Path,
@@ -254,6 +307,7 @@ def run(
     release: bool = False,
     config_path: Path | None = None,
     input_fingerprint: str | None = None,
+    step: str | None = None,
 ) -> dict:
     """Train, evaluate and export; distinguish a provisional run from final compliance."""
     if seed is None:
@@ -267,6 +321,11 @@ def run(
         assigned_publications = 5000
     if experiment_id is None:
         experiment_id = time.strftime("run-%Y%m%d-%H%M%S")
+    _STEPS = ("prepare", "review", "split", "features", "train", "evaluate", "export", "summary", "all")
+    if step is not None and step not in _STEPS:
+        raise ValueError(f"Unknown step {step!r}; choose from {_STEPS}")
+    if step is None:
+        step = "all"
     run_output = Path(output) / experiment_id
     run_output.mkdir(parents=True, exist_ok=True)
     # Fingerprint lock: refuse to overwrite a run with different inputs.
@@ -304,6 +363,8 @@ def run(
         raise ValueError("Insufficient eligible publications for the 10% requirement")
     auto_pool = automatic_eligible[:minimum_auto]
     partition = {a: "train" for a in auto_pool + manual_pool}
+    if step == "prepare":
+        return {"status": "prepared", "experiment_id": output.name, "manual_pool": manual_pool, "auto_pool": auto_pool, "minimum_auto": minimum_auto}
     for pool in [auto_pool, manual_pool]:
         partition[pool[0]] = "test"
         partition[pool[1]] = "valid"
@@ -362,6 +423,8 @@ def run(
         ),
         encoding="utf-8",
     )
+    if step == "review":
+        return {"status": "review_written", "experiment_id": output.name, "manual_publications": len(manual_pool)}
     pools = {a: "automatic" for a in auto_pool}
     if manual_rows:
         pools.update({a: "manual" for a in manual_pool})
@@ -376,6 +439,15 @@ def run(
                 truth, reason = automatic_label(entry, refs[aid])
             labels[identity] = truth
             reasons[reason] += 1
+            if label_source == "manual":
+                status = "matched" if truth is not None else "heuristic_no_match"
+            else:
+                if not entry.get("title") or not refs[aid]:
+                    status = "unresolved"
+                elif truth is None:
+                    status = "heuristic_no_match"
+                else:
+                    status = "matched"
             provenance.append(
                 {
                     "arxiv_id": aid,
@@ -383,12 +455,22 @@ def run(
                     "truth": truth,
                     "source": label_source,
                     "rule": reason,
+                    "rule_version": RULE_VERSION if label_source == "automatic" else "manual",
+                    "label_status": status,
+                    "thresholds": AUTO_THRESHOLDS if label_source == "automatic" else None,
+                    "candidate_id": truth,
                     "partition": partition[aid],
                 }
             )
     (output / "labels.json").write_text(
         json.dumps(provenance, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    audit = None
+    if manual_rows:
+        audit = audit_auto_vs_manual(manual_pool, bib, refs, manual_rows)
+        (output / "audit.json").write_text(
+            json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
     (output / "split.json").write_text(
         json.dumps(
             {a: {"partition": partition[a], "source": pools[a]} for a in pools},
@@ -396,6 +478,8 @@ def run(
         ),
         encoding="utf-8",
     )
+    if step == "split":
+        return {"status": "split_written", "experiment_id": output.name, "partition_publications": dict(Counter(partition[a] for a in pools))}
     # Enumerate the complete m*n candidate matrix, including all-negative rows.
     matrices, yparts, spans = [], [], []
     offset = 0
@@ -413,6 +497,8 @@ def run(
     print(
         f"Prepared {len(spans)} entries and {len(matrices)} candidate pairs", flush=True
     )
+    if step == "features":
+        return {"status": "features_built", "experiment_id": output.name, "entries": len(spans), "pairs": len(matrices)}
     x = np.asarray(matrices, dtype=np.float64)
     y = np.asarray(yparts, dtype=np.int8)
     del matrices, yparts
@@ -448,6 +534,8 @@ def run(
     # Validation only determines C; test results are computed after selection.
     _valid_mrr, best_c, model, scores = max(candidates, key=lambda v: (v[0], -v[1]))
     joblib.dump(model, output / "model.joblib")
+    if step == "train":
+        return {"status": "trained", "experiment_id": output.name, "selected_C": best_c}
     predictions, metrics = [], defaultdict(list)
     baseline = defaultdict(list)
     for aid, entry, start, stop in spans:
@@ -504,6 +592,8 @@ def run(
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
             }
         )
+    if step == "export":
+        return {"status": "exported", "experiment_id": output.name, "prediction_rows": len(predictions), "shards": receipts}
     # All nine columns are validated against the selected publication matrices.
     for row in predictions:
         legal = {r["ref_arxiv_id"] for r in refs[row["arxiv_id"]]}
@@ -517,6 +607,7 @@ def run(
     summary = {
         "status": "complete" if manual_rows else "provisional_missing_manual_labels",
         "experiment_id": run_output.name,
+        "step": step,
         "member_id": member_id,
         "assigned_publications": assigned_publications,
         "bibtex_publications": len(bib),
@@ -529,6 +620,8 @@ def run(
         "automatic_publications": len(auto_pool),
         "minimum_automatic_publications": minimum_auto,
         "label_rules": dict(reasons),
+        "auto_label_status_counts": dict(Counter(p["label_status"] for p in provenance if p["source"] == "automatic")),
+        "audit": audit,
         "prediction_rows": len(predictions),
         "pair_rows": len(y),
         "training_pair_rows": int(train.sum()),

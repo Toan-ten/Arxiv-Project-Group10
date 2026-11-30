@@ -159,3 +159,35 @@ def test_end_to_end_shards_scope_partition_and_empty_manual_protocol(tmp_path):
             tmp_path / "rejected",
             manual_path=run_dir / "manual_review" / "labels.csv",
         )
+import pytest
+from src.m3.supervised import audit_auto_vs_manual
+
+
+def test_audit_auto_vs_manual_reports_per_rule_agreement():
+    bib = {
+        "A": [
+            {"citation_key": "k1", "title": "Exact Match Title", "authors": ["Smith"], "year": 2020},
+            {"citation_key": "k2", "title": "No Match Here", "authors": ["Jones"], "year": 2019},
+        ]
+    }
+    refs = {
+        "A": [
+            {"ref_arxiv_id": "2401.00001", "ref_title": "Exact Match Title", "ref_authors": ["Smith"], "ref_submission_date": "2020-01-01"},
+            {"ref_arxiv_id": "2401.00002", "ref_title": "Other Paper", "ref_authors": ["Brown"], "ref_submission_date": "2019-01-01"},
+        ]
+    }
+    manual_pool = ["A"]
+    manual_rows = {
+        ("A", "k1"): "2401.00001",
+        ("A", "k2"): None,
+    }
+    report = audit_auto_vs_manual(manual_pool, bib, refs, manual_rows)
+    assert report["rule_version"] == "auto-v1"
+    assert report["entries"] == 2
+    assert report["agreements"] >= 1
+    assert "per_rule" in report
+    assert len(report["entries_detail"]) == 2
+    # entry k1 should agree (auto finds exact title match)
+    k1 = [e for e in report["entries_detail"] if e["citation_key"] == "k1"][0]
+    assert k1["agree"] is True
+    assert k1["label_status"] == "matched"
