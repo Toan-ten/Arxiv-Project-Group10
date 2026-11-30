@@ -1,0 +1,10 @@
+\setlength{\itemsep}{0pt
+  plus 0.3ex}
+\begin{thebibliography}{1}
+\bibitem{Anninos:2017hhn}
+D.~Anninos and D.~M. Hofman, ``{Infrared Realization of dS$_2$ in AdS$_2$},''
+  \href{http://dx.doi.org/10.1088/1361-6382/aab143}{{\em Class. Quant. Grav.}
+  {\bfseries 35} no.~8, (2018) 085003},
+  \href{http://arxiv.org/abs/1703.04622}{{\ttfamily arXiv:1703.04622
+  [hep-th]}}.
+\end{thebibliography}

@@ -1,0 +1,11 @@
+\begin{thebibliography}{1}
+\bibitem{Marston1980JASAa}
+\BibitemOpen
+  \bibfield  {author} {\bibinfo {author} {\bibfnamefont {P.~L.}\ \bibnamefont
+  {Marston}},\ }\bibfield  {title} {\bibinfo {title} {{Shape oscillation and
+  static deformation of drops and bubbles driven by modulated radiation
+  stresses{\ifmmode---\else\textemdash\fi}Theory}},\ }\href
+  {https://doi.org/10.1121/1.383798} {\bibfield  {journal} {\bibinfo  {journal}
+  {J. Acoust. Soc. Am.}\ }\textbf {\bibinfo {volume} {67}},\ \bibinfo {pages}
+  {15} (\bibinfo {year} {1980})}\BibitemShut {NoStop}
+\end{thebibliography}
