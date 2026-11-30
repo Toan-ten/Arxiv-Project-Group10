@@ -1,6 +1,7 @@
 """Kiểm thử công cụ kiểm định; các mẫu nhỏ chạy hoàn toàn ngoại tuyến."""
 import io
 import json
+from copy import deepcopy
 from pathlib import Path
 import tarfile
 
@@ -8,6 +9,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from scripts import audit_m2_bibliography as audit_module
+from src.m2.latex import ParseError
 from scripts.audit_m2_bibliography import (
     archive_files, audit, classify_missing, main, match_row, scan_corpus,
     source_evidence,
@@ -25,6 +28,19 @@ def make_tar(path, files):
 
 def bbl(raw):
     return r"\begin{thebibliography}{1}\bibitem{x}" + raw + r"\end{thebibliography}"
+
+
+@pytest.fixture
+def fixed_parser(monkeypatch):
+    """Cố định kết quả đọc nguồn để test audit độc lập với sửa lỗi parser."""
+    def install(entries=None, error=None):
+        def parse(text, **kwargs):
+            if error:
+                raise ParseError(error)
+            return deepcopy(entries)
+        monkeypatch.setattr(audit_module, "parse_bbl", parse)
+        monkeypatch.setattr(audit_module, "parse_bibitems", parse)
+    return install
 
 
 def test_scan_group_a_and_inline_comments(tmp_path):
@@ -92,10 +108,12 @@ def test_aliases_and_identity_are_scoped_to_publication():
     assert match_row(entry, []) == (None, "unmatched")
 
 
-def test_audit_counts_and_keeps_blocked_sources_visible():
+def test_audit_counts_and_keeps_blocked_sources_visible(fixed_parser):
     versions = {("paper", 1): dict(tex=1, bib=0, bbl=1, inline=False)}
     document = dict(arxiv_id="paper", version=1, kind="bbl", path="main.bbl", sha256="abc",
                     text=bbl(r"A. Author, ``Title,'' \emph{Venue}, arXiv:1905.10497, 2019."))
+    fixed_parser([dict(key="x", raw=r"A. Author, ``Title,'' \emph{Venue}, arXiv:1905.10497, 2019.",
+                       title=None, authors=None, year=1905)])
     result = audit(versions, [document], [], [dict(arxiv_id="paper", version=1, status="parse_error")])
     assert result["scope"]["group_a_papers"] == 1
     assert result["metrics"]["1_body_error_bibliography_loss"]["papers_without_rows_readable_bbl"] == 1
@@ -103,17 +121,37 @@ def test_audit_counts_and_keeps_blocked_sources_visible():
     assert result["metrics"]["3_wrong_year"]["entries"][0]["expected"] == 2019
     assert result["missing_field_counts"]["source_parser"]["LOST"] == 2
     blocked = dict(document, text=r"\newif\ifunknown" + document["text"])
+    fixed_parser(error="Unsupported setup")
     result = audit(versions, [blocked], [], [])
     assert result["metrics"]["5_bbl_unreadable"]["files"] == 1
     assert result["missing_field_counts"]["blocked_source"] == {"LOST": 0, "ABSENT": 0, "REVIEW": 3}
 
 
-def test_malformed_url_remains_a_blocked_source_without_crashing():
+def test_malformed_url_remains_a_blocked_source_without_crashing(fixed_parser):
+    fixed_parser(error="Unclosed group")
     document = dict(arxiv_id="paper", version=1, kind="inline", path="main.tex", sha256="abc",
                     text=bbl(r"A. Author \url{<https://host"))
     result = audit({}, [document], [], [])
     assert result["files"][0]["status"] == "parse_error"
     assert result["missing_field_counts"]["blocked_source"]["REVIEW"] == 3
+
+
+def test_audit_classifies_fixed_table_fields_and_parser_fields(fixed_parser):
+    entries = [
+        dict(key="labelled", raw=r"\bibinfo{title}{Known title}\bibinfo{year}{2020}",
+             title=None, authors=None, year=None),
+        dict(key="ambiguous", raw="Unrecognized citation", title=None, authors=None, year=None),
+    ]
+    fixed_parser(entries)
+    rows = [dict(arxiv_id="paper", citation_key=e["key"], title=None, authors=None, year=None)
+            for e in entries]
+    document = dict(arxiv_id="paper", version=1, kind="bbl", path="main.bbl", sha256="abc",
+                    text="Fixed parser input")
+    result = audit({}, [document], rows, [dict(arxiv_id="paper", version=1, status="success")])
+    for scope in ("source_parser", "table_source_occurrence"):
+        assert result["missing_field_counts"][scope] == {"LOST": 2, "ABSENT": 1, "REVIEW": 3}
+    assert result["missing_field_counts"]["table_unmatched_source"] == {"LOST": 0, "ABSENT": 0, "REVIEW": 0}
+    assert result["metrics"]["6_bibinfo_and_keys"]["unresolved_keys"] == 0
 
 
 def test_encoding_replacement_is_review_not_lost():
@@ -122,7 +160,9 @@ def test_encoding_replacement_is_review_not_lost():
     assert result["classification"] == "REVIEW"
 
 
-def test_cli_roundtrip_and_immutable_inputs(tmp_path):
+def test_cli_roundtrip_and_immutable_inputs(tmp_path, fixed_parser):
+    fixed_parser([dict(key="x", raw=r"A.\newblock Title.\newblock 2020.",
+                       title="Title", authors=["A"], year=2020)])
     inputs = tmp_path / "input"
     inputs.mkdir()
     tar = inputs / "cohort_0001_corpus.tar.gz"
