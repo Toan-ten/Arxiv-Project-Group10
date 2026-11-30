@@ -145,7 +145,8 @@ def test_end_to_end_shards_scope_partition_and_empty_manual_protocol(tmp_path):
     assert summary["automatic_publications"] == 500
     assert summary["partition_publications"] == {"train": 498, "valid": 1, "test": 1}
     assert summary["prediction_rows"] == 500
-    rows = pq.read_table(tmp_path / "result" / "data" / "predictions").to_pylist()
+    run_dir = tmp_path / "result" / summary["experiment_id"]
+    rows = pq.read_table(run_dir / "data" / "predictions").to_pylist()
     assert len({(r["arxiv_id"], r["citation_key"]) for r in rows}) == len(rows)
     reserved = set(summary["reserved_manual_publications"])
     assert all(row["arxiv_id"] not in reserved for row in rows)
@@ -156,5 +157,5 @@ def test_end_to_end_shards_scope_partition_and_empty_manual_protocol(tmp_path):
             refs_path,
             bib_path,
             tmp_path / "rejected",
-            manual_path=tmp_path / "result" / "manual_review" / "labels.csv",
+            manual_path=run_dir / "manual_review" / "labels.csv",
         )

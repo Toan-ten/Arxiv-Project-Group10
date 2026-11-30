@@ -141,12 +141,38 @@ def _read(path: Path) -> list[dict]:
     return pq.read_table(path).to_pylist()
 
 
-def _group(rows: list[dict], key: str) -> dict[str, list[dict]]:
+def _member_scope_ids(member_id: str | None = None, config_path=None) -> set[str]:
+    """Return the set of in-scope arxiv IDs for a member from config/group10_id_ranges.json."""
+    if member_id is None:
+        member_id = "24120260"
+    if config_path is None:
+        config_path = Path("config/group10_id_ranges.json")
+    cp = Path(config_path)
+    if not cp.is_file():
+        repo_root = Path(__file__).resolve().parents[2]
+        alt = repo_root / "config" / "group10_id_ranges.json"
+        if alt.is_file():
+            cp = alt
+        else:
+            raise FileNotFoundError(f"Member config not found: {config_path}")
+    data = json.loads(cp.read_text(encoding="utf-8"))
+    for member in data.get("members", []):
+        if member.get("mssv") == str(member_id):
+            yy, mm = member["start_month"].split("-")
+            start = int(member["start_id"])
+            end = int(member["end_id"])
+            return {f"{yy[2:]}{mm}.{i:05d}" for i in range(start, end + 1)}
+    raise ValueError(f"Unknown member_id: {member_id}")
+
+
+def _group(rows: list[dict], key: str, scope: set[str] | None = None) -> dict[str, list[dict]]:
     groups: dict[str, list[dict]] = defaultdict(list)
     seen = set()
+    if scope is None:
+        scope = _member_scope_ids("24120260")
     for row in rows:
         aid = row["arxiv_id"]
-        if not re.fullmatch(r"2501\.\d{5}", aid) or not 2642 <= int(aid[5:]) <= 7641:
+        if aid not in scope:
             raise ValueError(f"Out-of-scope publication: {aid}")
         identity = (aid, row[key])
         if identity in seen:
@@ -173,19 +199,97 @@ def prediction_schema() -> pa.Schema:
     )
 
 
+def _member_config(member_id, config_path=None):
+    """Return (seed, assigned_publications) for a member from config/group10_id_ranges.json."""
+    if member_id is None:
+        return 24120260, 5000
+    import json
+    from pathlib import Path
+    if config_path is None:
+        config_path = Path("config/group10_id_ranges.json")
+    cp = Path(config_path)
+    if not cp.is_file():
+        repo_root = Path(__file__).resolve().parents[2]
+        alt = repo_root / "config" / "group10_id_ranges.json"
+        if alt.is_file():
+            cp = alt
+        else:
+            raise FileNotFoundError(f"Member config not found: {config_path}")
+    data = json.loads(cp.read_text(encoding="utf-8"))
+    for member in data.get("members", []):
+        if member.get("mssv") == str(member_id):
+            start = int(member["start_id"])
+            end = int(member["end_id"])
+            return int(member_id), max(1, end - start + 1)
+    raise ValueError(f"Unknown member_id: {member_id}")
+
+
+def _input_fingerprint(references, bibtex):
+    """Compute a stable fingerprint of the input tables."""
+    import hashlib
+    from pathlib import Path
+    digest = hashlib.sha256()
+    for path in (references, bibtex):
+        p = Path(path)
+        if p.is_dir():
+            for name in sorted(p.rglob("*.parquet")):
+                digest.update(name.relative_to(p).as_posix().encode())
+                digest.update(hashlib.sha256(name.read_bytes()).hexdigest().encode())
+        elif p.is_file():
+            digest.update(p.name.encode())
+            digest.update(hashlib.sha256(p.read_bytes()).hexdigest().encode())
+    return digest.hexdigest()
+
+
 def run(
     references: Path,
     bibtex: Path,
     output: Path,
     *,
     manual_path: Path | None = None,
-    seed: int = 24120260,
+    member_id: str | None = None,
+    assigned_publications: int | None = None,
+    seed: int | None = None,
+    experiment_id: str | None = None,
+    release: bool = False,
+    config_path: Path | None = None,
+    input_fingerprint: str | None = None,
 ) -> dict:
     """Train, evaluate and export; distinguish a provisional run from final compliance."""
+    if seed is None:
+        seed, cfg_assigned = _member_config(member_id, config_path)
+        if assigned_publications is None:
+            assigned_publications = cfg_assigned
+    else:
+        if assigned_publications is None:
+            assigned_publications = 5000
+    if assigned_publications is None:
+        assigned_publications = 5000
+    if experiment_id is None:
+        experiment_id = time.strftime("run-%Y%m%d-%H%M%S")
+    run_output = Path(output) / experiment_id
+    run_output.mkdir(parents=True, exist_ok=True)
+    # Fingerprint lock: refuse to overwrite a run with different inputs.
+    fingerprint_path = run_output / "input_fingerprint.json"
+    computed_fp = input_fingerprint if input_fingerprint is not None else _input_fingerprint(references, bibtex)
+    if fingerprint_path.is_file():
+        stored = json.loads(fingerprint_path.read_text(encoding="utf-8"))
+        if stored.get("fingerprint") != computed_fp:
+            raise ValueError(
+                "Input fingerprint mismatch: this output directory was produced from "
+                "different inputs. Use a new --experiment-id or --output."
+            )
+    else:
+        fingerprint_path.write_text(
+            json.dumps({"fingerprint": computed_fp, "references": str(references),
+                        "bibtex": str(bibtex)}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
     started = time.monotonic()
-    output.mkdir(parents=True, exist_ok=True)
-    refs = _group(_read(references), "ref_arxiv_id")
-    bib = _group(_read(bibtex), "citation_key")
+    output = run_output
+    scope = _member_scope_ids(member_id, config_path)
+    refs = _group(_read(references), "ref_arxiv_id", scope)
+    bib = _group(_read(bibtex), "citation_key", scope)
     eligible = sorted(set(refs) & set(bib))
     manual_eligible = [aid for aid in eligible if len(bib[aid]) >= 20]
     # Small complete bibliographies reduce human annotation burden; lexical tie break.
@@ -195,7 +299,7 @@ def run(
     rng = random.Random(seed)
     automatic_eligible = [a for a in eligible if a not in manual_pool]
     rng.shuffle(automatic_eligible)
-    minimum_auto = math.ceil((5000 - 5) * 0.1)
+    minimum_auto = math.ceil((assigned_publications - 5) * 0.1)
     if len(automatic_eligible) < minimum_auto:
         raise ValueError("Insufficient eligible publications for the 10% requirement")
     auto_pool = automatic_eligible[:minimum_auto]
@@ -406,9 +510,15 @@ def run(
         ranked = [row[f"cand_{i}"] for i in range(1, 6) if row[f"cand_{i}"] is not None]
         if len(ranked) != len(set(ranked)) or not set(ranked) <= legal:
             raise ValueError("Invalid candidate IDs")
+    if release and not manual_rows:
+        raise ValueError("Release mode requires completed manual labels (--manual-labels)")
+    if release and len(manual_rows) < 5 * 20:
+        raise ValueError("Release mode requires at least 5 publications x 20 entries of manual labels")
     summary = {
         "status": "complete" if manual_rows else "provisional_missing_manual_labels",
-        "assigned_publications": 5000,
+        "experiment_id": run_output.name,
+        "member_id": member_id,
+        "assigned_publications": assigned_publications,
         "bibtex_publications": len(bib),
         "references_publications": len(refs),
         "eligible_publications": len(eligible),
@@ -431,6 +541,8 @@ def run(
         "baseline_mrr_at_5": {p: float(np.mean(v)) for p, v in baseline.items()},
         "features": FEATURES,
         "seed": seed,
+        "release_mode": release,
+        "input_fingerprint": computed_fp,
         "shards": receipts,
         "train_feature_means_positive": dict(
             zip(FEATURES, np.mean(x[train & (y == 1)], axis=0).tolist())
