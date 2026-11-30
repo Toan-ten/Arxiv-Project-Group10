@@ -60,6 +60,8 @@ Nếu một tệp có nhiều `refsection`, đối chiếu từng phạm vi vớ
 
 Một mục thiếu tiêu đề hoặc tác giả trong nguồn vẫn được xuất với trường tương ứng để trống. Trường lấy từ khối văn bản hiển thị được ghi phương pháp `rendered_newblock`, `rendered_list`, `rendered_comma_pattern` hoặc `rendered_year_regex`; trường đọc theo nhãn có phương pháp riêng. `authors_truncated` đánh dấu danh sách tác giả có dấu hiệu `et al.` trong nguồn. Mục cần kiểm tra thủ công được xác định bằng nguồn gốc và phương pháp này, không điền nội dung theo phỏng đoán.
 
+Title có dấu nháy và venue kiểu IEEE được ghi `rendered_quote`; tác giả lấy từ tiền tố được ghi `rendered_quote_prefix`. Năm hiển thị dùng `rendered_publication_year`: loại ứng viên nằm trong span định danh, số trang và volume/number; khi có nhiều giá trị thì ưu tiên năm trong ngoặc hoặc cuối entry, còn mơ hồ thì để trống. Title BBL bỏ lệnh định dạng đã hỗ trợ, giữ nhóm và lệnh toán mang nội dung trong `$...$`; `raw`, trường nguồn và `field_evidence` vẫn giữ bằng chứng gốc. Liên kết chỉ chứa DOI không được nhận làm title. Đường chuẩn hóa `.bib` gốc giữ hành vi cũ.
+
 Kiểm thử ngoại tuyến:
 
 ```bash

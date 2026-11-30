@@ -15,6 +15,70 @@ def plain(value):
     return normalize(value).replace("{", "").replace("}", "").strip() or None
 
 
+def title_plain(value: str) -> str | None:
+    """Bỏ định dạng title BBL, giữ nhóm và lệnh mang nội dung trong math."""
+    wrappers = {"emph", "textit", "textbf", "textrm", "textsf", "texttt",
+                "textsc", "underline", "mbox", "mathrm", "path", "pathdoi"}
+    math_fonts = {"mathbf", "mathit", "mathsf", "mathtt", "mathnormal", "mathcal", "mathbb"}
+    declarations = {"it", "em", "rm", "bf", "sf", "tt", "sc", "normalfont",
+                    "itshape", "bfseries", "small", "footnotesize", "protect"}
+
+    def clean(text: str, math: bool = False) -> str:
+        out, pos = [], 0
+        while pos < len(text):
+            if text[pos] == "$" and not math:
+                delimiter = "$$" if text.startswith("$$", pos) else "$"
+                start = pos + len(delimiter)
+                end = start
+                while end < len(text) and not text.startswith(delimiter, end):
+                    end += 2 if text[end] == "\\" else 1
+                if end >= len(text):
+                    raise ParseError("Unclosed bibliography title math")
+                out.append("$" + clean(text[start:end], True).strip() + "$")
+                pos = end + len(delimiter)
+            elif text[pos] == "{":
+                inner, pos = group(text, pos)
+                content = clean(inner, math)
+                out.append("{" + content + "}" if math else content)
+            elif text[pos] == "\\":
+                start = pos
+                name, pos = command(text, pos)
+                arg = skip_space(text, pos)
+                if name == "(" and not math:
+                    end = text.find(r"\)", pos)
+                    if end < 0:
+                        raise ParseError("Unclosed bibliography title math")
+                    out.append("$" + clean(text[pos:end], True).strip() + "$")
+                    pos = end + 2
+                elif name in wrappers | math_fonts | {"ensuremath"} and text[arg:arg + 1] == "{":
+                    inner, pos = group(text, arg)
+                    content = clean(inner, math or name == "ensuremath")
+                    if name in math_fonts:
+                        out.append("\\" + name + "{" + content + "}")
+                    elif name == "ensuremath" and not math:
+                        out.append("$" + content.strip() + "$")
+                    else:
+                        out.append("{" + content + "}" if math else content)
+                elif name in declarations:
+                    # Khoảng trắng sau control word chỉ phân cách tên lệnh.
+                    pos = arg
+                elif not math and name.isspace():
+                    out.append(" ")
+                else:
+                    # Lệnh chưa biết vẫn giữ đối số nguyên vẹn, không dính tên
+                    # lệnh với chữ do bỏ ngoặc như bộ plain dùng cho BibTeX.
+                    while text[arg:arg + 1] == "{":
+                        _, pos = group(text, arg)
+                        arg = skip_space(text, pos)
+                    out.append(text[start:pos])
+            else:
+                out.append(" " if text[pos] == "~" and not math else text[pos])
+                pos += 1
+        return "".join(out)
+
+    return re.sub(r"\s+", " ", clean(value)).strip() or None
+
+
 def authors(value):
     if not value:
         return None
@@ -131,7 +195,8 @@ def parse_bibtex(text, strings=None):
 
 def _entry(key, typ, fields, raw, provider):
     year = plain(fields.get("year", ""))
-    return dict(key=key, entry_type=typ, title=plain(fields.get("title", "")),
+    title_reader = plain if provider == "bibtex" else title_plain
+    return dict(key=key, entry_type=typ, title=title_reader(fields.get("title", "")),
                 authors=authors(fields.get("author")), year=int(year) if year and re.fullmatch(r"\d{4}", year) else None,
                 doi=plain(fields.get("doi", "")), journal=plain(fields.get("journal", "")),
                 url=plain(fields.get("url", "")), fields=dict(fields), raw=raw, provider=provider)
@@ -270,8 +335,9 @@ def parse_bibitems(body: str) -> list[dict]:
                     target, cursor = group(second, cursor)
                     label, cursor = group(second, cursor)
                     tail = second[cursor:].strip(" .\n")
-                    if (not tail and label.strip() and label.strip() != target.strip()
-                            and not re.match(r"(?i)(?:doi\s*:|https?://|www\.)", label.strip())):
+                    display = title_plain(label) or ""
+                    if (not tail and display and display != target.strip()
+                            and not re.match(r"(?i)(?:doi\s*:|https?://|www\.|10\.\d{4,9}/)", display)):
                         fields["title"] = label.strip(" .\n")
             if second and not re.match(r"\\(?:url|href|path|doi)\b|In\s+\\?emph\b", second):
                 fields["title"] = re.sub(
@@ -554,7 +620,8 @@ def _explicit_bibinfo(entry):
         values.setdefault(field.strip(), []).append(value)
     for field in ("title", "journal", "year"):
         if field in values:
-            distinct = list(dict.fromkeys(plain(v) for v in values[field]))
+            reader = title_plain if field == "title" else plain
+            distinct = list(dict.fromkeys(reader(v) for v in values[field]))
             if len(distinct) != 1:
                 raise ParseError(f"Conflicting labelled .bbl field: {entry['key']}.{field}")
             value = distinct[0]

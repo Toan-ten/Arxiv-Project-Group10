@@ -170,7 +170,7 @@ def parse_amsrefs(text: str) -> list[dict]:
 
 def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
     """Extract explicitly labelled fields while retaining original raw evidence."""
-    from .bibliography import plain
+    from .bibliography import plain, title_plain
 
     raw = entry["raw"]
     methods = dict(entry.get("field_methods", {}))
@@ -199,7 +199,7 @@ def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
         entry["authors"] = None
         titles = _command_values(raw, "APACrefatitle")
         if titles:
-            entry["title"] = plain(titles[0])
+            entry["title"] = title_plain(titles[0])
             methods["title"] = "labelled_macro"
             source_values["title"] = titles[0]
         years = _command_values(raw, "APACrefYearMonthDay")
@@ -217,7 +217,7 @@ def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
         if not value:
             return
         original = value
-        value = plain(value)
+        value = title_plain(value) if field == "title" else plain(value)
         if field == "year":
             value = int(value) if value and re.fullmatch(r"\d{4}", value) else None
         if value is None:
@@ -321,7 +321,7 @@ def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
             if (title_raw and venue and not re.match(r"(?i)(?:and\b|et\s*al\b)", plain(title_raw) or "")
                     and not re.search(r"\\|``|''|[“”]", title_raw + venue_raw)):
                 entry["authors"] = [plain(part) for part in author_parts]
-                entry["title"] = plain(title_raw.rstrip(" ."))
+                entry["title"] = title_plain(title_raw.rstrip(" ."))
                 journal = plain(venue[1])
                 if journal and not re.match(r"(?i)^in(?:\s|:|$)", journal):
                     entry["journal"] = journal
