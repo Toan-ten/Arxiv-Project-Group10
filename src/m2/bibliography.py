@@ -196,6 +196,58 @@ def _quoted_bibitem_fields(raw: str) -> dict:
     return {}
 
 
+def _rendered_year(raw: str, title: str = "") -> str | None:
+    """Chọn một năm có ngữ cảnh xuất bản, bỏ định danh và số trang."""
+    spans = []
+
+    def cover(start: int, end: int) -> None:
+        if not any(start < right and left < end for left, right in spans):
+            spans.append((start, end))
+
+    if title and (start := raw.find(title)) >= 0:
+        cover(start, start + len(title))
+    # Đọc trên chuỗi gốc: dải trang phải được che trước tiền tố trang đơn.
+    # Giữ vị trí để số bị che không trở thành ứng viên sau khi nối văn bản.
+    patterns = (
+        r"\b(?:pp?\.|pages?)\s*\d+\s*(?:--|–|-)\s*\d+",
+        r"\b(?:pp?\.|pages?)\s*\d+",
+        r"\b\d+\s*(?:--|–|-)\s*\d+\b",
+        r"https?://[^\s{}]+",
+        r"10\.\d{4,9}/[^\s{}]+",
+        r"(?:arXiv\s*:\s*)?\b\d{4}\.\d{4,5}(?:v\d+)?",
+        r"\b(?:arXiv\s*:\s*)?[a-z][a-z.-]+/\d{7}(?:v\d+)?",
+        r"\b(?:ISBN(?:-1[03])?|ISSN)\s*:?\s*[\dX][\dX\s-]*[\dX]",
+        r"\b(?:vol(?:ume)?\.?|no\.|number|issue)\s*\d+",
+        r"\\penalty\s*-?\d+",
+    )
+    for pattern in patterns:
+        for match in re.finditer(pattern, raw, re.I):
+            cover(*match.span())
+    candidates = [m for m in re.finditer(
+        r"(?<![\w.])((?:18|19|20)\d{2})(?!\d|[./:]\d|-)", raw)
+        if not any(m.start() < right and left < m.end() for left, right in spans)]
+
+    def unique(matches) -> str | None:
+        values = {m[1] for m in matches}
+        return next(iter(values)) if len(values) == 1 else None
+
+    if len({m[1] for m in candidates}) <= 1:
+        return unique(candidates)
+    context = list(raw)
+    for start, end in spans:
+        context[start:end] = " " * (end - start)
+    context = "".join(context)
+    parenthesized = [m for m in candidates
+                     if re.search(r"\(\s*$", context[:m.start()])
+                     and re.match(r"\s*\)", context[m.end():])]
+    if parenthesized:
+        return unique(parenthesized)
+    terminal = [m for m in candidates if re.fullmatch(
+        r"\s*(?:[a-z]|\{?\\natexlab\{[A-Za-z]?\}\}?)?[.,\s]*"
+        r"(?:\\(?:newblock|BibitemShut|endbibitem)\b[\s\S]*)?", context[m.end():])]
+    return unique(terminal)
+
+
 def parse_bibitems(body: str) -> list[dict]:
     """Read top-level bibitems from an already selected bibliography body."""
     matches = _top_level_bibitems(body)
@@ -223,22 +275,24 @@ def parse_bibitems(body: str) -> list[dict]:
                         fields["title"] = label.strip(" .\n")
             if second and not re.match(r"\\(?:url|href|path|doi)\b|In\s+\\?emph\b", second):
                 fields["title"] = re.sub(
-                    r"[,\s]+(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+)?"
+                    r",\s*(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+)?"
                     r"(?:18|19|20)\d{2}\.?\s*$", "", second).strip(" .\n")
         quoted = _quoted_bibitem_fields(raw)
         fields.update(quoted)
         doi = re.search(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", raw)
         url = re.search(r"\\(?:url|href)\{([^}]+)\}", raw)
-        year = re.search(r"(?<!\d)((?:18|19|20)\d{2})(?!\d)", raw)
+        year = _rendered_year(raw, fields.get("title", ""))
         if doi:
             fields["doi"] = doi[1].rstrip(".,")
         if url:
             fields["url"] = url[1]
         if year:
-            fields["year"] = year[1]
+            fields["year"] = year
         entry = _entry(key, "misc", fields, raw, "bibitem_conservative")
         if quoted:
             entry["field_methods"] = {"title": "rendered_quote", "authors": "rendered_quote_prefix"}
+        if year:
+            entry.setdefault("field_methods", {})["year"] = "rendered_publication_year"
         if r"\bibinfo" in raw:
             # Inline thebibliography can contain the exact same labelled BBL
             # records as a separate file. Reuse its field reader, not a guess.

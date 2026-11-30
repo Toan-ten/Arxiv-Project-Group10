@@ -34,3 +34,46 @@ def test_ieee_truncated_list_keeps_incomplete_evidence():
                       r"\end{thebibliography}", enriched=True)[0]
     assert entry["title"] == "Known title"
     assert entry["field_evidence"]["authors"]["complete"] is False
+
+
+@pytest.mark.parametrize("tail, expected", [
+    (r"arXiv:1905.10497, 2019.", 2019),
+    (r"\url{https://arxiv.org/abs/1905.10497}, 2019.", 2019),
+    (r"\doi{10.2010/2011.1905}, 2019.", 2019),
+    (r"Journal 8:1958--1967, 2016.", 2016),
+    (r"Journal, pp. 2019, 2021.", 2021),
+    (r"Journal, volume 2019, 2021.", 2021),
+    (r"Journal 3 (2017) 2019.", 2017),
+    (r"Journal, 2021, pp. 2008--2026.", 2021),
+    (r"Journal, 2021, pages 2008–2026.", 2021),
+    (r"Journal, 2021, p. 2008-2026.", 2021),
+    (r"Journal, 2021, pp. 2008.", 2021),
+    (r"ISBN: 978-1-2019-2008-1, ISSN 2010-2026, 2021.", 2021),
+    (r"Journal vol. 2008, no. 2010, 2021.", 2021),
+    (r"Journal, 2019; reprinted 2019.", 2019),
+    (r"Journal, 2018; revised 2021.", 2021),
+    (r"Journal, 2018; revised 2021, pp. 2008--2026.", 2021),
+    (r"Journal, 2018; revised 2021, https://host/2010.", 2021),
+    (r"Journal, 2018; revised 2021, accepted.", None),
+    (r"Journal (2018); revised 2021.", 2018),
+    (r"Journal (2018); reprinted (2018), 2021.", 2018),
+    (r"arXiv:1905.10497.", None),
+    (r"\doi{10.2010/2011.1905}.", None),
+    (r"Journal, pp. 2019.", None),
+    (r"First edition (2018), revised (2021).", None),
+])
+def test_year_uses_publication_context(tail, expected):
+    entry = parse_bbl(r"\begin{thebibliography}{1}\bibitem{k}"
+                      r"A. Author.\newblock A title about 1905.\newblock "
+                      + tail + r"\end{thebibliography}", enriched=True)[0]
+    assert entry["year"] == expected
+    if expected:
+        assert entry["field_evidence"]["year"]["method"] == "rendered_publication_year"
+
+
+def test_labelled_year_overrides_unrelated_rendered_numbers():
+    entry = parse_bbl(r"\begin{thebibliography}{1}\bibitem{k}"
+                      r"\bibinfo{title}{A study of 1905}\bibinfo{year}{2021}"
+                      r"\doi{10.2010/a}\end{thebibliography}", enriched=True)[0]
+    assert entry["year"] == 2021
+    assert entry["field_evidence"]["year"]["method"] == "labelled_macro"

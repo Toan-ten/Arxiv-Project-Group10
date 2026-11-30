@@ -36,7 +36,7 @@ def test_real_fixture_inventory_and_checksums():
 
 
 @pytest.mark.parametrize("case", [
-    pytest.param(c, id=c["fixture"], marks=[] if c["issue"] == 2 else pytest.mark.xfail(
+    pytest.param(c, id=c["fixture"], marks=[] if c["issue"] in {2, 3} else pytest.mark.xfail(
         strict=True, reason=REASONS[c["issue"]], raises=(AssertionError, ParseError)))
     for c in CASES
 ])
