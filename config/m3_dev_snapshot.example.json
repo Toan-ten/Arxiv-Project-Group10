@@ -1,0 +1,11 @@
+{
+  "description": "Snapshot dev m3-dev-2026-11-30 (M1 cũ + M2 tạm). Đặt tệp này trong local_runs/m3_group/ và đổi đường dẫn khi dữ liệu cuối về.",
+  "pools": "pools/pools_m3-dev-2026-11-30.json",
+  "output": "runs_dev",
+  "members": {
+    "24120010": {"references": "group_snapshot_m2temp/members/24120010/data/references", "bibtex": "group_snapshot_m2temp/members/24120010/data/bibtex"},
+    "24120035": {"references": "group_snapshot_m2temp/members/24120035/references.parquet", "bibtex": "group_snapshot_m2temp/members/24120035/bibtex.parquet"},
+    "24120232": {"references": "group_snapshot_m2temp/members/24120232/data/references", "bibtex": "group_snapshot_m2temp/members/24120232/data/bibtex"},
+    "24120260": {"references": "group_snapshot_m2temp/members/24120260/data/references", "bibtex": "group_snapshot_m2temp/members/24120260/data/bibtex"}
+  }
+}
