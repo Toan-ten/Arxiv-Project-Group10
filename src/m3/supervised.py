@@ -41,6 +41,172 @@ FEATURES = (
 )
 
 
+POOLS_SCHEMA = "m3-pools-v1"
+UNRESOLVED = "UNRESOLVED"
+LABEL_FIELDS = ["arxiv_id", "citation_key", "groundtruth_arxiv_id", "reviewer", "evidence", "input_fingerprint"]
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def load_pools(pools_path: Path, member_id: str | None, eligible: list[str], bib: dict) -> dict:
+    """Read the frozen manual/automatic publication sets of one member from ``pools.json``.
+
+    Manual publications are kept by ``arxiv_id``: if one is no longer eligible (missing
+    BibTeX/references or fewer than 20 entries) the run stops and lists it, so labels are
+    never silently moved to another paper. Automatic publications that dropped out are
+    replaced by ``automatic_reserve`` in file order, and each replacement is recorded.
+    """
+    data = json.loads(Path(pools_path).read_text(encoding="utf-8"))
+    if data.get("schema") != POOLS_SCHEMA:
+        raise ValueError(f"Unsupported pools schema {data.get('schema')!r}; expected {POOLS_SCHEMA}")
+    member_key = str(member_id or "24120260")
+    if member_key not in data.get("members", {}):
+        raise ValueError(f"Member {member_key} is not in {pools_path}")
+    member = data["members"][member_key]
+    eligible_set = set(eligible)
+    manual = [m["arxiv_id"] for m in member["manual"]]
+    lost_manual = [a for a in manual if a not in eligible_set or len(bib.get(a, [])) < 20]
+    if lost_manual:
+        raise ValueError(
+            "Manual publications from pools.json are no longer eligible in this snapshot: "
+            + ", ".join(lost_manual) + "; record a decision (M3-V2-12) before rerunning"
+        )
+    required = int(member["automatic_required"])
+    automatic = [a for a in member["automatic"] if a in eligible_set]
+    dropped = [a for a in member["automatic"] if a not in eligible_set]
+    replacements = []
+    for aid in member.get("automatic_reserve", []):
+        if len(automatic) >= required:
+            break
+        if aid in eligible_set and aid not in automatic and aid not in manual:
+            automatic.append(aid)
+            replacements.append(aid)
+    if len(automatic) < required:
+        raise ValueError(
+            f"Only {len(automatic)} automatic publications remain for {required} required; "
+            f"dropped: {', '.join(dropped)}"
+        )
+    if len(manual) < 5 or len(set(manual) | set(automatic)) != len(manual) + len(automatic):
+        raise ValueError("pools.json must hold 5 manual publications disjoint from automatic ones")
+    return {
+        "path": str(pools_path),
+        "sha256": _sha256_file(pools_path),
+        "member_id": member_key,
+        "manual": manual,
+        "automatic": automatic,
+        "automatic_required": required,
+        "automatic_dropped": dropped,
+        "automatic_replacements": replacements,
+    }
+
+
+def publication_fingerprint(refs: dict, bib: dict, aid: str) -> str:
+    """Fingerprint of one publication's BibTeX entries and references, independent of shard
+    layout. A manual label stays valid while this value is unchanged."""
+    digest = hashlib.sha256()
+    for name, groups in (("references", refs), ("bibtex", bib)):
+        digest.update(name.encode())
+        for line in sorted(json.dumps(row, sort_keys=True, ensure_ascii=False, default=str)
+                           for row in groups.get(aid, [])):
+            digest.update(line.encode())
+            digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def content_fingerprint(refs: dict, bib: dict) -> str:
+    """Order-independent fingerprint of all grouped rows of a member."""
+    digest = hashlib.sha256()
+    for aid in sorted(set(refs) | set(bib)):
+        digest.update(aid.encode())
+        digest.update(publication_fingerprint(refs, bib, aid).encode())
+    return digest.hexdigest()
+
+
+def _check_run_manifest(path: Path, manifest: dict) -> None:
+    """Pin pools and split of an experiment; a later step with other pools must stop."""
+    if path.is_file():
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        for key in ("member_id", "pools_sha256", "manual_pool", "auto_pool", "partition"):
+            if stored.get(key) != manifest.get(key):
+                raise ValueError(
+                    f"run_manifest.json differs on {key!r}: this experiment was prepared with "
+                    "other pools or split. Use a new --experiment-id."
+                )
+        return
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _write_review_template(review: Path, manual_pool: list[str], bib: dict, refs: dict) -> None:
+    """Write the empty review sheet once; never overwrite a sheet that exists."""
+    review.mkdir(exist_ok=True)
+    expected = [(a, b["citation_key"]) for a in manual_pool for b in bib[a]]
+    stamps = {a: publication_fingerprint(refs, bib, a) for a in manual_pool}
+    sheet = review / "labels.csv"
+    if sheet.is_file():
+        with sheet.open(encoding="utf-8", newline="") as f:
+            present = [(r["arxiv_id"], r["citation_key"]) for r in csv.DictReader(f)]
+        if sorted(present) != sorted(expected):
+            raise ValueError(
+                f"{sheet} exists with other entries; it is kept. Use a new --experiment-id."
+            )
+    else:
+        with sheet.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=LABEL_FIELDS)
+            writer.writeheader()
+            writer.writerows(
+                {"arxiv_id": a, "citation_key": k, "input_fingerprint": stamps[a]} for a, k in expected
+            )
+    source = review / "source.json"
+    payload = json.dumps(
+        {a: {"entries": bib[a], "references": refs[a]} for a in manual_pool},
+        ensure_ascii=False, indent=2,
+    )
+    if not source.is_file():
+        source.write_text(payload, encoding="utf-8")
+    elif source.read_text(encoding="utf-8") != payload:
+        raise ValueError(f"{source} differs from the current snapshot; use a new --experiment-id.")
+
+
+def read_manual_labels(manual_path: Path, manual_pool: list[str], bib: dict, refs: dict) -> dict:
+    """Load a completed review sheet; every entry of the manual pool needs a decision."""
+    manual_rows: dict = {}
+    unresolved = []
+    with Path(manual_path).open(encoding="utf-8", newline="") as f:
+        records = list(csv.DictReader(f))
+    for row in records:
+        identity = (row["arxiv_id"], row["citation_key"])
+        if identity in manual_rows or identity in unresolved:
+            raise ValueError(f"Duplicate manual row: {identity}")
+        truth = (row.get("groundtruth_arxiv_id") or "").strip()
+        if truth == UNRESOLVED:
+            unresolved.append(identity)
+            continue
+        if not (row.get("reviewer") or "").strip() or not (row.get("evidence") or "").strip():
+            raise ValueError("Manual labels require reviewer and evidence")
+        if not truth:
+            raise ValueError("Use explicit NO_MATCH for a reviewed negative entry")
+        stamp = (row.get("input_fingerprint") or "").strip()
+        if identity[0] in bib and stamp and stamp != publication_fingerprint(refs, bib, identity[0]):
+            raise ValueError(
+                f"Label {identity} was made on another snapshot ({stamp[:12]}); "
+                "reconcile labels first (docs/m3_data_contract.md, section 4)"
+            )
+        if identity[0] not in manual_pool or identity[1] not in {b["citation_key"] for b in bib[identity[0]]}:
+            raise ValueError(f"Unexpected manual entry {identity}")
+        if truth != "NO_MATCH" and truth not in {r["ref_arxiv_id"] for r in refs[identity[0]]}:
+            raise ValueError(f"Manual truth outside publication candidate space: {identity} -> {truth}")
+        manual_rows[identity] = None if truth == "NO_MATCH" else truth
+    if unresolved:
+        raise ValueError(f"{len(unresolved)} manual entries are still {UNRESOLVED}; decide them before training")
+    expected = {(a, b["citation_key"]) for a in manual_pool for b in bib[a]}
+    if set(manual_rows) != expected:
+        missing = len(expected - set(manual_rows))
+        raise ValueError(f"Complete the entire five-publication review package ({missing} entries missing)")
+    return manual_rows
+
+
 def normalize(value: Any) -> str:
     """Normalize Unicode text and bounded TeX formatting for lexical comparison."""
     text = unicodedata.normalize("NFKD", str(value or "")).casefold()
@@ -412,6 +578,7 @@ def run(
     config_path: Path | None = None,
     input_fingerprint: str | None = None,
     step: str | None = None,
+    pools_path: Path | None = None,
 ) -> dict:
     """Train, evaluate and export; distinguish a provisional run from final compliance."""
     if seed is None:
@@ -455,78 +622,47 @@ def run(
     bib = _group(_read(bibtex), "citation_key", scope)
     eligible = sorted(set(refs) & set(bib))
     manual_eligible = [aid for aid in eligible if len(bib[aid]) >= 20]
-    # Small complete bibliographies reduce human annotation burden; lexical tie break.
-    manual_pool = sorted(manual_eligible, key=lambda a: (len(bib[a]), a))[:5]
-    if len(manual_pool) < 5:
-        raise ValueError("Fewer than five manual-review eligible publications")
-    rng = random.Random(seed)
-    automatic_eligible = [a for a in eligible if a not in manual_pool]
-    rng.shuffle(automatic_eligible)
-    minimum_auto = math.ceil((assigned_publications - 5) * 0.1)
-    if len(automatic_eligible) < minimum_auto:
-        raise ValueError("Insufficient eligible publications for the 10% requirement")
-    auto_pool = automatic_eligible[:minimum_auto]
+    label_fp = content_fingerprint(refs, bib)
+    pools_info = None
+    if pools_path is not None:
+        pools_info = load_pools(pools_path, member_id, eligible, bib)
+        manual_pool = pools_info["manual"]
+        auto_pool = pools_info["automatic"]
+        minimum_auto = pools_info["automatic_required"]
+    else:
+        # Small complete bibliographies reduce human annotation burden; lexical tie break.
+        manual_pool = sorted(manual_eligible, key=lambda a: (len(bib[a]), a))[:5]
+        if len(manual_pool) < 5:
+            raise ValueError("Fewer than five manual-review eligible publications")
+        rng = random.Random(seed)
+        automatic_eligible = [a for a in eligible if a not in manual_pool]
+        rng.shuffle(automatic_eligible)
+        minimum_auto = math.ceil((assigned_publications - 5) * 0.1)
+        if len(automatic_eligible) < minimum_auto:
+            raise ValueError("Insufficient eligible publications for the 10% requirement")
+        auto_pool = automatic_eligible[:minimum_auto]
     partition = {a: "train" for a in auto_pool + manual_pool}
-    if step == "prepare":
-        return {"status": "prepared", "experiment_id": output.name, "manual_pool": manual_pool, "auto_pool": auto_pool, "minimum_auto": minimum_auto}
     for pool in [auto_pool, manual_pool]:
         partition[pool[0]] = "test"
         partition[pool[1]] = "valid"
+    _check_run_manifest(run_output / "run_manifest.json", {
+        "member_id": str(member_id or "24120260"),
+        "input_fingerprint": computed_fp,
+        "content_fingerprint": label_fp,
+        "pools_path": pools_info["path"] if pools_info else None,
+        "pools_sha256": pools_info["sha256"] if pools_info else None,
+        "automatic_replacements": pools_info["automatic_replacements"] if pools_info else [],
+        "manual_pool": manual_pool,
+        "auto_pool": sorted(auto_pool),
+        "partition": dict(sorted(partition.items())),
+    })
+    if step == "prepare":
+        return {"status": "prepared", "experiment_id": output.name, "manual_pool": manual_pool, "auto_pool": auto_pool, "minimum_auto": minimum_auto}
     manual_rows = {}
     if manual_path:
-        records = list(csv.DictReader(manual_path.open(encoding="utf-8", newline="")))
-        for row in records:
-            identity = (row["arxiv_id"], row["citation_key"])
-            if identity in manual_rows:
-                raise ValueError(f"Duplicate manual row: {identity}")
-            if (
-                not row.get("reviewer", "").strip()
-                or not row.get("evidence", "").strip()
-            ):
-                raise ValueError("Manual labels require reviewer and evidence")
-            truth = row.get("groundtruth_arxiv_id", "").strip()
-            if not truth:
-                raise ValueError("Use explicit NO_MATCH for a reviewed negative entry")
-            if identity[0] not in manual_pool or identity[1] not in {
-                b["citation_key"] for b in bib[identity[0]]
-            }:
-                raise ValueError("Unexpected manual entry")
-            if truth != "NO_MATCH" and truth not in {
-                r["ref_arxiv_id"] for r in refs[identity[0]]
-            }:
-                raise ValueError("Manual truth outside publication candidate space")
-            manual_rows[identity] = None if truth == "NO_MATCH" else truth
-        expected = {(a, b["citation_key"]) for a in manual_pool for b in bib[a]}
-        if set(manual_rows) != expected:
-            raise ValueError("Complete the entire five-publication review package")
+        manual_rows = read_manual_labels(manual_path, manual_pool, bib, refs)
     # Save the review package even when the current run proceeds with weak supervision.
-    review = output / "manual_review"
-    review.mkdir(exist_ok=True)
-    with (review / "labels.csv").open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(
-            f,
-            fieldnames=[
-                "arxiv_id",
-                "citation_key",
-                "groundtruth_arxiv_id",
-                "reviewer",
-                "evidence",
-            ],
-        )
-        writer.writeheader()
-        writer.writerows(
-            {"arxiv_id": a, "citation_key": b["citation_key"]}
-            for a in manual_pool
-            for b in bib[a]
-        )
-    (review / "source.json").write_text(
-        json.dumps(
-            {a: {"entries": bib[a], "references": refs[a]} for a in manual_pool},
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
+    _write_review_template(output / "manual_review", manual_pool, bib, refs)
     if step == "review":
         return {"status": "review_written", "experiment_id": output.name, "manual_publications": len(manual_pool)}
     pools = {a: "automatic" for a in auto_pool}
@@ -720,6 +856,7 @@ def run(
         "eligible_publications": len(eligible),
         "manual_eligible_publications": len(manual_eligible),
         "reserved_manual_publications": manual_pool,
+        "pools": pools_info,
         "manual_publications": len(manual_pool) if manual_rows else 0,
         "manual_entries": len(manual_rows),
         "automatic_publications": len(auto_pool),
@@ -742,6 +879,7 @@ def run(
         "seed": seed,
         "release_mode": release,
         "input_fingerprint": computed_fp,
+        "content_fingerprint": label_fp,
         "shards": receipts,
         "train_feature_means_positive": dict(
             zip(FEATURES, np.mean(x[train & (y == 1)], axis=0).tolist())

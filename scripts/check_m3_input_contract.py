@@ -13,7 +13,7 @@ khi có ``--labels`` (CSV ``arxiv_id,citation_key[,label]``), nó liệt kê nh�
 alias và nhãn phải rà lại. Công cụ chỉ đọc; báo cáo ghi ra ``--output`` nếu có.
 
 Bảng M1 (``papers``, ``references``) kiểm bằng ``scripts/verify_m1_group_tables.py`` của
-nhánh M1 (runtime ``e232528``), không kiểm ở đây.
+nhánh M1 (runtime ``54e13ad``), không kiểm ở đây.
 
 Ví dụ::
 
@@ -51,7 +51,7 @@ VERSION_STATUSES = {"success", "parse_error", "empty_no_tex", "source_unavailabl
 
 
 def canonical_schemas() -> dict[str, pa.Schema]:
-    """Schema chuẩn của 5 bảng đầu vào M3 (papers/references theo m1-tables-v2)."""
+    """Schema chuẩn của 5 bảng đầu vào M3 (papers/references theo m1-tables-v3)."""
     string, dictionary = pa.string(), pa.dictionary(pa.int32(), pa.string())
     names = pa.list_(string)
     return {
