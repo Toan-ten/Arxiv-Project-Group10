@@ -34,7 +34,7 @@ result = extract_source("sources/sample.tar.gz", "corpus/2502.09992/v1")
 print(result)
 ```
 
-- Nhận diện bằng nội dung: tar, tar.gz, ZIP, TeX đơn hoặc TeX đơn nén gzip.
+- Nhận diện bằng nội dung: tar, tar.gz, ZIP, TeX đơn hoặc TeX đơn nén gzip. ZIP nhận theo chữ ký đầy đủ `PK\x03\x04`/`PK\x05\x06`/`PK\x07\x08`, không theo hai byte `PK` (tar có tệp đầu tên `PK...` cũng bắt đầu bằng `PK`).
 - Giải nén an toàn file thường `.tex`/`.bib`/`.bbl` vào thư mục tạm; trước khi
   lưu kết quả, áp dụng chính sách BBL bên dưới. File `.tex`/`.bib` gốc
   giữ nguyên bytes và đường dẫn tương đối; không sửa lệnh LaTeX hoặc lấy ảnh/PDF

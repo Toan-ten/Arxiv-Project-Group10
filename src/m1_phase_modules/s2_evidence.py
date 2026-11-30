@@ -205,9 +205,10 @@ def _reconcile_identity_conflict(manifest: dict, cohort_root: Path, arxiv_id: st
 
     if not isinstance(metadata_result, dict) or "identity_conflict" not in metadata_result:
         return references_result
-    if s2_integration.is_identity_conflict_references(references_result):
+    rule = metadata_result["identity_conflict"].get("rule")
+    if s2_integration.is_identity_conflict_references(references_result, rule):
         return references_result
-    snapshot = s2_integration.identity_conflict_references(arxiv_id)
+    snapshot = s2_integration.identity_conflict_references(arxiv_id, rule)
     s2_integration.references_evidence(snapshot, arxiv_id)
     _save_s2_references(manifest, cohort_root, arxiv_id, snapshot, keep_previous=True)
     return snapshot
@@ -247,8 +248,11 @@ def _validate_s2_cohort(phase_root: Path, selection: dict, cohort: int) -> tuple
             raise M1PhaseError(
                 f"S2 metadata chưa đạt trạng thái cuối cho {arxiv_id}: {metadata_result['status']}"
             )
-        conflict = "identity_conflict" in metadata_result
-        if conflict != s2_integration.is_identity_conflict_references(references_result):
+        conflict = metadata_result.get("identity_conflict")
+        matches = (s2_integration.is_identity_conflict_references(references_result, conflict.get("rule"))
+                   if isinstance(conflict, dict)
+                   else not s2_integration.is_identity_conflict_references(references_result))
+        if not matches:
             raise M1PhaseError(
                 f"S2 identity_conflict của {arxiv_id} không khớp giữa metadata và references."
             )

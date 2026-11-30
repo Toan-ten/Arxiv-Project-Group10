@@ -339,17 +339,27 @@ def identity_alias_evidence(requested, paper, reference):
 
 
 IDENTITY_CONFLICT_RULE = "s2_foreign_arxiv_record_v1"
+# Bản ghi S2 mang ArXiv ID khác, không đạt alias nhưng tiêu đề không khác hẳn (ví dụ
+# tác giả nộp lại cùng công trình thành ID mới và S2 gộp hai bản về ID mới).
+IDENTITY_OTHER_RECORD_RULE = "s2_other_arxiv_record_v1"
+IDENTITY_CONFLICT_RULES = (IDENTITY_CONFLICT_RULE, IDENTITY_OTHER_RECORD_RULE)
 IDENTITY_CONFLICT_MAX_SIMILARITY = 0.5
 
 
 def identity_conflict_evidence(requested, paper, reference):
-    """Bằng chứng ``ARXIV:requested`` trỏ sang bản ghi S2 của một công trình khác.
+    """Bằng chứng ``ARXIV:requested`` trỏ sang bản ghi S2 mang ArXiv ID khác.
 
     Chỉ dùng khi ``identity_alias_evidence`` không đạt. Yêu cầu ArXiv ID của S2
-    hợp lệ và khác ``requested``, hai khóa tiêu đề dài ít nhất 10 ký tự và độ
-    giống (``SequenceMatcher``) dưới ``IDENTITY_CONFLICT_MAX_SIMILARITY``. Khi
-    đạt, S2 không có bản ghi cho chính ``requested``: metadata là ``not_found``
-    và không được dùng references của bản ghi kia. Trả ``None`` nếu không đạt.
+    hợp lệ và khác ``requested``, có tiêu đề hai phía. Khi đạt, S2 không có bản
+    ghi cho chính ``requested``: metadata là ``not_found`` và không được dùng
+    references của bản ghi kia. ``rule`` phân loại:
+
+    - ``s2_foreign_arxiv_record_v1``: hai khóa tiêu đề dài ít nhất 10 ký tự và độ
+      giống (``SequenceMatcher``) dưới ``IDENTITY_CONFLICT_MAX_SIMILARITY``.
+    - ``s2_other_arxiv_record_v1``: các trường hợp còn lại (tiêu đề gần giống hoặc
+      quá ngắn để so), ví dụ S2 gộp bản nộp lại dưới ID mới.
+
+    Trả ``None`` nếu không đạt.
     """
     if not isinstance(paper, dict) or not isinstance(reference, dict):
         return None
@@ -368,13 +378,13 @@ def identity_conflict_evidence(requested, paper, reference):
     if not isinstance(s2_title, str) or not isinstance(paper_id, str) or not paper_id.strip():
         return None
     title_key, s2_title_key = normalize_title_key(requested_title), normalize_title_key(s2_title)
-    if len(title_key) < 10 or len(s2_title_key) < 10:
+    if not title_key or not s2_title_key:
         return None
     similarity = round(SequenceMatcher(None, title_key, s2_title_key, autojunk=False).ratio(), 4)
-    if similarity >= IDENTITY_CONFLICT_MAX_SIMILARITY:
-        return None
+    foreign = (len(title_key) >= 10 and len(s2_title_key) >= 10
+               and similarity < IDENTITY_CONFLICT_MAX_SIMILARITY)
     return {
-        "rule": IDENTITY_CONFLICT_RULE,
+        "rule": IDENTITY_CONFLICT_RULE if foreign else IDENTITY_OTHER_RECORD_RULE,
         "s2_arxiv_id": match.group("base"),
         "s2_paper_id": paper_id,
         "s2_title": s2_title,

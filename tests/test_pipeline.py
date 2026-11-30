@@ -395,7 +395,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(record["http_status"], 404)
 
     def test_archive_error_is_blocked_without_redownload(self):
-        self.outcomes = [xml_response(versions=2), Response(b"PKbroken"), Response(TEX)]
+        self.outcomes = [xml_response(versions=2), Response(b"PK\x03\x04broken"), Response(TEX)]
         first = self.run_pairs()["papers"][0]
         self.assertEqual(first["source"]["v1"]["status"], "archive_error")
         self.assertEqual(first["source"]["v2"]["status"], "success")

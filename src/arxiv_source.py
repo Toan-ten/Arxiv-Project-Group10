@@ -162,6 +162,9 @@ def _plain_tex_tail(payload):
 
 
 HTML_SOURCE_ERROR = "Received HTML/XML instead of source"
+# Chữ ký đầu tệp zip (local file header, end of central directory rỗng, spanned).
+# Chỉ hai byte ``PK`` là không đủ: tar có tệp đầu tên ``PK...`` cũng bắt đầu như vậy.
+ZIP_SIGNATURES = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
 
 
 def _extract_payload(payload, directory, metrics, *, compressed=False):
@@ -169,7 +172,7 @@ def _extract_payload(payload, directory, metrics, *, compressed=False):
         head = source.read(CHUNK_SIZE)
     if not head:
         raise SourceError("invalid_response", "Empty source response")
-    if head.startswith(b"PK"):
+    if head.startswith(ZIP_SIGNATURES):
         return _extract_zip(payload, directory, metrics)
     try:
         archive = tarfile.open(payload, mode="r:")

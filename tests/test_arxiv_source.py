@@ -220,6 +220,14 @@ class SourceExtractionTests(unittest.TestCase):
         self.assertEqual(result["removed_files"], 1)
         self.assertFalse(self.destination.exists())
 
+    def test_tar_whose_first_member_starts_with_pk_is_not_zip(self):
+        # Thật: 2502.11434v1 là tar.gz, tệp đầu tên ``PKS0605-085.bbl`` nên tar bắt đầu bằng ``PK``.
+        body = tar_bytes([("PKS0605-085.bbl", b"\\bibitem{a} A."), ("main.tex", TEX)])
+        self.assertTrue(gzip.decompress(body).startswith(b"PK"))
+        result = self.extract(body)
+        self.assertEqual(result["status"], "success")
+        self.assertIn("main.tex", result["files"])
+
     def test_gzipped_xml_or_error_is_still_rejected(self):
         for body in (b"<?xml version='1.0'?><error/>", b"<error>missing</error>"):
             with self.subTest(body=body):

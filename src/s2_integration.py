@@ -162,19 +162,21 @@ def _pristine_references(value):
             and value["items"] == [] and value.get("error") is None)
 
 
-_CONFLICT_REFERENCE_ERROR = dict(
-    type="identity_conflict", message=s2.IDENTITY_CONFLICT_RULE,
-    http_status=None, attempts=0, offset=0,
-)
+def _conflict_reference_error(rule):
+    return dict(type="identity_conflict", message=rule, http_status=None, attempts=0, offset=0)
 
 
-def is_identity_conflict_references(value):
-    """True khi snapshot là ``not_found`` do quy tắc ``s2_foreign_arxiv_record_v1``."""
+def is_identity_conflict_references(value, rule=None):
+    """True khi snapshot là ``not_found`` do một quy tắc trong ``IDENTITY_CONFLICT_RULES``.
+
+    Có ``rule`` thì yêu cầu đúng quy tắc đó.
+    """
+    rules = s2.IDENTITY_CONFLICT_RULES if rule is None else (rule,)
     return (isinstance(value, dict) and value.get("status") == "not_found"
-            and value.get("error") == _CONFLICT_REFERENCE_ERROR)
+            and any(value.get("error") == _conflict_reference_error(r) for r in rules))
 
 
-def identity_conflict_references(identifier):
+def identity_conflict_references(identifier, rule=s2.IDENTITY_CONFLICT_RULE):
     """Snapshot references ``not_found`` cho ID mà S2 trỏ sang công trình khác.
 
     Không gọi mạng: references của ``ARXIV:<id>`` là của bản ghi kia, nên
@@ -186,7 +188,7 @@ def identity_conflict_references(identifier):
                         s2_paper_id=None,
                         retrieved_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")),
         coverage=dict(complete=False, continuation=None, reported_total=None, retrieved_count=0),
-        items=[], error=dict(_CONFLICT_REFERENCE_ERROR),
+        items=[], error=_conflict_reference_error(rule),
     )
 
 
@@ -220,7 +222,8 @@ def references_evidence(value, identifier, *, for_resume=False):
     if value["status"] == "not_found":
         _require(not value["items"] and not c["complete"] and c["continuation"] is None
                  and isinstance(error, dict)
-                 and (error.get("http_status") == 404 or error == _CONFLICT_REFERENCE_ERROR),
+                 and (error.get("http_status") == 404
+                      or any(error == _conflict_reference_error(r) for r in s2.IDENTITY_CONFLICT_RULES)),
                  "reference_not_found")
         return "fresh"
     if for_resume:

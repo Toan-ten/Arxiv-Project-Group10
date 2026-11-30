@@ -79,6 +79,8 @@ Khi `resume()` gặp phiên bản `unsupported_source`, `size_limit` hoặc `uns
 
 **Bài nộp HTML (`html-submission-v1`).** arXiv nhận một số bài nộp dạng HTML (ví dụ trang mục lục kỷ yếu EPTCS, `2507.18567v1`) và phục vụ chúng nén gzip (`arXiv-<id>.html.gz`, `Content-Type: application/gzip`). Payload gzip giải nén ra HTML được ghi `no_tex_source` như PDF/PostScript: không giữ tệp, `removed_files=1`. HTML không nén hoặc `Content-Type` HTML/XML vẫn là `invalid_response` (trang lỗi). Mỗi bản ghi phiên bản mới ghi `html_submission_policy`; khi `resume()` gặp phiên bản `invalid_response` với lỗi `Received HTML/XML instead of source` ghi trước quy tắc này và chưa có thư mục source, phiên bản được thử lại đúng một lần, lỗi cũ giữ trong `policy_reopen_history`.
 
+**Chữ ký zip (`zip-signature-v1`).** Payload chỉ được coi là ZIP khi bắt đầu bằng chữ ký đầy đủ `PK\x03\x04`, `PK\x05\x06` hoặc `PK\x07\x08`. Trước quy tắc này, hai byte `PK` đủ để chọn ZIP, nên tar có tệp đầu tên bắt đầu bằng `PK` (ví dụ `2502.11434v1`, tệp `PKS0605-085.bbl`) bị ghi `archive_error` với lỗi `File is not a zip file`. Mỗi bản ghi phiên bản mới ghi `zip_signature_policy`; `resume()` mở lại đúng một lần phiên bản `archive_error` mang đúng lỗi đó, chưa có thư mục source, ghi trước quy tắc; lỗi cũ giữ trong `policy_reopen_history`.
+
 ## Ghi nhận lỗi và khôi phục
 
 - Lưu lỗi cùng giai đoạn, định danh liên quan và trạng thái để có thể tiếp tục xử lý; không lưu thông tin xác thực trong dữ liệu hoặc log.
