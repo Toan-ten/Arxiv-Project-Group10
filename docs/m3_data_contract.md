@@ -6,7 +6,7 @@ Phạm vi: 4 thành viên, mỗi người 5.000 vị trí ID theo `config/group1
 
 ## 1. Schema chuẩn của năm bảng đầu vào
 
-Kiểu Arrow viết tường minh và giống nhau ở mọi shard của mọi thành viên. Nguồn trong mã: `canonical_schemas()` trong `scripts/check_m3_input_contract.py`; `papers`/`references` trùng `src/m1_tables.py` của hợp đồng `m1-tables-v2`, ba bảng M2 trùng writer `src/m2/runner.py`.
+Kiểu Arrow viết tường minh và giống nhau ở mọi shard của mọi thành viên. Nguồn trong mã: `canonical_schemas()` trong `scripts/check_m3_input_contract.py`; `papers`/`references` trùng `src/m1_tables.py` của hợp đồng `m1-tables-v3`, ba bảng M2 trùng writer `src/m2/runner.py`.
 
 | Bảng | Cột (kiểu, `NOT NULL` khi ghi rõ) | Khóa |
 |---|---|---|
@@ -22,14 +22,14 @@ Ngày là `YYYY-MM-DD` (UTC). Khóa không được null hay chuỗi rỗng. M�
 
 | Khác biệt | Thành viên | Cần sửa ở |
 |---|---|---|
-| `papers.arxiv_id`, `references.arxiv_id`, `references.ref_arxiv_id` khai báo nullable | cả 4 | M1 chạy lại bằng runtime `e232528` (m1-tables-v2 đã khai báo NOT NULL) |
+| `papers.arxiv_id`, `references.arxiv_id`, `references.ref_arxiv_id` khai báo nullable | cả 4 | M1 chạy lại bằng runtime `54e13ad` (m1-tables-v3 đã khai báo NOT NULL) |
 | `elements`, `hierarchy`, `bibtex`: khóa nullable; `kind`, `entry_type` là string thay vì dictionary | 24120010 | M2 cuối |
 
 ## 2. Điều kiện nhận M1
 
 - Nhận thư mục `official/` do `run_m1_official_export_member()` tạo (`manifest.json` + `data/{papers,references}/part-*.parquet`), không nhận bảng làm việc.
-- `python scripts/verify_m1_group_tables.py --member MSSV=DIR ...` (nhánh `fix/m1-final-handoff`) báo `PASS` cho cả bốn thành viên. Lệnh này đã kiểm cùng `code_commit`, `tables_contract = m1-tables-v2`, checksum, schema, dải ID và trùng ID giữa thành viên.
-- `code_commit` là runtime `e2325287e0bb84ac8da4de5f44b3f08350028756`, hoặc commit kế tiếp được cả nhóm ghim chung.
+- `python scripts/verify_m1_group_tables.py --member MSSV=DIR ...` (nhánh `fix/m1-final-handoff`) báo `PASS` cho cả bốn thành viên. Lệnh này đã kiểm cùng `code_commit`, `tables_contract = m1-tables-v3`, checksum, schema, dải ID và trùng ID giữa thành viên.
+- `code_commit` là runtime `54e13ad6ef806546e8c720341c5d502f3f306f35`, hoặc commit kế tiếp được cả nhóm ghim chung.
 - Bài có `source_exceptions` (lỗi source vĩnh viễn, ví dụ HTTP 404) vẫn có hàng `papers`; M3 dùng được metadata nhưng bài không có M2 thì không vào pool ghép.
 
 ## 3. Gói M2 cuối của mỗi thành viên
@@ -83,14 +83,16 @@ Không chuyển nhãn test sang entry khác khi chưa có quyết định của 
 
 ## 6. Đầu mối
 
-| MSSV | Người gửi M1 `official/` | Người gửi gói M2 | Nơi đặt (Drive/HF revision) | Người nhận |
-|---|---|---|---|---|
-| 24120010 | (điền) | (điền) | (điền) | Lê Thành Đạt |
-| 24120035 | (điền) | (điền) | (điền) | Lê Thành Đạt |
-| 24120232 | (điền) | (điền) | (điền) | Lê Thành Đạt |
-| 24120260 | (điền) | (điền) | (điền) | Lê Thành Đạt |
+Mỗi thành viên chạy và gửi M1 `official/` của chính dải mình. M1 nằm trên Drive của người chạy, tại `M1-pipeline-optimization-full/<MSSV>/exports/<selection_fingerprint>/official/`; thư mục được chia sẻ cho người nhận (chỉ đọc).
 
-Người nhận chạy `verify_m1_group_tables.py` và `check_m3_input_contract.py`, đính kèm báo cáo vào thẻ M3-V2-12.
+| MSSV | Người gửi M1 `official/` | Nơi đặt M1 | Người gửi gói M2 | Nơi đặt M2 | Người nhận |
+|---|---|---|---|---|---|
+| 24120010 | Trần Văn Tấn Khôi | Chưa có link chia sẻ | Chưa xác nhận | Chưa có | Lê Thành Đạt |
+| 24120035 | Lê Thành Đạt | Drive của Đạt, `24120035/exports/3fc4cb65…/official/` (đang chạy lại bằng `54e13ad`) | Chưa xác nhận | Chưa có | Lê Thành Đạt |
+| 24120232 | Nguyễn Văn Toàn | Drive của Toàn, `24120232/exports/32e381c2…/official/` (export bị chặn ở `3f1362c`; chạy lại bằng `54e13ad`) | Nguyễn Văn Toàn | Gói M2 tạm: thư mục bàn giao Drive `1M2eS7LRdX7eV8TjFnfK4xFsKD0w3kEyR` (thiếu `key_aliases.csv`); gói cuối chưa có | Lê Thành Đạt |
+| 24120260 | Trương Tuấn Anh | Drive của Anh, `24120260/exports/5b755b46…/official/` (bản `f4e9127`, cần export lại bằng `54e13ad`) | Chưa xác nhận | Chưa có | Lê Thành Đạt |
+
+Các ô "Chưa xác nhận"/"Chưa có" phải được điền trước cổng ở mục 5; phần không có đầu mối sẽ giữ snapshot dev. Người nhận chạy `verify_m1_group_tables.py` và `check_m3_input_contract.py`, đính kèm báo cáo vào thẻ M3-V2-12.
 
 ## 7. Bằng chứng thử hợp đồng (30/11/2026)
 
