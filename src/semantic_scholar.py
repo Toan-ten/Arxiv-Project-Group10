@@ -15,6 +15,7 @@ from threading import Lock
 import time
 import unicodedata
 from datetime import date, datetime, timezone
+from difflib import SequenceMatcher
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -337,18 +338,79 @@ def identity_alias_evidence(requested, paper, reference):
     }
 
 
-def _alias_resolver(identity_reference, accepted):
-    """Bộ quyết định alias cho ``_validate_batch``; ghi bằng chứng vào ``accepted``."""
+IDENTITY_CONFLICT_RULE = "s2_foreign_arxiv_record_v1"
+IDENTITY_CONFLICT_MAX_SIMILARITY = 0.5
+
+
+def identity_conflict_evidence(requested, paper, reference):
+    """Bằng chứng ``ARXIV:requested`` trỏ sang bản ghi S2 của một công trình khác.
+
+    Chỉ dùng khi ``identity_alias_evidence`` không đạt. Yêu cầu ArXiv ID của S2
+    hợp lệ và khác ``requested``, hai khóa tiêu đề dài ít nhất 10 ký tự và độ
+    giống (``SequenceMatcher``) dưới ``IDENTITY_CONFLICT_MAX_SIMILARITY``. Khi
+    đạt, S2 không có bản ghi cho chính ``requested``: metadata là ``not_found``
+    và không được dùng references của bản ghi kia. Trả ``None`` nếu không đạt.
+    """
+    if not isinstance(paper, dict) or not isinstance(reference, dict):
+        return None
+    if identity_alias_evidence(requested, paper, reference) is not None:
+        return None
+    external = (paper.get("externalIds") or {}).get("ArXiv")
+    match = ID_PATTERN.fullmatch(external) if isinstance(external, str) else None
+    if match is None or match.group("base") == requested:
+        return None
+    requested_title = reference.get("title")
+    requested_authors = reference.get("authors")
+    if (not isinstance(requested_title, str) or not isinstance(requested_authors, list)
+            or any(not isinstance(name, str) for name in requested_authors)):
+        return None
+    s2_title, paper_id = paper.get("title"), paper.get("paperId")
+    if not isinstance(s2_title, str) or not isinstance(paper_id, str) or not paper_id.strip():
+        return None
+    title_key, s2_title_key = normalize_title_key(requested_title), normalize_title_key(s2_title)
+    if len(title_key) < 10 or len(s2_title_key) < 10:
+        return None
+    similarity = round(SequenceMatcher(None, title_key, s2_title_key, autojunk=False).ratio(), 4)
+    if similarity >= IDENTITY_CONFLICT_MAX_SIMILARITY:
+        return None
+    return {
+        "rule": IDENTITY_CONFLICT_RULE,
+        "s2_arxiv_id": match.group("base"),
+        "s2_paper_id": paper_id,
+        "s2_title": s2_title,
+        "requested_title": requested_title,
+        "requested_authors": list(requested_authors),
+        "title_similarity": similarity,
+    }
+
+
+def conflict_record(evidence):
+    """Bản ghi S2 tối thiểu đủ để tính lại ``identity_conflict_evidence``."""
+    return {"paperId": evidence.get("s2_paper_id"), "title": evidence.get("s2_title"),
+            "externalIds": {"ArXiv": evidence.get("s2_arxiv_id")}}
+
+
+def _alias_resolver(identity_reference, accepted, conflicts=None):
+    """Bộ quyết định danh tính cho ``_validate_batch``.
+
+    Trả ``True`` (alias, bằng chứng vào ``accepted``), ``"conflict"`` (bản ghi
+    của công trình khác, bằng chứng vào ``conflicts``) hoặc ``False``.
+    """
     if identity_reference is None:
         return None
 
     def resolve(requested, paper):
         reference = identity_reference(requested)
         evidence = identity_alias_evidence(requested, paper, reference)
-        if evidence is None:
-            return False
-        accepted[requested] = evidence
-        return True
+        if evidence is not None:
+            accepted[requested] = evidence
+            return True
+        if conflicts is not None:
+            evidence = identity_conflict_evidence(requested, paper, reference)
+            if evidence is not None:
+                conflicts[requested] = evidence
+                return "conflict"
+        return False
 
     return resolve
 
@@ -356,8 +418,9 @@ def _alias_resolver(identity_reference, accepted):
 def _validate_batch(value, identifiers, require_arxiv_identity=True, identity_resolver=None):
     if not isinstance(value, list) or len(value) != len(identifiers):
         raise _InvalidResponse("invalid_batch_length_or_structure")
+    foreign = []
     # Kiểm tra toàn bộ lô trước khi gán bản ghi đầu tiên.
-    for requested, paper in zip(identifiers, value):
+    for index, (requested, paper) in enumerate(zip(identifiers, value)):
         if paper is None:
             continue
         if (not isinstance(paper, dict) or not isinstance(paper.get("paperId"), str)
@@ -393,9 +456,17 @@ def _validate_batch(value, identifiers, require_arxiv_identity=True, identity_re
         if external is not None:
             match = ID_PATTERN.fullmatch(external) if isinstance(external, str) else None
             if match is None or match.group("base") != requested:
-                if (match is None or identity_resolver is None
-                        or not identity_resolver(requested, paper)):
+                verdict = (identity_resolver(requested, paper)
+                           if match is not None and identity_resolver is not None else False)
+                if verdict == "conflict":
+                    foreign.append(index)
+                elif verdict is not True:
                     raise _InvalidResponse("arxiv_identity_mismatch")
+    if foreign:
+        # Bản ghi của công trình khác không phải bản ghi của ID được hỏi.
+        value = list(value)
+        for index in foreign:
+            value[index] = None
     return value
 
 
@@ -533,7 +604,8 @@ def fetch_metadata(arxiv_ids, *, batch_size=100, timeout=30.0, max_attempts=3,
     ``identity_reference(arxiv_id) -> {"title", "authors"} | None`` (arXiv/Kaggle
     metadata of that ID) lets a record S2 merged under another ArXiv ID be
     accepted when ``identity_alias_evidence`` passes; the evidence is returned
-    in the row's ``identity_alias``.
+    in the row's ``identity_alias``. When ``identity_conflict_evidence`` passes
+    instead, the row is ``not_found`` with the evidence in ``identity_conflict``.
     """
     if identity_reference is not None and not callable(identity_reference):
         raise ValueError("identity_reference must be callable")
@@ -563,13 +635,13 @@ def fetch_metadata(arxiv_ids, *, batch_size=100, timeout=30.0, max_attempts=3,
     results = []
     for start in range(0, len(identifiers), batch_size):
         chunk = identifiers[start:start + batch_size]
-        aliases = {}
+        aliases, conflicts = {}, {}
         response = _request_batch(
             chunk, timeout=timeout, max_attempts=max_attempts, limiter=limiter,
             key=key, max_response_bytes=max_response_bytes,
             require_arxiv_identity=require_arxiv_identity,
             max_retry_wait=max_retry_wait, backoff_base=backoff_base, backoff_cap=backoff_cap,
-            identity_resolver=_alias_resolver(identity_reference, aliases),
+            identity_resolver=_alias_resolver(identity_reference, aliases, conflicts),
         )
         for index, identifier in enumerate(chunk):
             paper = response["papers"][index] if response["papers"] is not None else None
@@ -582,6 +654,8 @@ def fetch_metadata(arxiv_ids, *, batch_size=100, timeout=30.0, max_attempts=3,
             )
             if status == "found" and identifier in aliases:
                 row["identity_alias"] = aliases[identifier]
+            if status == "not_found" and identifier in conflicts:
+                row["identity_conflict"] = conflicts[identifier]
             results.append(row)
         if response["status"] == "rate_limited" or response["http_status"] == 403:
             results.extend(dict(

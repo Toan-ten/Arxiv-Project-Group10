@@ -77,6 +77,8 @@ Mỗi bản ghi phiên bản ghi `extraction_policy`. Chính sách hiện hành:
 
 Khi `resume()` gặp phiên bản `unsupported_source`, `size_limit` hoặc `unsafe_archive` được ghi dưới chính sách cũ (không có `extraction_policy` hiện hành) và chưa có thư mục source, phiên bản được chuyển về `pending` để thử lại **đúng một lần**. Lỗi cũ được giữ trong `policy_reopen_history`. Nếu lỗi lặp lại dưới chính sách mới, phiên bản bị chặn như trước.
 
+**Bài nộp HTML (`html-submission-v1`).** arXiv nhận một số bài nộp dạng HTML (ví dụ trang mục lục kỷ yếu EPTCS, `2507.18567v1`) và phục vụ chúng nén gzip (`arXiv-<id>.html.gz`, `Content-Type: application/gzip`). Payload gzip giải nén ra HTML được ghi `no_tex_source` như PDF/PostScript: không giữ tệp, `removed_files=1`. HTML không nén hoặc `Content-Type` HTML/XML vẫn là `invalid_response` (trang lỗi). Mỗi bản ghi phiên bản mới ghi `html_submission_policy`; khi `resume()` gặp phiên bản `invalid_response` với lỗi `Received HTML/XML instead of source` ghi trước quy tắc này và chưa có thư mục source, phiên bản được thử lại đúng một lần, lỗi cũ giữ trong `policy_reopen_history`.
+
 ## Ghi nhận lỗi và khôi phục
 
 - Lưu lỗi cùng giai đoạn, định danh liên quan và trạng thái để có thể tiếp tục xử lý; không lưu thông tin xác thực trong dữ liệu hoặc log.

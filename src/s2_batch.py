@@ -73,6 +73,8 @@ def fetch_enrichment(
     All identities in a response are verified before returning any of its rows.
     403/429 halt recursion/chunking; unsent rows have attempts=0. No disk writes.
     ``identity_reference`` has the same meaning as in ``s2.fetch_metadata``.
+    A metadata row carrying ``identity_conflict`` has references None but must
+    not fall back to pagination: ``ARXIV:<id>`` resolves to the other work.
     """
     if identity_reference is not None and not callable(identity_reference):
         raise ValueError("identity_reference must be callable")
@@ -98,7 +100,7 @@ def fetch_enrichment(
         raise ValueError("Expected a shared RateLimiter")
     key = s2._key_from_environment()
 
-    def row(identifier, response, paper=None, *, unsent=False, aliases=None):
+    def row(identifier, response, paper=None, *, unsent=False, aliases=None, conflicts=None):
         metadata = dict(
             arxiv_id=identifier, status=response["status"],
             http_status=None if unsent else response["http_status"],
@@ -110,6 +112,8 @@ def fetch_enrichment(
             metadata["error"] = "not_attempted_after_http_policy"
         elif response["payload"] is not None:
             metadata["status"] = "not_found" if paper is None else "found"
+            if paper is None and conflicts and identifier in conflicts:
+                metadata["identity_conflict"] = conflicts[identifier]
             if paper is not None:
                 metadata["paper"] = {k: copy.deepcopy(v) for k, v in paper.items()
                                      if k != "references"}
@@ -128,8 +132,8 @@ def fetch_enrichment(
                      if entry["metadata"]["http_status"] in {403, 429}), None)
 
     def request(chunk):
-        aliases = {}
-        resolver = s2._alias_resolver(identity_reference, aliases)
+        aliases, conflicts = {}, {}
+        resolver = s2._alias_resolver(identity_reference, aliases, conflicts)
         response = s2._request_json(
             s2.BATCH_URL + "?" + urlencode({"fields": ",".join(BATCH_FIELDS)}),
             method="POST", body=json.dumps({"ids": ["ARXIV:" + i for i in chunk]}).encode(),
@@ -153,7 +157,7 @@ def fetch_enrichment(
             return left + request(chunk[middle:])
         return [row(identifier, response,
                     None if response["payload"] is None else response["payload"][i],
-                    aliases=aliases)
+                    aliases=aliases, conflicts=conflicts)
                 for i, identifier in enumerate(chunk)]
 
     results = []

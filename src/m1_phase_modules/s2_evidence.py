@@ -168,7 +168,8 @@ def _save_s2_metadata(manifest: dict, cohort_root: Path, arxiv_id: str, result: 
         })
 
 
-def _save_s2_references(manifest: dict, cohort_root: Path, arxiv_id: str, snapshot: dict) -> None:
+def _save_s2_references(manifest: dict, cohort_root: Path, arxiv_id: str, snapshot: dict,
+                        *, keep_previous: bool = False) -> None:
     path, relative = _evidence_file(cohort_root, arxiv_id, "references")
     _ensure_directory(path.parent, cohort_root)
     previous = None
@@ -177,7 +178,7 @@ def _save_s2_references(manifest: dict, cohort_root: Path, arxiv_id: str, snapsh
     history = list(previous.get("history", [])) if isinstance(previous, dict) else []
     if isinstance(previous, dict) and isinstance(previous.get("snapshot"), dict):
         old = previous["snapshot"]
-        if old.get("status") not in {"complete", "not_found"}:
+        if keep_previous or old.get("status") not in {"complete", "not_found"}:
             history.append(old)
     payload = {"schema_version": PHASE_SCHEMA_VERSION, "snapshot": snapshot, "history": history}
     manifest["files"][relative] = _write_json(path, payload)
@@ -190,6 +191,26 @@ def _save_s2_references(manifest: dict, cohort_root: Path, arxiv_id: str, snapsh
             "error": snapshot["error"],
             "observed_at": datetime.now(timezone.utc).isoformat(),
         })
+
+
+def _reconcile_identity_conflict(manifest: dict, cohort_root: Path, arxiv_id: str,
+                                 metadata_result: dict | None,
+                                 references_result: dict | None) -> dict | None:
+    """Ghi references ``not_found`` khi metadata mang ``identity_conflict``.
+
+    References tải trước đó qua ``ARXIV:<id>`` thuộc bản ghi S2 của công trình
+    khác; bản cũ được chuyển vào ``history`` chứ không bị xóa.
+    """
+    from src import s2_integration
+
+    if not isinstance(metadata_result, dict) or "identity_conflict" not in metadata_result:
+        return references_result
+    if s2_integration.is_identity_conflict_references(references_result):
+        return references_result
+    snapshot = s2_integration.identity_conflict_references(arxiv_id)
+    s2_integration.references_evidence(snapshot, arxiv_id)
+    _save_s2_references(manifest, cohort_root, arxiv_id, snapshot, keep_previous=True)
+    return snapshot
 
 
 def _save_cached_evidence(manifest: dict, cohort_root: Path, arxiv_id: str,
@@ -225,6 +246,11 @@ def _validate_s2_cohort(phase_root: Path, selection: dict, cohort: int) -> tuple
         if metadata_result["status"] not in {"found", "not_found"}:
             raise M1PhaseError(
                 f"S2 metadata chưa đạt trạng thái cuối cho {arxiv_id}: {metadata_result['status']}"
+            )
+        conflict = "identity_conflict" in metadata_result
+        if conflict != s2_integration.is_identity_conflict_references(references_result):
+            raise M1PhaseError(
+                f"S2 identity_conflict của {arxiv_id} không khớp giữa metadata và references."
             )
         status = s2_integration.references_evidence(references_result, arxiv_id)
         if status != "cached" and references_result.get("status") != "not_found":

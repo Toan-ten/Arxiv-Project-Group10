@@ -211,6 +211,20 @@ class SourceExtractionTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.assert_rejected(body, "invalid_response")
 
+    def test_gzipped_html_submission_is_no_tex_source(self):
+        # Bài nộp HTML thật trên arXiv (vd 2507.18567v1, mục lục EPTCS 423) được phục vụ nén gzip.
+        body = gzip.compress(b"<!DOCTYPE HTML PUBLIC>\n<html><head><title>EPTCS 423</title>")
+        result = self.extract(body)
+        self.assertEqual(result["status"], "no_tex_source")
+        self.assertEqual(result["files"], [])
+        self.assertEqual(result["removed_files"], 1)
+        self.assertFalse(self.destination.exists())
+
+    def test_gzipped_xml_or_error_is_still_rejected(self):
+        for body in (b"<?xml version='1.0'?><error/>", b"<error>missing</error>"):
+            with self.subTest(body=body):
+                self.assert_rejected(gzip.compress(body), "invalid_response")
+
     def test_unknown_and_legacy_compression_require_verification(self):
         for body in (b"Unknown format", b"\x1f\x9dlegacy-compress", b"\x7fELFbinary"):
             with self.subTest(body=body):
@@ -779,6 +793,14 @@ class SourceDownloadTests(unittest.TestCase):
                 self.assertEqual(result["status"], status)
                 self.assertEqual(result["attempts"], 1)
                 self.assertFalse(self.destination.exists())
+
+    def test_http_200_gzipped_html_submission_is_no_tex_source(self):
+        body = gzip.compress(b"<!DOCTYPE HTML PUBLIC>\n<html><head><title>EPTCS</title>")
+        self.outcomes = [FakeResponse(body, content_type="application/gzip")]
+        result = self.download()
+        self.assertEqual(result["status"], "no_tex_source")
+        self.assertIsNone(result["error"])
+        self.assertFalse(self.destination.exists())
 
     def test_archive_detection_uses_bytes_instead_of_mime_or_suffix(self):
         self.outcomes = [FakeResponse(tar_bytes([("main.tex", TEX)]), content_type="application/octet-stream")]

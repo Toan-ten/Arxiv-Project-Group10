@@ -36,6 +36,7 @@ from .s2_evidence import (
     _cohort_s2_paths,
     _load_s2_manifest,
     _read_s2_paper,
+    _reconcile_identity_conflict,
     _save_cached_evidence,
     _save_s2_metadata,
     _save_s2_references,
@@ -500,6 +501,12 @@ def _process_s2_cohort(
                 metadata_result, references_result = _read_s2_paper(
                     manifest, cohort_root, arxiv_id
                 )
+                reconciled = _reconcile_identity_conflict(
+                    manifest, cohort_root, arxiv_id, metadata_result, references_result,
+                )
+                if reconciled is not references_result:
+                    references_result = reconciled
+                    checkpoint_write()
             except M1PhaseError:
                 raise
             except (StorageError, ValueError, TypeError) as exc:
@@ -611,6 +618,12 @@ def _process_s2_cohort(
                     metadata_result, references_result = _read_s2_paper(
                         manifest, cohort_root, arxiv_id,
                     )
+                    reconciled = _reconcile_identity_conflict(
+                        manifest, cohort_root, arxiv_id, metadata_result, references_result,
+                    )
+                    if reconciled is not references_result:
+                        references_result = reconciled
+                        checkpoint_write()
                     if policy_stop:
                         stopped = True
                         stop_reason = {

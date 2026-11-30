@@ -53,11 +53,11 @@ print(result)
 | `status` | Ý nghĩa |
 | --- | --- |
 | `success` | Tải/xử lý hoàn tất, có ít nhất một file TeX |
-| `no_tex_source` | Archive hợp lệ không có `.tex`, hoặc nhận diện PDF/PostScript |
+| `no_tex_source` | Archive hợp lệ không có `.tex`, nhận diện PDF/PostScript, hoặc bài nộp HTML nén gzip |
 | `archive_error` | Archive hỏng, bị cắt hoặc sai checksum/kích thước |
 | `unsafe_archive` | Có đường dẫn, link hoặc loại file nguy hiểm |
 | `unsupported_source` | Chưa nhận diện/hỗ trợ định dạng; chưa kết luận không có TeX |
-| `invalid_response` | Payload rỗng, HTML/XML hoặc header/kích thước phản hồi bất thường |
+| `invalid_response` | Payload rỗng, HTML/XML không nén (trang lỗi) hoặc header/kích thước phản hồi bất thường |
 | `size_limit` | Vượt giới hạn kích thước hoặc số entries |
 | `output_exists` | Đích đã tồn tại; không ghi đè, không gửi request tải |
 | `storage_error` | Lỗi đọc/ghi file local |

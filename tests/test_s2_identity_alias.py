@@ -87,11 +87,14 @@ def test_fetch_metadata_accepts_merged_record_with_evidence(transport):  # noqa:
     assert s2_integration.metadata_result(row, REQUESTED) is row
 
 
-def test_fetch_metadata_rejects_merged_record_with_other_title(transport):  # noqa: F811
+def test_fetch_metadata_never_aliases_record_with_other_title(transport):  # noqa: F811
     transport.outcomes.append([merged_paper()])
     row = _fetch(transport, [REQUESTED], identity_reference=lambda _id: {
         "title": "Unrelated work on brain-computer interfaces", "authors": ["Jack C. Straton"]})[0]
-    assert (row["status"], row["error"]) == ("invalid_response", "arxiv_identity_mismatch")
+    # Không phải alias; tiêu đề khác hẳn nên là xung đột danh tính (xem test_s2_identity_conflict).
+    assert row["status"] == "not_found" and row["paper"] is None
+    assert "identity_alias" not in row
+    assert row["identity_conflict"]["rule"] == "s2_foreign_arxiv_record_v1"
 
 
 def test_matching_identities_never_consult_reference(transport):  # noqa: F811
