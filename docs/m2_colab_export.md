@@ -163,7 +163,7 @@ Không chạy hai runtime cùng campaign; chỉ đổi batch size khi invocation
 - Kiểm tra đầy đủ columns/types/nullability, checkpoint checksum, exact row equality,
   version coverage/counters, hierarchy không cycle/dangling/cross-paper và đúng version root.
 - Citation phải trỏ tới entry có evidence của chính version đó, không chỉ bibliography union của paper.
-- `parse_error`, `source_unavailable`, `empty_no_tex` được tách riêng. Không bịa records cho version lỗi.
+- `parse_error`, `bibliography_only`, `source_unavailable`, `empty_no_tex` được tách riêng. `bibliography_only` chỉ góp bibliography đã kiểm tra, giữ lỗi thân TeX và nguồn trong checkpoint/attempt; summary và coverage giữ `body_parse_error`, `bibliography_sources` để truy vết. Coverage còn giữ alias và số mục; raw entry chỉ nằm trong bằng chứng đầy đủ. Audit từ chối phiên bản thiếu bằng chứng, alias không khớp bảng hoặc còn document root/cạnh hierarchy. Trạng thái này vẫn cần rà soát và không làm `all_versions_processed` thành true.
 - Chỉ trường hợp `.TEX` uppercase bị parser Linux từ chối sau checksum hợp lệ mới có thể giữ
   `input_error` terminal trong coverage; lỗi input khác chặn batch.
 - `omitted_ids` từ archive manifest luôn được ghi rõ. Không tự gán version cho ID không có record.

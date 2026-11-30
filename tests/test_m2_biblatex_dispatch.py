@@ -119,11 +119,14 @@ def test_biber_dispatch_keeps_later_prose_error_and_exports_no_false_success(tmp
     result = parse_versions("2508.00001", [(1, tmp_path)])
     validate_tables(result)
     record = result["versions"][0]
-    assert record["status"] == "parse_error"
+    assert record["status"] == "bibliography_only"
     assert "Unsupported text before first list item" in record["error"]
     assert r"\addtocounter" in record["error"]
     assert [e["key"] for e in record["bibliography_evidence"]] == ["k"]
-    assert all(result[table] == [] for table in ["elements", "hierarchy", "bibtex"])
+    assert result["elements"] == result["hierarchy"] == []
+    assert [b["citation_key"] for b in result["bibtex"]] == ["k"]
+    assert record["body_parse_error"]["error"] == record["error"]
+    assert record["bibliography_sources"] == [{"kind": ".bbl", "paths": ["main.bbl"]}]
 
 
 @pytest.mark.parametrize("comment", [

@@ -78,6 +78,16 @@ with the selected document and version by Gatherer. Verified .bib/inline entries
 take precedence for an existing key; .bbl supplies otherwise missing keys.
 The regular runner writes the official elements/hierarchy/bibtex tables.
 
+Runner thường giữ bibliography đã đọc và kiểm tra hợp lệ khi phần thân TeX
+không dựng được cây: phiên bản mang trạng thái `bibliography_only`, chỉ góp
+`bibtex`, không tạo `elements`/`hierarchy`. Working outcome giữ lỗi phần thân
+gốc trong `body_parse_error`, loại nguồn và đường dẫn trong
+`bibliography_sources`, cùng raw evidence và alias theo phiên bản. Các phiên
+bản `success` được hợp nhất trước để bibliography được cứu không đổi key
+hay alias của chúng. Lỗi xác minh nguồn/gathering hoặc lỗi bibliography vẫn
+là `parse_error`; không dùng BBL của phiên bản khác. Xem hợp đồng trạng thái,
+`nocite` và resume trong [docs M2](m2.md).
+
 python -m scripts.run_m2_bbl is a separate artifact conversion command. The normal
 runner does not invoke run_bbl_pipeline, search downloaded archive packages, or
 automatically ingest its generated .bib outputs. Missing external artifacts must

@@ -336,8 +336,10 @@ def bibliography_citation_probe(body, gatherer):
 
 def bibliography(gatherer, body):
     entries = []
+    gatherer.inline_bibliography = False
     pattern = re.compile(r"\\begin\s*\{thebibliography\}")
     while (match := pattern.search(mask_literals(body))):
+        gatherer.inline_bibliography = True
         start = match.end()
         _, start = group(body, start)  # widest label argument
         raw, end = environment(body, start, "thebibliography")
@@ -3367,6 +3369,16 @@ def _prepare_version(aid, version, path):
             record["bibliography_rendering_declarations"] = gatherer.biblatex_rendering
         if missing:
             raise ParseError("Cited bibliography entries unavailable: " + ", ".join(missing[:12]))
+        unify(aid, {version: entries})
+        sources = []
+        for kind, paths in ((".bib", gatherer.bib_files), (".bbl", gatherer.bbl_files)):
+            if paths:
+                sources.append(dict(kind=kind, paths=[gatherer.source_label(p) for p in paths]))
+        if gatherer.inline_bibliography:
+            # Body đã gộp qua include; đây là đường biên dịch, không khẳng định
+            # mọi tệp trong danh sách đều chứa bibitem.
+            sources.append(dict(kind="thebibliography", compilation_files=list(gatherer.visited)))
+        record["bibliography_sources"] = sources
         ready = True
     except (ParseError, OSError, UnicodeError) as exc:
         record["error"] = str(exc)
@@ -3382,6 +3394,12 @@ def _prepare_version(aid, version, path):
         try:
             tree = Tree(aid, version, gatherer, {})
             tree.parse(body)
+        except ParseError as exc:
+            record.update(error=str(exc), error_origin=error_origin(str(exc), gatherer))
+            if entries:
+                record["status"] = "bibliography_only"
+            return gatherer, body, entries, record, False
+        try:
             # Macro expansion can reveal citations absent from the literal body.
             # Never certify a tree whose cited keys lack bibliography evidence.
             expanded_citations = {key for node in tree.nodes for key in citation_keys(node["content"])}
@@ -3409,7 +3427,7 @@ def _render_version(aid, version, gatherer, body, aliases):
 
 def parse_versions(aid, sources, *, version_executor=None):
     """Keep cross-version bibliography union; optionally bound each version's work."""
-    prepared, records, good = {}, [], {}
+    prepared, records, good, recovered = {}, [], {}, {}
     def execute(version, function, arguments):
         return (function(*arguments) if version_executor is None else
                 version_executor(version, function, arguments))
@@ -3423,12 +3441,13 @@ def parse_versions(aid, sources, *, version_executor=None):
                           error="Parse timeout; retryable on resume", error_origin="timeout", retryable=True)
             valid = False
         records.append(record)
-        if valid:
+        if valid or record["status"] == "bibliography_only":
             prepared[version] = (gatherer, body, entries, record)
-            good[version] = entries
-    # A failed rendering must not alter the keys of a successful version.
+            (good if valid else recovered)[version] = entries
+    # Success đi trước để bibliography được cứu không đổi key/alias đã có.
     while True:
-        rows, aliases, conflicts = unify(aid, good)
+        recovered = {r["version"]: recovered[r["version"]] for r in records if r["version"] in recovered}
+        rows, aliases, conflicts = unify(aid, {**good, **recovered})
         rendered, failed = {}, []
         for version in good:
             gatherer, body, entries, record = prepared[version]
@@ -3438,9 +3457,15 @@ def parse_versions(aid, sources, *, version_executor=None):
             except TimeoutError:
                 record.update(error="Parse timeout; retryable on resume", error_origin="timeout", retryable=True)
                 failed.append(version)
+            except ParseError as exc:
+                record.update(error=str(exc), error_origin=error_origin(str(exc), gatherer))
+                failed.append(version)
         if not failed:
             break
         for version in failed:
+            if good[version]:
+                recovered[version] = good[version]
+                prepared[version][3]["status"] = "bibliography_only"
             del good[version]
     elements, hierarchy = {}, []
     for version in good:
@@ -3458,5 +3483,11 @@ def parse_versions(aid, sources, *, version_executor=None):
             record["normalization_notes"] = sorted(notes)
         if layout_metadata:
             record["layout_metadata"] = layout_metadata
+    for version, entries in recovered.items():
+        record = prepared[version][3]
+        record.update(element_count=0, edge_count=0, bibliography_count=len(entries),
+                      citation_aliases=aliases[version],
+                      body_parse_error=dict(status="parse_error", error=record["error"],
+                                            error_origin=record["error_origin"]))
     return dict(elements=list(elements.values()), hierarchy=hierarchy, bibtex=rows,
                 versions=records, bibliography_conflicts=conflicts)

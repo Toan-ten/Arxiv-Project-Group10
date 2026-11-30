@@ -59,6 +59,17 @@ class M2Tests(unittest.TestCase):
         directory = self.paper({1: files}, aid=aid)
         return parse_versions(aid, [(1, directory / "v1")])
 
+    def assert_bibliography_only(self, result):
+        record = result["versions"][0]
+        self.assertEqual(record["status"], "bibliography_only", record)
+        self.assertTrue(record["error"])
+        self.assertEqual(record["body_parse_error"]["error"], record["error"])
+        self.assertEqual(result["elements"], [])
+        self.assertEqual(result["hierarchy"], [])
+        self.assertEqual([r["citation_key"] for r in result["bibtex"]], ["k"])
+        self.assertEqual(record["citation_aliases"], {"k": "k"})
+        self.assertTrue(record["bibliography_sources"])
+
     def test_realistic_two_versions_union_and_shared_sentence(self):
         p = self.paper({
             1: {"main.tex": tex(r"\section{Intro}\input{sec/body}\bibliography{refs}"),
@@ -4924,7 +4935,7 @@ class M2Tests(unittest.TestCase):
         r=self._batch01_parse(body,document_class="aastex631")
         self.assertEqual(r["versions"][0]["status"],"success",r["versions"])
         self.assertIn(r"Keep $x$ \cite{k}."," ".join(n["content"] for n in r["elements"]))
-        self.assertEqual(self._batch01_parse(body)["versions"][0]["status"],"parse_error")
+        self.assert_bibliography_only(self._batch01_parse(body))
 
     def test_batch06_aastex_dataset_accepts_url_and_doi_keeps_label(self):
         for target in ("https://doi.org/10.17909/example","10.17909/example"):
@@ -5012,7 +5023,7 @@ class M2Tests(unittest.TestCase):
         self.assertEqual(r["versions"][0]["status"],"success",r["versions"])
         text=" ".join(n["content"] for n in r["elements"]);self.assertIn("Evidence",text);self.assertIn(r"\cite{k}",text)
         self.assertTrue(any(n["kind"]=="block_formula" and "x=y" in n["content"] for n in r["elements"]))
-        self.assertEqual(self._batch01_parse(body)["versions"][0]["status"],"parse_error")
+        self.assert_bibliography_only(self._batch01_parse(body))
 
     def test_batch06_layout_increments_and_page_enlargement_are_bounded(self):
         r=self._batch01_parse(r"\addtolength{\textheight}{-12cm}\addtolength{\topmargin}{.03in}"
@@ -5492,7 +5503,7 @@ class M2Tests(unittest.TestCase):
         self.assertEqual(r["versions"][0]["status"],"success",r["versions"])
         for x in ("Before.","After.",r"\cite{k}","x=y"):self.assertIn(x,self._batch07_content(r))
         for pre in ("",r"\usepackage{framed}\renewcommand{\FrameCommand}[1]{Lost #1}"):
-            self.assertEqual(self._batch01_parse(body,preamble=pre,files={"r.bib":"@article{k,title={Evidence}}"})["versions"][0]["status"],"parse_error")
+            self.assert_bibliography_only(self._batch01_parse(body,preamble=pre,files={"r.bib":"@article{k,title={Evidence}}"}))
 
     def test_exhaustive_compact_lists_keep_all_items_and_reject_options(self):
         for env in ("compactitem","compactenum"):
@@ -5509,7 +5520,7 @@ class M2Tests(unittest.TestCase):
         self.assertEqual(r["versions"][0]["status"],"success",r["versions"])
         text=self._batch07_content(r)
         for token in (r"{.9\textwidth}{lX}",r"$x$ \cite{k}",r"B & C","After."):self.assertIn(token,text)
-        self.assertEqual(self._batch01_parse(body,files={"r.bib":"@article{k,title={Evidence}}"})["versions"][0]["status"],"parse_error")
+        self.assert_bibliography_only(self._batch01_parse(body,files={"r.bib":"@article{k,title={Evidence}}"}))
 
     def test_exhaustive_ieeeeqnarray_keeps_formula_and_provider_guard(self):
         body=r"\begin{IEEEeqnarray}{rCl}a&=&b+c\\d&=&e\label{eq:a}\end{IEEEeqnarray}After."
@@ -5585,14 +5596,14 @@ class M2Tests(unittest.TestCase):
         heading=next(n["element_id"] for n in r["elements"] if n["kind"]=="heading" and n["content"]=="Inside")
         after=next(n["element_id"] for n in r["elements"] if n["content"]=="After.")
         self.assertTrue(any(e["element_id"]==after and e["parent_id"]==heading for e in r["hierarchy"]))
-        self.assertEqual(self._batch01_parse(body.replace("{2cm}",r"{\dynamic}"),preamble=r"\usepackage{changepage}",files={"r.bib":"@article{k,title={Evidence}}"})["versions"][0]["status"],"parse_error")
+        self.assert_bibliography_only(self._batch01_parse(body.replace("{2cm}",r"{\dynamic}"),preamble=r"\usepackage{changepage}",files={"r.bib":"@article{k,title={Evidence}}"}))
 
     def test_exhaustive_displayquote_preserves_quote_and_citation(self):
         body=r"\begin{displayquote}Scientific quotation \cite{k}.\end{displayquote}After.\bibliography{r}"
         r=self._batch01_parse(body,preamble=r"\usepackage{csquotes}",files={"r.bib":"@article{k,title={Evidence}}"})
         self.assertEqual(r["versions"][0]["status"],"success",r["versions"])
         self.assertIn("Scientific quotation",self._batch07_content(r));self.assertIn(r"\cite{k}",self._batch07_content(r))
-        self.assertEqual(self._batch01_parse(body.replace("{displayquote}","{displayquote}[citation]",1),preamble=r"\usepackage{csquotes}",files={"r.bib":"@article{k,title={Evidence}}"})["versions"][0]["status"],"parse_error")
+        self.assert_bibliography_only(self._batch01_parse(body.replace("{displayquote}","{displayquote}[citation]",1),preamble=r"\usepackage{csquotes}",files={"r.bib":"@article{k,title={Evidence}}"}))
 
 
     def test_exhaustive_algorithm_preamble_bindings_keep_input_and_program_bodies(self):

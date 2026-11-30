@@ -258,7 +258,7 @@ def audit(attempt, rows, runner):
     detail = attempt["versions_detail"]
     if len(detail) != len(expected) or {(r["arxiv_id"], r["version"]) for r in detail} != set(expected):
         raise ValueError("Version coverage mismatch")
-    accepted = {"success", "parse_error", "empty_no_tex", "source_unavailable", "input_error"}
+    accepted = {"success", "bibliography_only", "parse_error", "empty_no_tex", "source_unavailable", "input_error"}
     if any(r["status"] not in accepted or r["mssv"] != expected[r["arxiv_id"], r["version"]] for r in detail):
         raise ValueError("Invalid version identity/status")
     source_rows = {(a, v): (d, rec) for a, _, v, d, rec in rows}
@@ -304,6 +304,18 @@ def audit(attempt, rows, runner):
             if record["status"] != "success":
                 if edges:
                     raise ValueError("Unsuccessful version has hierarchy output")
+                if record["status"] == "bibliography_only":
+                    own = {b["key"] for b in record.get("bibliography_evidence", [])}
+                    aliases = record.get("citation_aliases", {})
+                    if (not own or set(aliases) != own or not set(aliases.values()) <= bib
+                            or record.get("element_count") != 0 or record.get("edge_count") != 0
+                            or record.get("bibliography_count") != len(record["bibliography_evidence"])
+                            or not record.get("bibliography_sources") or not record.get("error")
+                            or record.get("body_parse_error") != dict(status="parse_error",
+                                error=record["error"], error_origin=record.get("error_origin"))
+                            or any(n["kind"] == "document" and n["content"] == f"Version {version} root"
+                                   for n in nodes.values())):
+                        raise ValueError("Bibliography-only version lacks evidence or contains body output")
                 continue
             parents = {e["element_id"]: e["parent_id"] for e in edges}
             keys = set()
@@ -375,6 +387,15 @@ def cohort_run(name, archives, scratch, campaign, runner, scope, *, existing_onl
     return result
 
 
+def version_outcome(record):
+    """Giữ bằng chứng phục hồi trong coverage mà không sao chép raw entry lớn."""
+    keys = ("arxiv_id", "version", "status", "error", "bibliography_status")
+    if record["status"] == "bibliography_only":
+        keys += ("error_origin", "body_parse_error", "bibliography_sources", "bibliography_files",
+                 "bbl_sources", "citation_aliases", "bibliography_count", "element_count", "edge_count")
+    return {key: record.get(key) for key in keys}
+
+
 def export_batch(names, audits, campaign, scope, execution_config):
     label = names[0][7:11] + "-" + names[-1][7:11]
     package = campaign / "upload" / ("m2-" + scope["owner"] + "-" + label + "-" + PARSER_COMMIT[:12])
@@ -389,7 +410,7 @@ def export_batch(names, audits, campaign, scope, execution_config):
         aggregate.update(result["statuses"])
         marker = read(campaign / "verified" / (name + ".json"))
         attempt = read(marker["attempt_path"])
-        versions.extend({k: r.get(k) for k in ("arxiv_id", "version", "status", "error", "bibliography_status")} for r in attempt["versions_detail"])
+        versions.extend(version_outcome(r) for r in attempt["versions_detail"])
     coverage = dict(parser_commit=PARSER_COMMIT, owner=scope["owner"], hf_repo_id=scope["hf_repo_id"], cohorts=names,
                     requested_cohorts=scope["cohorts"], campaign=read(campaign / "campaign.json"),
                     execution_config=execution_config,

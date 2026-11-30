@@ -1,4 +1,4 @@
-"""Đoạn nguồn thật khóa sáu lỗi; chỉ giữ xfail cho milestone chưa xử lý."""
+"""Đoạn nguồn thật khóa sáu lỗi bibliography đã sửa."""
 import hashlib
 import json
 from pathlib import Path
@@ -7,19 +7,10 @@ import re
 import pytest
 
 from src.m2.bibliography import parse_bbl
-from src.m2.latex import ParseError
 from src.m2.parser import parse_versions
 
 FIXTURES = Path(__file__).parent / "fixtures/m2_bibliography"
 CASES = json.loads((FIXTURES / "manifest.json").read_text(encoding="utf-8"))
-REASONS = {
-    1: "MS4: thân TeX lỗi làm mất bibliography đọc được",
-    2: "MS2: thiếu ranh giới newblock ở title IEEEtran",
-    3: "MS2: year lấy số trong định danh thay năm xuất bản",
-    4: "MS2: title còn lệnh LaTeX định dạng",
-    5: "MS3: setup BBL tĩnh chưa được hỗ trợ",
-    6: "MS3: title có nhãn bibinfo vẫn bị mất",
-}
 
 
 def test_real_fixture_inventory_and_checksums():
@@ -36,8 +27,7 @@ def test_real_fixture_inventory_and_checksums():
 
 
 @pytest.mark.parametrize("case", [
-    pytest.param(c, id=c["fixture"], marks=[] if c["issue"] in {2, 3, 4, 5, 6} else pytest.mark.xfail(
-        strict=True, reason=REASONS[c["issue"]], raises=(AssertionError, ParseError)))
+    pytest.param(c, id=c["fixture"])
     for c in CASES
 ])
 def test_real_bibliography_recovery(case, tmp_path):

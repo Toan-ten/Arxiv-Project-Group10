@@ -386,7 +386,8 @@ def run(corpus, output, *, paper=None, version=None, limit_versions=None, select
         compact = {key: value for key, value in attempt.items() if key != "versions_detail"}
         compact["versions_detail"] = [
             {k: record[k] for k in ("arxiv_id", "version", "status", "error", "error_origin", "retryable", "element_count",
-                                    "m1_source_status", "bibliography_status") if k in record}
+                                    "m1_source_status", "bibliography_status", "body_parse_error",
+                                    "bibliography_sources") if k in record}
             for record in version_records
         ]
         write_new(run_root / "summaries" / (attempt_id + ".json"), encoded(compact))
