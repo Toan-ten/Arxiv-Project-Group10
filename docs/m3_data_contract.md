@@ -22,14 +22,14 @@ Ngày là `YYYY-MM-DD` (UTC). Khóa không được null hay chuỗi rỗng. M�
 
 | Khác biệt | Thành viên | Cần sửa ở |
 |---|---|---|
-| `papers.arxiv_id`, `references.arxiv_id`, `references.ref_arxiv_id` khai báo nullable | cả 4 | M1 chạy lại bằng runtime `3f1362c` (m1-tables-v3 đã khai báo NOT NULL) |
+| `papers.arxiv_id`, `references.arxiv_id`, `references.ref_arxiv_id` khai báo nullable | cả 4 | M1 chạy lại bằng runtime `54e13ad` (m1-tables-v3 đã khai báo NOT NULL) |
 | `elements`, `hierarchy`, `bibtex`: khóa nullable; `kind`, `entry_type` là string thay vì dictionary | 24120010 | M2 cuối |
 
 ## 2. Điều kiện nhận M1
 
 - Nhận thư mục `official/` do `run_m1_official_export_member()` tạo (`manifest.json` + `data/{papers,references}/part-*.parquet`), không nhận bảng làm việc.
 - `python scripts/verify_m1_group_tables.py --member MSSV=DIR ...` (nhánh `fix/m1-final-handoff`) báo `PASS` cho cả bốn thành viên. Lệnh này đã kiểm cùng `code_commit`, `tables_contract = m1-tables-v3`, checksum, schema, dải ID và trùng ID giữa thành viên.
-- `code_commit` là runtime `3f1362cbabe3536c83002aa044f1b1e9540b331c`, hoặc commit kế tiếp được cả nhóm ghim chung.
+- `code_commit` là runtime `54e13ad6ef806546e8c720341c5d502f3f306f35`, hoặc commit kế tiếp được cả nhóm ghim chung.
 - Bài có `source_exceptions` (lỗi source vĩnh viễn, ví dụ HTTP 404) vẫn có hàng `papers`; M3 dùng được metadata nhưng bài không có M2 thì không vào pool ghép.
 
 ## 3. Gói M2 cuối của mỗi thành viên
@@ -88,9 +88,9 @@ Mỗi thành viên chạy và gửi M1 `official/` của chính dải mình. M1 
 | MSSV | Người gửi M1 `official/` | Nơi đặt M1 | Người gửi gói M2 | Nơi đặt M2 | Người nhận |
 |---|---|---|---|---|---|
 | 24120010 | Trần Văn Tấn Khôi | Chưa có link chia sẻ | Chưa xác nhận | Chưa có | Lê Thành Đạt |
-| 24120035 | Lê Thành Đạt | Drive của Đạt, `24120035/exports/3fc4cb65…/official/` (đang chạy lại bằng `3f1362c`) | Chưa xác nhận | Chưa có | Lê Thành Đạt |
-| 24120232 | Nguyễn Văn Toàn | Chưa có link chia sẻ | Nguyễn Văn Toàn | Gói M2 tạm: thư mục bàn giao Drive `1M2eS7LRdX7eV8TjFnfK4xFsKD0w3kEyR` (thiếu `key_aliases.csv`); gói cuối chưa có | Lê Thành Đạt |
-| 24120260 | Trương Tuấn Anh | Drive của Anh, `24120260/exports/5b755b46…/official/` (bản `f4e9127`, cần export lại bằng `3f1362c`) | Chưa xác nhận | Chưa có | Lê Thành Đạt |
+| 24120035 | Lê Thành Đạt | Drive của Đạt, `24120035/exports/3fc4cb65…/official/` (đang chạy lại bằng `54e13ad`) | Chưa xác nhận | Chưa có | Lê Thành Đạt |
+| 24120232 | Nguyễn Văn Toàn | Drive của Toàn, `24120232/exports/32e381c2…/official/` (export bị chặn ở `3f1362c`; chạy lại bằng `54e13ad`) | Nguyễn Văn Toàn | Gói M2 tạm: thư mục bàn giao Drive `1M2eS7LRdX7eV8TjFnfK4xFsKD0w3kEyR` (thiếu `key_aliases.csv`); gói cuối chưa có | Lê Thành Đạt |
+| 24120260 | Trương Tuấn Anh | Drive của Anh, `24120260/exports/5b755b46…/official/` (bản `f4e9127`, cần export lại bằng `54e13ad`) | Chưa xác nhận | Chưa có | Lê Thành Đạt |
 
 Các ô "Chưa xác nhận"/"Chưa có" phải được điền trước cổng ở mục 5; phần không có đầu mối sẽ giữ snapshot dev. Người nhận chạy `verify_m1_group_tables.py` và `check_m3_input_contract.py`, đính kèm báo cáo vào thẻ M3-V2-12.
 
