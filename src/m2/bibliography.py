@@ -45,7 +45,13 @@ def title_plain(value: str) -> str | None:
                 start = pos
                 name, pos = command(text, pos)
                 arg = skip_space(text, pos)
-                if name == "(":
+                if name == "ifmmode":
+                    left, right, pos = mode_branches(text, pos)
+                    out.append(clean(left if math else right, math))
+                elif name in {"textemdash", "textendash"}:
+                    out.append("—" if name == "textemdash" else "–")
+                    pos = arg
+                elif name == "(":
                     end, depth = pos, 1
                     while end < len(text):
                         if text[end] == "\\":
@@ -77,10 +83,14 @@ def title_plain(value: str) -> str | None:
                 else:
                     # Lệnh chưa biết vẫn giữ đối số nguyên vẹn, không dính tên
                     # lệnh với chữ do bỏ ngoặc như bộ plain dùng cho BibTeX.
+                    pieces = [text[start:pos]]
                     while text[arg:arg + 1] == "{":
-                        _, pos = group(text, arg)
+                        inner, pos = group(text, arg)
+                        # Ngoài math, đối số lệnh chưa biết phải giữ nguyên nhóm.
+                        content = clean(inner, math) if math or r"\ifmmode" in inner else inner
+                        pieces.append("{" + content + "}")
                         arg = skip_space(text, pos)
-                    out.append(text[start:pos])
+                    out.append("".join(pieces))
             else:
                 out.append(" " if text[pos] == "~" and not math else text[pos])
                 pos += 1

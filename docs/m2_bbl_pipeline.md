@@ -110,3 +110,11 @@ bao mục vẫn bị từ chối. `ifmmode` cục bộ chỉ được đi qua kh
 chứa cấu trúc bibliography hay lệnh đọc tệp. AMSRefs giữ nhiều editor trong
 bằng chứng; BibLaTeX nhận preamble tĩnh và marker missing, không tạo entry cho
 key mà nguồn báo thiếu. Các định nghĩa chưa nhận diện vẫn báo lỗi.
+
+Title có `ifmmode` cục bộ chọn nhánh theo ngữ cảnh toán/văn bản của chính
+trường; giữ cả hai nhánh trong raw và field_evidence. Nhãn title rỗng vẫn là
+null. Mục Harvard đã hiển thị được giữ kể cả không cite, như bibitem thủ công.
+Audit nhận tùy chọn `--alias-checkpoint <result.json>` (có thể lặp) để đọc
+alias theo phiên bản từ checkpoint khi coverage cũ đã lược mapping. Công cụ
+kiểm checksum, trạng thái, key nguồn và toàn bộ dòng bảng đích trước khi
+nhận alias; schema ba bảng M2 không đổi.

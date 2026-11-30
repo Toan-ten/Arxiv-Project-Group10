@@ -237,6 +237,41 @@ def raw_items(text: str) -> list[dict]:
             for i, m in enumerate(matches)]
 
 
+def outcomes_with_aliases(outcomes: list[dict], rows: list[dict], checkpoints: list[Path]) -> list[dict]:
+    """Khôi phục alias từ checkpoint có checksum và dòng bảng khớp hoàn toàn.
+
+    Không suy alias từ DOI/title. Bản xuất coverage cũ chỉ giữ trạng thái;
+    checkpoint theo bài giữ mapping nguồn thật, không sửa các tệp đầu vào.
+    """
+    result = [dict(row, citation_aliases=dict(row.get("citation_aliases") or {})) for row in outcomes]
+    by_version = {(r["arxiv_id"], int(str(r["version"]).removeprefix("v"))): r for r in result}
+    table = {(r["arxiv_id"], r["citation_key"]): r for r in rows}
+    for path in checkpoints:
+        envelope = json.loads(path.read_text(encoding="utf-8"))
+        payload = envelope["payload"]
+        encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False).encode("utf-8")
+        if digest(encoded) != envelope["sha256"]:
+            raise ValueError(f"Checkpoint checksum mismatch: {path}")
+        checkpoint_rows = {(r["arxiv_id"], r["citation_key"]): r for r in payload["bibtex"]}
+        for version in payload["versions"]:
+            identity = (version["arxiv_id"], int(str(version["version"]).removeprefix("v")))
+            outcome = by_version.get(identity)
+            if outcome is None:
+                continue
+            if outcome["status"] != version["status"]:
+                raise ValueError(f"Checkpoint version status mismatch: {identity}")
+            source_keys = {e["key"] for e in version.get("bibliography_evidence", [])}
+            for key, canonical in (version.get("citation_aliases") or {}).items():
+                row_key = (identity[0], canonical)
+                if key not in source_keys or row_key not in table or checkpoint_rows.get(row_key) != table[row_key]:
+                    raise ValueError(f"Checkpoint alias lacks matching source/table evidence: {identity}, {key}")
+                old = outcome["citation_aliases"].get(key)
+                if old is not None and old != canonical:
+                    raise ValueError(f"Conflicting checkpoint alias: {identity}, {key}")
+                outcome["citation_aliases"][key] = canonical
+    return result
+
+
 def audit(versions: dict, documents: list[dict], rows: list[dict], outcomes: list[dict]) -> dict:
     """Đếm sáu nhóm lỗi, giữ chi tiết để truy vết từng trường bị thiếu."""
     by_paper = defaultdict(list)
@@ -357,6 +392,8 @@ def audit(versions: dict, documents: list[dict], rows: list[dict], outcomes: lis
             "6_bibinfo_and_keys": dict(bibinfo_title_missing=len(bibinfo_losses),
                 success_keys_not_literal=len(gaps),
                 bbl_success_keys_not_literal=sum(e["kind"] == "bbl" for e in gaps),
+                bbl_verified_aliases=sum(e["kind"] == "bbl" and e["resolution"] == "version_alias" for e in gaps),
+                bbl_unresolved_keys=sum(e["kind"] == "bbl" and e["resolution"] in {"unmatched", "ambiguous_identity"} for e in gaps),
                 unresolved_keys=sum(g["resolution"] in {"unmatched", "ambiguous_identity"} for g in gaps),
                 bibinfo_entries=bibinfo_losses, keys=gaps)},
         missing_field_counts=classification_counts, missing_fields=missing, files=files,
@@ -378,6 +415,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--corpus", type=Path, required=True)
     parser.add_argument("--bibtex", type=Path, required=True)
     parser.add_argument("--outcomes", type=Path, required=True)
+    parser.add_argument("--alias-checkpoint", type=Path, action="append", default=[],
+                        help="result.json theo bài có checksum; có thể lặp để kiểm alias của coverage cũ")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     paths = sorted(args.corpus.glob("cohort_*_corpus.tar.gz")) if args.corpus.is_dir() else [args.corpus]
@@ -390,14 +429,17 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("Output đã tồn tại; chọn tên mới để giữ bằng chứng")
     import pyarrow.parquet as pq
     versions, documents = scan_corpus(paths)
-    result = audit(versions, documents, pq.read_table(args.bibtex).to_pylist(),
-                   json.loads(args.outcomes.read_text(encoding="utf-8")))
+    rows = pq.read_table(args.bibtex).to_pylist()
+    outcomes = outcomes_with_aliases(json.loads(args.outcomes.read_text(encoding="utf-8")),
+                                    rows, args.alias_checkpoint)
+    result = audit(versions, documents, rows, outcomes)
     code = subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[1],
                           capture_output=True, text=True, check=True).stdout.strip()
     result["provenance"] = dict(code_commit=code, audit_sha256=digest(Path(__file__).read_bytes()),
         parser_sources={p.name: digest(p.read_bytes()) for p in sorted(
             (Path(__file__).resolve().parents[1] / "src/m2").glob("*.py"))},
         corpus=[fingerprint(p) for p in paths], bibtex=fingerprint(args.bibtex), outcomes=fingerprint(args.outcomes),
+        alias_checkpoints=[fingerprint(p) for p in args.alias_checkpoint],
         table_parser_commits=sorted({o.get("parser_commit", "unknown") for o in json.loads(args.outcomes.read_text())}))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("x", encoding="utf-8") as stream:

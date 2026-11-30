@@ -434,7 +434,7 @@ def bibliography(gatherer, body):
     # gọi sau macro expansion; không xuất các entry chỉ có trong macro chưa dùng.
     gatherer.bibliography_candidates = [e for e in entries if e["key"] not in controls]
     # Manually rendered bibitems are included even without a \cite invocation.
-    entries = [e for e in entries if e["entry_type"].lower()!="ieeetranbstctl" and (e["provider"].startswith("bibitem") or "*" in citations or e["key"] in citations)]
+    entries = [e for e in entries if e["entry_type"].lower()!="ieeetranbstctl" and (e["provider"].startswith("bibitem") or e["provider"] == "harvard_bbl" or "*" in citations or e["key"] in citations)]
     missing = sorted(set(citations) - {"*"} - {e["key"] for e in entries})
     return body, entries, missing
 
