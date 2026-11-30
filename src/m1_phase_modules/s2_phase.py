@@ -78,6 +78,7 @@ def _fetch_s2_enrichment_batch(
     manifest: dict, cohort_root: Path, identifiers: list[str], config: dict,
     limiter: Any, checkpoint_write: Callable[[], None],
     on_split: Callable[[str], None] | None = None,
+    identity_reference: Callable[[str], dict | None] | None = None,
 ) -> tuple[bool, int | None, int, list[str]]:
     """Persist only fully validated rows; stop without splitting 403/429."""
     from src import s2_batch, s2_integration
@@ -91,6 +92,7 @@ def _fetch_s2_enrichment_batch(
     rows = s2_batch.fetch_enrichment(
         identifiers, batch_size=S2_ENRICHMENT_BATCH_SIZE, limiter=limiter,
         on_request=count_request, on_split=on_split,
+        identity_reference=identity_reference,
         **{name: config[name] for name in (
             "timeout", "max_attempts", "max_response_bytes", "max_retry_wait",
             "backoff_base", "backoff_cap",
@@ -240,6 +242,18 @@ def _s2_provider_cooldown_seconds(limiter: Any) -> float:
     return float(value)
 
 
+def _corpus_identity_reference(runner: FastProductionRunner, mssv: str, arxiv_id: str) -> dict | None:
+    """Tiêu đề/tác giả arXiv của chính ``arxiv_id`` trong corpus, để kiểm alias S2."""
+    try:
+        metadata = runner.store.read_metadata(mssv, arxiv_id)
+    except (StorageError, IntegrityError, OSError, ValueError):
+        return None
+    title, authors = metadata.get("title"), metadata.get("authors")
+    if not isinstance(title, str) or not isinstance(authors, list):
+        return None
+    return {"title": title, "authors": list(authors)}
+
+
 def _reuse_corpus_s2(runner: FastProductionRunner, mssv: str, arxiv_id: str) -> tuple[dict | None, dict | None]:
     """Return only v2 S2 evidence that passes the same validators as fresh data."""
     from src import s2_integration
@@ -274,6 +288,7 @@ def _fetch_s2_metadata_batch(
     limiter: Any,
     checkpoint_write: Callable[[], None],
     on_split: Callable[[str], None] | None = None,
+    identity_reference: Callable[[str], dict | None] | None = None,
 ) -> tuple[bool, int | None, int, list[str]]:
     """Fetch and commit one identity-checked metadata batch, one ID at a time."""
     from src import s2_integration, semantic_scholar
@@ -288,6 +303,7 @@ def _fetch_s2_metadata_batch(
             batch_size=S2_METADATA_BATCH_SIZE,
             limiter=limiter,
             require_arxiv_identity=True,
+            identity_reference=identity_reference,
             **{
                 name: config[name]
                 for name in (
@@ -411,6 +427,13 @@ def _process_s2_cohort(
     batch_size = S2_ENRICHMENT_BATCH_SIZE if strategy == "batch_m1" else S2_METADATA_BATCH_SIZE
     timing_by_id: dict[str, float] = {}
     prefetched: set[str] = set()
+    def identity_reference(identifier: str) -> dict | None:
+        # Chỉ gọi khi S2 trả ArXiv ID khác; ``pairs`` được gán bên dưới.
+        member = next((m for m, aid in pairs if aid == identifier), None)
+        if member is None:
+            return None
+        return _corpus_identity_reference(runner, member, identifier)
+
     phase_metrics = {
         "metadata_batch_calls": 0,
         "metadata_fetch_calls": 0,
@@ -565,6 +588,7 @@ def _process_s2_cohort(
                                         phase_metrics["metadata_identity_splits"] += 1
 
                                 fetch_options["on_split"] = record_identity_split
+                                fetch_options["identity_reference"] = identity_reference
                                 group_stop, group_status, fetch_calls, group_policy_ids = fetch(
                                     manifest, cohort_root, fetch_ids,
                                     config, limiter, checkpoint_write, **fetch_options,

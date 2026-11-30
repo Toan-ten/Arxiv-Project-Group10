@@ -81,11 +81,29 @@ def metadata_result(result, identifier):
         _require(http == 200 and result.get("error") is None, "metadata_success")
         _require((status == "found") == (result.get("paper") is not None), "metadata_paper")
         if status == "found":
+            alias = result.get("identity_alias")
+            resolver = None
+            if alias is not None:
+                _require(isinstance(alias, dict), "identity_alias")
+                recomputed = s2.identity_alias_evidence(identifier, result["paper"], {
+                    "title": alias.get("requested_title"),
+                    "authors": alias.get("requested_authors"),
+                })
+                _require(recomputed is not None and recomputed == alias, "identity_alias")
+
+                def resolver(requested, paper):
+                    return s2.identity_alias_evidence(requested, paper, {
+                        "title": alias["requested_title"],
+                        "authors": alias["requested_authors"],
+                    }) == alias
             try:
-                s2._validate_batch([result["paper"]], [identifier], True)
+                s2._validate_batch([result["paper"]], [identifier], True, resolver)
             except (ValueError, TypeError, KeyError):
                 raise StorageError("Invalid S2 evidence: metadata_identity_or_shape") from None
+        else:
+            _require("identity_alias" not in result, "identity_alias")
     else:
+        _require("identity_alias" not in result, "identity_alias")
         _require(result.get("paper") is None and isinstance(result.get("error"), str),
                  "metadata_failure")
         _require(status != "rate_limited" or http == 429, "rate_limit_status")

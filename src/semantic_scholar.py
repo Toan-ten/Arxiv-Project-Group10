@@ -10,8 +10,10 @@ from email.utils import parsedate_to_datetime
 import json
 import math
 import random
+import re
 from threading import Lock
 import time
+import unicodedata
 from datetime import date, datetime, timezone
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
@@ -275,7 +277,83 @@ def _read_json(response, limit):
         raise _InvalidResponse("invalid_json") from None
 
 
-def _validate_batch(value, identifiers, require_arxiv_identity=True):
+IDENTITY_ALIAS_RULE = "s2_merged_arxiv_record_v1"
+_LATEX_COMMAND = re.compile(r"\\[A-Za-z]+")
+
+
+def normalize_title_key(text):
+    """Khóa so tiêu đề: bỏ lệnh LaTeX, NFKC, casefold, chỉ giữ chữ/số."""
+    if not isinstance(text, str):
+        return ""
+    text = unicodedata.normalize("NFKC", _LATEX_COMMAND.sub(" ", text)).casefold()
+    return "".join(ch for ch in text if ch.isalnum())
+
+
+def _surname_keys(names):
+    keys = set()
+    for name in names or []:
+        if isinstance(name, dict):
+            name = name.get("name")
+        if not isinstance(name, str):
+            continue
+        parts = [normalize_title_key(part) for part in name.replace(",", " ").split()]
+        parts = [part for part in parts if part]
+        if parts:
+            keys.add(parts[-1])
+    return keys
+
+
+def identity_alias_evidence(requested, paper, reference):
+    """Bằng chứng S2 đã gộp ``requested`` vào bản ghi mang ArXiv ID khác.
+
+    ``reference`` là ``{"title", "authors"}`` của chính ``requested`` lấy từ
+    arXiv/Kaggle. Chỉ chấp nhận khi khóa tiêu đề khác rỗng, dài ít nhất 10 ký
+    tự, bằng nhau, và có ít nhất một họ tác giả chung. Trả ``None`` nếu không đạt.
+    """
+    if not isinstance(paper, dict) or not isinstance(reference, dict):
+        return None
+    external = (paper.get("externalIds") or {}).get("ArXiv")
+    match = ID_PATTERN.fullmatch(external) if isinstance(external, str) else None
+    if match is None or match.group("base") == requested:
+        return None
+    requested_title = reference.get("title")
+    requested_authors = reference.get("authors")
+    if (not isinstance(requested_title, str) or not isinstance(requested_authors, list)
+            or any(not isinstance(name, str) for name in requested_authors)):
+        return None
+    title_key = normalize_title_key(requested_title)
+    if len(title_key) < 10 or title_key != normalize_title_key(paper.get("title")):
+        return None
+    shared = sorted(_surname_keys(requested_authors) & _surname_keys(paper.get("authors")))
+    if not shared:
+        return None
+    return {
+        "rule": IDENTITY_ALIAS_RULE,
+        "s2_arxiv_id": match.group("base"),
+        "requested_title": requested_title,
+        "requested_authors": list(requested_authors),
+        "title_key": title_key,
+        "shared_surnames": shared,
+    }
+
+
+def _alias_resolver(identity_reference, accepted):
+    """Bộ quyết định alias cho ``_validate_batch``; ghi bằng chứng vào ``accepted``."""
+    if identity_reference is None:
+        return None
+
+    def resolve(requested, paper):
+        reference = identity_reference(requested)
+        evidence = identity_alias_evidence(requested, paper, reference)
+        if evidence is None:
+            return False
+        accepted[requested] = evidence
+        return True
+
+    return resolve
+
+
+def _validate_batch(value, identifiers, require_arxiv_identity=True, identity_resolver=None):
     if not isinstance(value, list) or len(value) != len(identifiers):
         raise _InvalidResponse("invalid_batch_length_or_structure")
     # Kiểm tra toàn bộ lô trước khi gán bản ghi đầu tiên.
@@ -315,7 +393,9 @@ def _validate_batch(value, identifiers, require_arxiv_identity=True):
         if external is not None:
             match = ID_PATTERN.fullmatch(external) if isinstance(external, str) else None
             if match is None or match.group("base") != requested:
-                raise _InvalidResponse("arxiv_identity_mismatch")
+                if (match is None or identity_resolver is None
+                        or not identity_resolver(requested, paper)):
+                    raise _InvalidResponse("arxiv_identity_mismatch")
     return value
 
 
@@ -425,11 +505,13 @@ def _request_json(url, *, method, body, validate, timeout, max_attempts, limiter
 
 def _request_batch(identifiers, *, timeout, max_attempts, limiter, key, max_response_bytes,
                     require_arxiv_identity=True, max_retry_wait=60.0,
-                    backoff_base=1.0, backoff_cap=60.0):
+                    backoff_base=1.0, backoff_cap=60.0, identity_resolver=None):
     body = json.dumps({"ids": ["ARXIV:" + identifier for identifier in identifiers]}).encode("utf-8")
     url = BATCH_URL + "?" + urlencode({"fields": ",".join(METADATA_FIELDS)})
     result = _request_json(
-        url, method="POST", body=body, validate=lambda value: _validate_batch(value, identifiers, require_arxiv_identity),
+        url, method="POST", body=body,
+        validate=lambda value: _validate_batch(
+            value, identifiers, require_arxiv_identity, identity_resolver),
         timeout=timeout, max_attempts=max_attempts, limiter=limiter, key=key,
         max_response_bytes=max_response_bytes, max_retry_wait=max_retry_wait,
         backoff_base=backoff_base, backoff_cap=backoff_cap,
@@ -441,14 +523,20 @@ def _request_batch(identifiers, *, timeout, max_attempts, limiter, key, max_resp
 def fetch_metadata(arxiv_ids, *, batch_size=100, timeout=30.0, max_attempts=3,
                    limiter=None, max_response_bytes=MAX_RESPONSE_BYTES,
                    require_arxiv_identity=True, max_retry_wait=60.0,
-                   backoff_base=1.0, backoff_cap=60.0):
+                   backoff_base=1.0, backoff_cap=60.0, identity_reference=None):
     """Return one result per input position, preserving IDs/order and duplicates.
 
     Rate-limit exhaustion stops the call. Remaining, unsent inputs are marked
     rate_limited with http_status=None, attempts=0, and a not_attempted error.
     Size/structure failures never auto-split/retry a chunk. No reference requests.
     Identity is checked by default; False explicitly opts into unverified positional mapping.
+    ``identity_reference(arxiv_id) -> {"title", "authors"} | None`` (arXiv/Kaggle
+    metadata of that ID) lets a record S2 merged under another ArXiv ID be
+    accepted when ``identity_alias_evidence`` passes; the evidence is returned
+    in the row's ``identity_alias``.
     """
+    if identity_reference is not None and not callable(identity_reference):
+        raise ValueError("identity_reference must be callable")
     _positive(timeout, "timeout")
     _retry_policy(max_retry_wait, backoff_base, backoff_cap)
     if type(require_arxiv_identity) is not bool:
@@ -475,21 +563,26 @@ def fetch_metadata(arxiv_ids, *, batch_size=100, timeout=30.0, max_attempts=3,
     results = []
     for start in range(0, len(identifiers), batch_size):
         chunk = identifiers[start:start + batch_size]
+        aliases = {}
         response = _request_batch(
             chunk, timeout=timeout, max_attempts=max_attempts, limiter=limiter,
             key=key, max_response_bytes=max_response_bytes,
             require_arxiv_identity=require_arxiv_identity,
             max_retry_wait=max_retry_wait, backoff_base=backoff_base, backoff_cap=backoff_cap,
+            identity_resolver=_alias_resolver(identity_reference, aliases),
         )
         for index, identifier in enumerate(chunk):
             paper = response["papers"][index] if response["papers"] is not None else None
             status = response["status"]
             if response["papers"] is not None:
                 status = "not_found" if paper is None else "found"
-            results.append(dict(
+            row = dict(
                 arxiv_id=identifier, status=status, http_status=response["http_status"],
                 attempts=response["attempts"], paper=paper, error=response["error"],
-            ))
+            )
+            if status == "found" and identifier in aliases:
+                row["identity_alias"] = aliases[identifier]
+            results.append(row)
         if response["status"] == "rate_limited" or response["http_status"] == 403:
             results.extend(dict(
                 arxiv_id=identifier, status=response["status"], http_status=None,

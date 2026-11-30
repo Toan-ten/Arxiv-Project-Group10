@@ -1,4 +1,4 @@
-"""Hợp đồng chiếu bảng công bố M1 (m1-tables-v2), metadata hiệu lực và venue."""
+"""Hợp đồng chiếu bảng công bố M1 (m1-tables-v3), metadata hiệu lực và venue."""
 from __future__ import annotations
 
 import copy
@@ -84,6 +84,39 @@ class TestNormalizers:
     ])
     def test_venue_priority(self, journal_ref, paper, expected):
         assert tables.select_venue(journal_ref, paper) == expected
+
+    @pytest.mark.parametrize("paper, expected", [
+        # Dạng thật của S2 cho preprint (2501.02642): cả ba nguồn đều là arXiv.
+        ({"journal": {"name": "ArXiv", "volume": "abs/2501.02642"}, "venue": "arXiv.org",
+          "publicationVenue": {"name": "arXiv.org"}}, (None, None)),
+        ({"journal": {"name": "CoRR"}, "venue": "ArXiv"}, (None, None)),
+        ({"journal": {"name": "ArXiv"}, "venue": "Neural Information Processing Systems"},
+         ("Neural Information Processing Systems", "s2_venue")),
+        ({"journal": {"name": "ArXiv"}, "publicationVenue": {"name": "ICML"}},
+         ("ICML", "s2_publication_venue")),
+        ({"journal": {"name": "Astronomy &amp; Astrophysics"}},
+         ("Astronomy & Astrophysics", "s2_journal")),
+        ({"journal": {"name": "M&amp;C 2025 &#38; more"}}, ("M&C 2025 & more", "s2_journal")),
+        ({"journal": {"name": "ArXiv Journal of Robotics"}}, ("ArXiv Journal of Robotics", "s2_journal")),
+    ])
+    def test_s2_venue_placeholders_and_html_entities(self, paper, expected):
+        assert tables.select_venue(None, paper) == expected
+
+    def test_journal_ref_is_kept_verbatim_before_s2(self):
+        assert tables.select_venue("A&amp;A 690, L5", {"journal": {"name": "ArXiv"}}) == (
+            "A&amp;A 690, L5", "arxiv_journal_ref")
+
+    @pytest.mark.parametrize("venue, code", [
+        ("ArXiv", "paper_preprint_placeholder_venue"),
+        ("arXiv.org", "paper_preprint_placeholder_venue"),
+        ("Astronomy &amp; Astrophysics", "paper_html_entity_venue"),
+    ])
+    def test_validator_rejects_placeholder_and_entity_venues(self, venue, code):
+        row = {"arxiv_id": "2501.02642", "title": "T", "authors": ["A"],
+               "submission_date": "2025-01-05", "revised_dates": [], "venue": venue}
+        report = tables.validate_tables([row], [])
+        assert not report["is_valid"]
+        assert report["issue_counts"] == {code: 1}
 
 
 class TestEffectiveMetadata:

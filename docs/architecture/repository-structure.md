@@ -19,7 +19,7 @@ Arxiv-Project-Group10/
 │   ├── m1_workflow.py                # Đường import dùng trong notebook
 │   ├── m1_phases.py                  # API tương thích và điều phối tuần tự
 │   ├── s2_batch.py                   # Batch metadata/references theo phạm vi M1
-│   ├── m1_tables.py                  # Chiếu/kiểm/ghi bảng papers, references (m1-tables-v2)
+│   ├── m1_tables.py                  # Chiếu/kiểm/ghi bảng papers, references (m1-tables-v3)
 │   ├── m1_phase_modules/             # Triển khai nội bộ theo trách nhiệm
 │   │   ├── common.py
 │   │   ├── checkpoint.py
