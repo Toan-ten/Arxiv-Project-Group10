@@ -161,7 +161,10 @@ def _plain_tex_tail(payload):
     return re.search(rb"(?:^|\n)[ \t]*\\(?:bye|end)[ \t]*(?:%[^\n]*)?\s*$", tail) is not None
 
 
-def _extract_payload(payload, directory, metrics):
+HTML_SOURCE_ERROR = "Received HTML/XML instead of source"
+
+
+def _extract_payload(payload, directory, metrics, *, compressed=False):
     with payload.open("rb") as source:
         head = source.read(CHUNK_SIZE)
     if not head:
@@ -181,8 +184,13 @@ def _extract_payload(payload, directory, metrics):
     if stripped.startswith((b"%PDF-", b"%!PS-Adobe-")):
         metrics.update(extracted_bytes=payload.stat().st_size, removed_files=1)
         return []
+    if stripped.lower().startswith((b"<!doctype html", b"<html")) and compressed:
+        # arXiv nhận bài nộp dạng HTML (ví dụ trang mục lục kỷ yếu EPTCS) và
+        # phục vụ nó nén gzip như mọi source khác. Không có TeX; không giữ tệp.
+        metrics.update(extracted_bytes=payload.stat().st_size, removed_files=1)
+        return []
     if stripped.lower().startswith((b"<!doctype html", b"<html", b"<?xml", b"<error")):
-        raise SourceError("invalid_response", "Received HTML/XML instead of source")
+        raise SourceError("invalid_response", HTML_SOURCE_ERROR)
     if b"\x00" not in head and (re.search(
         rb"\\(?:documentclass\b|documentstyle\b|begin\s*\{\s*document\s*\}|bye\b)", head
     ) or _plain_tex_tail(payload)):
@@ -221,7 +229,7 @@ def extract_source(
                     _copy_limited(source, target, MAX_UNPACKED_BYTES)
                 payload = unpacked
             metrics = {"extracted_bytes": 0, "removed_files": 0}
-            files = _extract_payload(payload, directory, metrics)
+            files = _extract_payload(payload, directory, metrics, compressed=compressed)
             bbl_policy = None
             if mssv is not None and versioned_id is not None:
                 match = ID_PATTERN.fullmatch(versioned_id)
@@ -309,7 +317,7 @@ def download_source(
                     "text/html", "application/xhtml+xml", "application/atom+xml",
                     "application/xml", "text/xml",
                 }:
-                    return {**details, "status": "invalid_response", "error": "Received HTML/XML instead of source"}
+                    return {**details, "status": "invalid_response", "error": HTML_SOURCE_ERROR}
                 length = response.headers.get("Content-Length")
                 if length is not None and not re.fullmatch(r"[0-9]+", length):
                     return {**details, "status": "invalid_response", "error": "Invalid Content-Length"}

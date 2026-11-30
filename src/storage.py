@@ -41,6 +41,10 @@ RETRYABLE = {
 # dưới chính sách cũ sẽ được ``resume`` mở lại một lần (xem docs/contracts).
 SOURCE_EXTRACTION_POLICY = "source-extract-v2"
 POLICY_REOPENABLE = {"unsupported_source", "size_limit", "unsafe_archive"}
+# Bài nộp dạng HTML nén gzip từng bị ghi ``invalid_response``; ``resume`` mở lại
+# đúng một lần các phiên bản đó dưới quy tắc ``html-submission-v1``.
+HTML_SUBMISSION_POLICY = "html-submission-v1"
+HTML_SOURCE_ERROR = "Received HTML/XML instead of source"
 PAPER_STATES = {
     "not_attempted", "in_progress", "partial", "failed", "interrupted",
     "not_found", "complete", "complete_with_no_tex", "complete_with_withdrawn",
@@ -919,6 +923,7 @@ class CorpusStorage:
                      "withdrawn_version requires exact version-scoped arXiv evidence")
         record.update(
             extraction_policy=SOURCE_EXTRACTION_POLICY,
+            html_submission_policy=HTML_SUBMISSION_POLICY,
             status=status, source_status=status, http_status=result.get("http_status"),
             content_type=result.get("content_type"), attempts=attempts,
             archive_bytes=size if size else None, extracted_bytes=result.get("extracted_bytes"),
@@ -1088,6 +1093,30 @@ class CorpusStorage:
                 })
                 record.update(status="pending", error=None, policy_reopen_history=history,
                               extraction_policy=SOURCE_EXTRACTION_POLICY)
+                plan["retry"].append(name)
+                continue
+            error = record.get("error")
+            message = error.get("message") if isinstance(error, dict) else error
+            if (
+                record["status"] == "invalid_response" and message == HTML_SOURCE_ERROR
+                and record.get("html_submission_policy") != HTML_SUBMISSION_POLICY
+                and not destination.exists() and not destination.is_symlink()
+                and not record.get("files") and not record.get("file_checksums")
+            ):
+                # Có thể là bài nộp HTML nén gzip bị chính sách cũ từ chối; thử lại
+                # một lần, lỗi cũ giữ trong lịch sử.
+                history = record.get("policy_reopen_history")
+                if not isinstance(history, list):
+                    history = []
+                history.append({
+                    "previous_status": record["status"],
+                    "previous_error": error,
+                    "previous_policy": record.get("html_submission_policy"),
+                    "policy": HTML_SUBMISSION_POLICY,
+                    "reopened_at": _now(),
+                })
+                record.update(status="pending", error=None, policy_reopen_history=history,
+                              html_submission_policy=HTML_SUBMISSION_POLICY)
                 plan["retry"].append(name)
                 continue
             if record["status"] in RETRYABLE and not destination.exists():

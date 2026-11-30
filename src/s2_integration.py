@@ -100,10 +100,21 @@ def metadata_result(result, identifier):
                 s2._validate_batch([result["paper"]], [identifier], True, resolver)
             except (ValueError, TypeError, KeyError):
                 raise StorageError("Invalid S2 evidence: metadata_identity_or_shape") from None
+            _require("identity_conflict" not in result, "identity_conflict")
         else:
             _require("identity_alias" not in result, "identity_alias")
+            conflict = result.get("identity_conflict")
+            if conflict is not None:
+                _require(isinstance(conflict, dict), "identity_conflict")
+                recomputed = s2.identity_conflict_evidence(
+                    identifier, s2.conflict_record(conflict), {
+                        "title": conflict.get("requested_title"),
+                        "authors": conflict.get("requested_authors"),
+                    })
+                _require(recomputed is not None and recomputed == conflict, "identity_conflict")
     else:
         _require("identity_alias" not in result, "identity_alias")
+        _require("identity_conflict" not in result, "identity_conflict")
         _require(result.get("paper") is None and isinstance(result.get("error"), str),
                  "metadata_failure")
         _require(status != "rate_limited" or http == 429, "rate_limit_status")
@@ -151,6 +162,34 @@ def _pristine_references(value):
             and value["items"] == [] and value.get("error") is None)
 
 
+_CONFLICT_REFERENCE_ERROR = dict(
+    type="identity_conflict", message=s2.IDENTITY_CONFLICT_RULE,
+    http_status=None, attempts=0, offset=0,
+)
+
+
+def is_identity_conflict_references(value):
+    """True khi snapshot là ``not_found`` do quy tắc ``s2_foreign_arxiv_record_v1``."""
+    return (isinstance(value, dict) and value.get("status") == "not_found"
+            and value.get("error") == _CONFLICT_REFERENCE_ERROR)
+
+
+def identity_conflict_references(identifier):
+    """Snapshot references ``not_found`` cho ID mà S2 trỏ sang công trình khác.
+
+    Không gọi mạng: references của ``ARXIV:<id>`` là của bản ghi kia, nên
+    không được lưu làm references của ``identifier``.
+    """
+    return dict(
+        contract_version=2, arxiv_id=identifier, status="not_found",
+        provenance=dict(provider="semantic_scholar", query_identifier="ARXIV:" + identifier,
+                        s2_paper_id=None,
+                        retrieved_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")),
+        coverage=dict(complete=False, continuation=None, reported_total=None, retrieved_count=0),
+        items=[], error=dict(_CONFLICT_REFERENCE_ERROR),
+    )
+
+
 def references_evidence(value, identifier, *, for_resume=False):
     """Validate identity/raw normalization in addition to Storage's v2 schema."""
     _safe(value)
@@ -180,7 +219,8 @@ def references_evidence(value, identifier, *, for_resume=False):
         return "cached"
     if value["status"] == "not_found":
         _require(not value["items"] and not c["complete"] and c["continuation"] is None
-                 and isinstance(error, dict) and error.get("http_status") == 404,
+                 and isinstance(error, dict)
+                 and (error.get("http_status") == 404 or error == _CONFLICT_REFERENCE_ERROR),
                  "reference_not_found")
         return "fresh"
     if for_resume:

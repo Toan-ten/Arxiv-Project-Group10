@@ -452,6 +452,37 @@ class StorageTests(unittest.TestCase):
                 self.store.record_source_result(self.result("v1", status, error="again"))
                 self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], status)
 
+    def test_legacy_html_rejection_is_reopened_once(self):
+        from src.storage import HTML_SOURCE_ERROR, HTML_SUBMISSION_POLICY
+        self.discover()
+        self.store.begin_version(MSSV, ARXIV_ID, "v1")
+        self.store.record_source_result(self.result("v1", "invalid_response", error=HTML_SOURCE_ERROR))
+        path = next(self.root.rglob("manifest.json"))
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["versions"]["v1"].pop("html_submission_policy")
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        plan = self.store.resume(MSSV, ARXIV_ID)
+        self.assertIn("v1", plan["retry"])
+        record = plan["manifest"]["versions"]["v1"]
+        self.assertEqual((record["status"], record["html_submission_policy"]),
+                         ("pending", HTML_SUBMISSION_POLICY))
+        self.assertEqual(record["policy_reopen_history"][-1]["previous_error"]["message"],
+                         HTML_SOURCE_ERROR)
+        # Trang lỗi thật bị từ chối lại thì bị chặn, không lặp vô hạn.
+        self.store.begin_version(MSSV, ARXIV_ID, "v1")
+        self.store.record_source_result(self.result("v1", "invalid_response", error=HTML_SOURCE_ERROR))
+        self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "invalid_response")
+
+    def test_other_invalid_response_is_not_reopened(self):
+        self.discover()
+        self.store.begin_version(MSSV, ARXIV_ID, "v1")
+        self.store.record_source_result(self.result("v1", "invalid_response", error="Invalid Content-Length"))
+        path = next(self.root.rglob("manifest.json"))
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["versions"]["v1"].pop("html_submission_policy")
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "invalid_response")
+
     def test_current_policy_failure_is_not_reopened(self):
         self.discover()
         self.store.begin_version(MSSV, ARXIV_ID, "v1")

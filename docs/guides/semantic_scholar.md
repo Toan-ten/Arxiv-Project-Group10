@@ -99,9 +99,23 @@ và số) dài ít nhất 10 ký tự và bằng nhau, và có ít nhất một 
 Mục được nhận có `status="found"` kèm `identity_alias` (rule, `s2_arxiv_id`, tiêu
 đề/tác giả arXiv đã dùng, khóa tiêu đề, họ chung). `s2_integration.metadata_result`
 tính lại bằng chứng này mỗi lần đọc; sửa paper, ID hoặc bằng chứng sau khi lưu đều
-bị từ chối. Không có `identity_reference` hoặc không đạt quy tắc thì vẫn là
-`invalid_response / arxiv_identity_mismatch`. Ngày và phiên bản luôn lấy từ arXiv;
-S2 chỉ lấp title/authors/venue còn trống.
+bị từ chối. Ngày và phiên bản luôn lấy từ arXiv; S2 chỉ lấp title/authors/venue
+còn trống.
+
+**Bản ghi S2 của công trình khác (`s2_foreign_arxiv_record_v1`).** S2 có thể trỏ
+`ARXIV:<id>` sang bản ghi của một bài hoàn toàn khác, ví dụ `ARXIV:2507.16687`
+trả bản ghi `ArXiv: 2508.11089` với tiêu đề khác hẳn, trong khi DOI arXiv và tìm
+theo tiêu đề đều 404. Thử lại không đổi kết quả. Khi không đạt quy tắc alias,
+mục được ghi `status="not_found"` (paper `null`) kèm `identity_conflict` nếu:
+ArXiv ID của S2 hợp lệ và khác ID đã hỏi, khóa tiêu đề của cả hai dài ít nhất 10
+ký tự, và độ giống `SequenceMatcher` giữa hai khóa nhỏ hơn 0,5. Bằng chứng gồm
+rule, `s2_arxiv_id`, `s2_paper_id`, `s2_title`, tiêu đề/tác giả arXiv đã dùng và
+`title_similarity`; `metadata_result` tính lại mỗi lần đọc. Pha S2 không tải
+references qua `ARXIV:<id>` cho mục này (đường đó trả references của bài kia) mà
+ghi snapshot references `not_found` với `error.type="identity_conflict"`;
+snapshot cũ, kể cả `complete`, được chuyển vào `history`. Không có
+`identity_reference`, hoặc tiêu đề giống từ 0,5 trở lên mà không đạt alias, thì
+vẫn là `invalid_response / arxiv_identity_mismatch` và lô S2 chưa hoàn tất.
 
 `require_arxiv_identity=False` là lựa chọn rõ ràng để dùng mapping positional
 cũ khi có thể chấp nhận giới hạn này. `found` trong chế độ đó **không xác minh**
