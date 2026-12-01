@@ -47,10 +47,12 @@ def _bbl_character(name: str, text: str, pos: int) -> tuple[str, int] | None:
 def title_plain(value: str) -> str | None:
     """Bỏ định dạng title BBL, giữ nhóm và lệnh mang nội dung trong math."""
     wrappers = {"emph", "textit", "textbf", "textrm", "textsf", "texttt",
-                "textsc", "underline", "mbox", "mathrm", "path", "pathdoi"}
+                "textsc", "underline", "mbox", "mathrm", "path", "pathdoi",
+                "textnormal", "enquote", "hbox", "text"}
     math_fonts = {"mathbf", "mathit", "mathsf", "mathtt", "mathnormal", "mathcal", "mathbb"}
     declarations = {"it", "em", "rm", "bf", "sf", "tt", "sc", "normalfont",
-                    "itshape", "bfseries", "small", "footnotesize", "protect"}
+                    "itshape", "bfseries", "small", "footnotesize", "protect",
+                    "tiny", "scriptsize", "normalsize", "allowbreak", "relax"}
 
     def clean(text: str, math: bool = False) -> str:
         out, pos = [], 0
@@ -80,6 +82,73 @@ def title_plain(value: str) -> str | None:
                 elif name == "ifmmode":
                     left, right, pos = mode_branches(text, pos)
                     out.append(clean(left if math else right, math))
+                elif not math and name in {"textdegree", "textless", "textgreater", "textperiodcentered", "textquoteright", "textquotesingle", "textquotedblleft", "textquotedblright", "textregistered", "texttimes", "textbar", "textrightarrow", "textasteriskcentered", "textasciitilde", "textasciicircum"}:
+                    out.append({"textdegree": "°", "textless": "<", "textgreater": ">", "textperiodcentered": "·", "textquoteright": "’", "textquotesingle": "'", "textquotedblleft": "“", "textquotedblright": "”", "textregistered": "®", "texttimes": "×", "textbar": "|", "textrightarrow": "→", "textasteriskcentered": "∗", "textasciitilde": "~", "textasciicircum": "^"}[name])
+                    pos = arg
+                elif name in {"@", "thinspace"}:
+                    out.append(" " if name == "thinspace" else "")
+                    pos = arg
+                elif name == "url" and text[arg:arg + 1] == "{":
+                    value, pos = group(text, arg)
+                    out.append(value)
+                elif name == "burlalt" and text[arg:arg + 1] == "{":
+                    display, cursor = group(text, arg)
+                    _, pos = group(text, skip_space(text, cursor))
+                    out.append(clean(display, math))
+                elif name == "hspace" and text[arg:arg + 1] == "{":
+                    dimension, cursor = group(text, arg)
+                    literal = re.fullmatch(r"([+-]?\d+(?:\.\d+)?)(?:ex|em|pt|mm|cm)", dimension.strip())
+                    if literal:
+                        out.append(" " if float(literal[1]) else "")
+                    else:
+                        out.append(text[start:cursor])
+                    pos = cursor
+                elif name == "raisebox" and text[arg:arg + 1] == "{":
+                    dimension, cursor = group(text, arg)
+                    if re.fullmatch(r"[+-]?\d+(?:\.\d+)?(?:ex|em|pt|mm|cm)", dimension.strip()):
+                        cursor = skip_space(text, cursor)
+                        if text[cursor:cursor + 1] == "{":
+                            display, pos = group(text, cursor)
+                            out.append(clean(display, math))
+                        elif text[cursor:cursor + 1] == "~":
+                            out.append(" ")
+                            pos = cursor + 1
+                        else:
+                            out.append(text[start:cursor])
+                            pos = cursor
+                    else:
+                        out.append(text[start:cursor])
+                        pos = cursor
+                elif name in {"href", "BIBforeignlanguage"} and text[arg:arg + 1] == "{":
+                    metadata, cursor = group(text, arg)
+                    display, pos = group(text, skip_space(text, cursor))
+                    out.append(clean(display, math))
+                elif name == "color" and text[arg:arg + 1] == "{":
+                    color, cursor = group(text, arg)
+                    if re.fullmatch(r"[A-Za-z][A-Za-z0-9!.-]*", color.strip()):
+                        pos = cursor
+                    else:
+                        out.append(text[start:cursor])
+                        pos = cursor
+                elif name in {"textsubscript", "textsuperscript", "ce", "si"} and text[arg:arg + 1] == "{":
+                    inner, pos = group(text, arg)
+                    content = clean(inner, True)
+                    content = ("_" if name == "textsubscript" else "^") + "{" + content + "}" if name in {"textsubscript", "textsuperscript"} else "\\" + name + "{" + content + "}"
+                    out.append(content if math else "$" + content + "$")
+                elif name == "uppercase" and (roman := re.match(r"\\expandafter\s*\{\s*\\romannumeral\s+(\d{1,4})\s*\}", text[arg:])):
+                    number = int(roman[1])
+                    if 0 < number < 4000:
+                        for unit, letters in ((1000,"M"),(900,"CM"),(500,"D"),(400,"CD"),(100,"C"),(90,"XC"),(50,"L"),(40,"XL"),(10,"X"),(9,"IX"),(5,"V"),(4,"IV"),(1,"I")):
+                            count, number = divmod(number, unit)
+                            out.append(letters * count)
+                        pos = arg + roman.end()
+                    else:
+                        out.append(text[start:pos])
+                elif name == "uppercase" and text[arg:arg + 1] == "{":
+                    inner, pos = group(text, arg)
+                    rendered = clean(inner, math)
+                    out.append("".join(part if part.startswith("\\") else part.upper()
+                                       for part in re.split(r"(\\(?:[A-Za-z@]+|.))", rendered)))
                 elif name in {"textemdash", "textendash"}:
                     out.append("—" if name == "textemdash" else "–")
                     pos = arg
@@ -101,8 +170,9 @@ def title_plain(value: str) -> str | None:
                 elif name in wrappers | math_fonts | {"ensuremath"} and text[arg:arg + 1] == "{":
                     inner, pos = group(text, arg)
                     content = clean(inner, math or name == "ensuremath")
-                    if name in math_fonts:
-                        out.append("\\" + name + "{" + content + "}")
+                    if name in math_fonts or name == "text" and math:
+                        token = "\\" + name + "{" + content + "}"
+                        out.append(token if math else "$" + token + "$")
                     elif name == "ensuremath" and not math:
                         out.append("$" + content.strip() + "$")
                     else:
@@ -128,7 +198,13 @@ def title_plain(value: str) -> str | None:
                 pos += 1
         return "".join(out)
 
-    return re.sub(r"\s+", " ", clean(value)).strip() or None
+    rendered = re.sub(r"\s+", " ", clean(value)).strip()
+    original_commands = set(re.findall(r"\\[A-Za-z@]+", value))
+    for token in re.findall(r"\\[A-Za-z@]+", rendered):
+        if token not in original_commands and any(token.startswith(old) for old in original_commands):
+            # Bỏ wrapper cạnh macro chưa biết có thể ghép thành một control word mới.
+            return None
+    return rendered or None
 
 
 def authors(value):
