@@ -42,3 +42,9 @@ def test_access_year_does_not_override_source_publication_year():
     assert source_evidence(raw)['year']['source']=='2023'
     only_access=r"Author. Resource, accessed September 2024."
     assert 'year' not in source_evidence(only_access)
+
+
+@pytest.mark.parametrize('raw',[r'\bibinfo{booktitle}{Book title}',r'\field{booktitle}{Proceedings}',r'\bibinfo{author}{A. Author}\bibinfo{booktitle}{Report title}'])
+def test_container_title_label_does_not_prove_work_title_is_absent(raw):
+    evidence=source_evidence(raw)
+    assert classify_missing(raw,'title',evidence)['classification']=='REVIEW'

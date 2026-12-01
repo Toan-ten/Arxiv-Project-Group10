@@ -256,6 +256,8 @@ def classify_missing(raw: str, field: str, evidence: dict, entry: dict | None = 
         if "\ufffd" in str(evidence[field]["source"]):
             return dict(classification="REVIEW", method="decoding_replacement", source=evidence[field]["source"])
         return dict(classification="LOST", **evidence[field])
+    if field == "title" and any(label == "booktitle" for label, _ in command_arguments(raw, "bibinfo", 2) + command_arguments(raw, "field", 2)):
+        return dict(classification="REVIEW", method="booktitle_role_unverified", source=None)
     structured = bool(re.search(r"\\(?:field|name)\s*\{", raw))
     labelled = bool(command_arguments(raw, "bibinfo", 2))
     if structured or labelled:
