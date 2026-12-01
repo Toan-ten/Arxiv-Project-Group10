@@ -1029,10 +1029,11 @@ def box_styles(preamble):
 class Gatherer:
     """Resolve one documentclass root and only its explicit compilation path."""
 
-    def __init__(self, root, *, arxiv_id=None, version=None):
+    def __init__(self, root, *, arxiv_id=None, version=None, artifact_root=None):
         self.root = Path(root).resolve()
         self.arxiv_id = arxiv_id
         self.version = version
+        self.artifact_root = Path(artifact_root).resolve() if artifact_root is not None else None
         self._recorded_bbl = None
         self._artifact_hashes = {}
         self.visited = []
@@ -1567,7 +1568,10 @@ class Gatherer:
 
     def source_label(self, path):
         """A portable label for evidence that may live beside the version, not inside it."""
-        for base in (self.root, self.root.parent):
+        bases = [self.root, self.root.parent]
+        if self.artifact_root is not None:
+            bases.append(self.artifact_root)
+        for base in bases:
             try:
                 return path.relative_to(base).as_posix()
             except ValueError:
@@ -1579,7 +1583,7 @@ class Gatherer:
         if self._recorded_bbl is None:
             from .artifacts import verified_bbl_artifacts
             self._recorded_bbl = verified_bbl_artifacts(
-                self.root, self.arxiv_id, self.version)
+                self.root, self.arxiv_id, self.version, artifact_root=self.artifact_root)
             self._artifact_hashes.update({p: info["sha256"]
                                           for p, info in self._recorded_bbl.items()})
         return list(self._recorded_bbl)

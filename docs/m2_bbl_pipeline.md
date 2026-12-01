@@ -140,3 +140,13 @@ Audit giữ số đo tất cả control word để đối chiếu baseline, đ�
 Ngoại lệ chuẩn hóa title `.bib`: chỉ giá trị legacy có lệnh định dạng ngoài math hoặc control word font dính chữ mới dùng cùng bộ đọc title BBL trên trường nguồn còn nguyên ngoặc. Các title khác và các trường `.bib` khác giữ chuẩn hóa hiện hành. Không tách token lạ trong nguồn để đoán chữ; raw/fields luôn giữ nguyên.
 
 Bộ đọc APA giữ vùng APACrefauthors, atitle/btitle và year tường minh; danh sách có ellipsis vẫn không đầy đủ. Tên REVTeX chỉ giải cặp ifmmode check/v khi hai nhánh biểu diễn cùng chữ; các nhánh khác giữ null. Với marker tác giả lặp `---`, bộ đọc chỉ lấy title sau năm có ngoặc, không suy lại tên từ entry trước.
+
+## Nhóm A theo Q&A
+
+Phiên bản thuộc **Nhóm A** khi có tệp `.bbl` (ở layout `corpus` trong `<paper>/vN/` hoặc layout `artifact` qua `bbl_policy` / `--bbl-artifacts` gồm `cohort_XXXX_bbl_artifacts.tar.gz`, `.manifest.json`, `.tar.gz.sha256` hoặc `<paper>/bbl/`), không có tệp `.bib` và không có `\bibitem` hay `\begin{thebibliography}` đang hoạt động trong `.tex`. Cả hai layout dùng chung một bộ đọc `parse_bbl(..., enriched=True)` của nhánh nền và không xóa hay di chuyển tệp `.bbl`.
+
+- **Thân TeX parse được**: giữ hành vi `success`, dựng đủ `elements`/`hierarchy` và lấy bibliography từ `.bbl`.
+- **Thân TeX lỗi đường biên dịch hoặc không dựng được cây**: nếu có đúng 1 `.bbl` hoặc đúng 1 `.bbl` khớp stem của `document_root` đã xác định duy nhất, runner vẫn chuyển đổi bibliography (không tạo `elements`/`hierarchy`), giữ key/alias của các phiên bản `success` trước rồi mới hợp nhất phần cứu. Khi thân TeX/đường biên dịch lỗi ở bước chuẩn bị, `versions_detail` và `version_outcomes` mang trạng thái `bbl_fallback` cùng `bbl_provenance` (`bbl_path`, `bbl_sha256`, `entries`, `source_layout`, `tex_error`); khi cây lỗi sau khi đường biên dịch và bibliography đã xác minh, trạng thái `bibliography_only` giữ nguyên và vẫn ghi nhận `bbl_provenance`.
+- **Không đủ điều kiện / mơ hồ / lỗi**: nhiều `.bbl` không khớp duy nhất stem root, thiếu bằng chứng artifact, lỗi toàn vẹn hoặc `parse_bbl` từ chối đều giữ `parse_error` / `input_error` và ghi `not_converted`, không phỏng đoán.
+
+Mỗi lượt `runner.run` ghi nguyên tử tệp `bbl_conversion_notes.csv` (mỗi phiên bản Nhóm A đúng một dòng, không nhân đôi khi resume) với các cột `arxiv_id, version, bbl_path, bbl_sha256, source_layout, status, entries, reason`, trong đó `source_layout` là `corpus|artifact` và `status` là `converted|bbl_fallback|not_converted`.

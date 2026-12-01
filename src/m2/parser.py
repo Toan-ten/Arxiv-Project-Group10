@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
+from pathlib import Path, PurePosixPath
 
 import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
 
 from .bibliography import parse_bbl, parse_bibitems, parse_bibtex, unify, _top_level_bibitems, _bbl_comments, _bbl_format
-from .latex import Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, sentences, skip_space, splice_tokens
+from .latex import BblIntegrityError, Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, sentences, skip_space, splice_tokens
 
 
 _CITATION_RE = re.compile(r"(?:[cC]ite[a-zA-Z]*|[tT]extcite|[pP]arencite|[aA]utocite|onlinecite)")
@@ -334,6 +336,19 @@ def bibliography_citation_probe(body, gatherer):
     return probe
 
 
+def _read_bbl_entries(path, gatherer, *, use_projection=True):
+    """Đọc tệp .bbl qua cùng một đường parse_bbl của nhánh nền."""
+    raw_text = gatherer.read(path, comments=False)
+    projected = bbl_item_group_projection(raw_text, gatherer) if use_projection else raw_text
+    rendered = parse_bbl(projected, enriched=True)
+    scopes = {entry.get("biblatex_metadata", {}).get("refsection_id")
+              for entry in rendered if entry["provider"] == "biblatex_bbl"}
+    if any(scope not in {None, "0"} for scope in scopes):
+        raise ParseError("BibLaTeX refsections require source-scoped citation mapping; "
+                         "cannot merge into the M2 publication bibliography")
+    return rendered
+
+
 def bibliography(gatherer, body):
     entries = []
     gatherer.inline_bibliography = False
@@ -411,13 +426,7 @@ def bibliography(gatherer, body):
         gatherer.fallback_bbl()
     for path in gatherer.bbl_files:
         try:
-            rendered = parse_bbl(bbl_item_group_projection(
-                gatherer.read(path, comments=False), gatherer), enriched=True)
-            scopes = {entry.get("biblatex_metadata", {}).get("refsection_id")
-                      for entry in rendered if entry["provider"] == "biblatex_bbl"}
-            if any(scope not in {None, "0"} for scope in scopes):
-                raise ParseError("BibLaTeX refsections require source-scoped citation mapping; "
-                                 "cannot merge into the M2 publication bibliography")
+            rendered = _read_bbl_entries(path, gatherer, use_projection=True)
         except ParseError as exc:
             raise ParseError(f"{gatherer.source_label(path)}: {exc}") from exc
         relative = gatherer.source_label(path)
@@ -3348,15 +3357,292 @@ def error_origin(message, gatherer):
     return "undeclared"
 
 
-def _prepare_version(aid, version, path):
+def _strip_tex_comments_bytes(raw: bytes) -> str:
+    """Bỏ chú thích TeX ở mức byte để không vướng lỗi giải mã UTF-8 trong ghi chú."""
+    active = bytearray()
+    in_comment = False
+    backslashes = 0
+    for byte in raw:
+        if in_comment:
+            if byte in (10, 13):
+                in_comment = False
+                backslashes = 0
+                active.append(byte)
+            continue
+        if byte == 37 and backslashes % 2 == 0:
+            in_comment = True
+            backslashes = 0
+            continue
+        active.append(byte)
+        backslashes = backslashes + 1 if byte == 92 else 0
+    return active.decode("latin-1")
+
+
+def _tex_has_active_bibliography(tex_paths: list[Path]) -> bool:
+    """Kiểm tra .tex có \\bibitem hoặc \\begin{thebibliography} đang hoạt động hay không."""
+    for path in tex_paths:
+        text = mask_literals(_strip_tex_comments_bytes(path.read_bytes()))
+        text = re.sub(r"\\verb\*?([^\w\s])(?:(?!\1).)*\1", " ", text)
+        if re.search(r"\\bibitem\b|\\begin\s*\{thebibliography\}", text):
+            return True
+    return False
+
+
+def inspect_group_a(version_root: Path, arxiv_id: str | None, version: int | None, *, artifact_root=None) -> dict:
+    """Xác định phiên bản nhóm A (có .bbl ở một trong hai layout, không .bib, không bibitem trong .tex)."""
+    version_root = Path(version_root)
+    paper = version_root.parent
+    manifest_path = paper / "manifest.json"
+    manifest_files = None
+    policy = None
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            ver_record = (manifest.get("versions", {}).get(f"v{version}", {}) or {}) if version is not None else {}
+            manifest_files = ver_record.get("files")
+            policy = ver_record.get("bbl_policy")
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            pass
+
+    disk_files = (
+        sorted(p for p in version_root.rglob("*") if p.is_file() and not p.is_symlink())
+        if version_root.is_dir() else []
+    )
+    has_bib = (
+        any(p.suffix.lower() == ".bib" for p in disk_files)
+        or (isinstance(manifest_files, list) and any(str(f).lower().endswith(".bib") for f in manifest_files))
+    )
+    if has_bib:
+        return {"is_group_a": False}
+
+    corpus_bbl_paths = [p for p in disk_files if p.suffix.lower() == ".bbl"]
+    has_corpus_bbl = bool(
+        corpus_bbl_paths
+        or (isinstance(manifest_files, list) and any(str(f).lower().endswith(".bbl") for f in manifest_files))
+    )
+    policy_items = policy.get("items", []) if isinstance(policy, dict) and isinstance(policy.get("items"), list) else []
+    has_external_policy = bool(
+        isinstance(policy, dict) and policy.get("index_path")
+        and any(item.get("status") not in {"retained_conversion_failed", "removed_bib_present", "removed_bibitem_in_tex"}
+                for item in policy_items)
+    )
+    ext_map = {}
+    artifact_error = None
+    if (isinstance(policy, dict) and policy.get("index_path")) or (paper / "bbl").exists():
+        from .artifacts import verified_bbl_artifacts
+        try:
+            ext_map = verified_bbl_artifacts(version_root, arxiv_id, version, artifact_root=artifact_root)
+        except BblIntegrityError as exc:
+            artifact_error = str(exc)
+
+    if not has_corpus_bbl and not ext_map and not has_external_policy and not artifact_error:
+        return {"is_group_a": False}
+
+    tex_paths = [p for p in disk_files if p.suffix.lower() == ".tex"]
+    if _tex_has_active_bibliography(tex_paths):
+        return {"is_group_a": False}
+
+    source_layout = "artifact" if (ext_map or has_external_policy or artifact_error) else "corpus"
+    candidates = []
+    for p in corpus_bbl_paths:
+        rel = p.relative_to(version_root).as_posix()
+        candidates.append(dict(
+            disk_path=p,
+            logical_path=rel,
+            label=rel,
+            sha256=hashlib.sha256(p.read_bytes()).hexdigest(),
+            layout="corpus",
+        ))
+    for p, info in sorted(ext_map.items(), key=lambda kv: kv[1]["bbl_path"]):
+        candidates.append(dict(
+            disk_path=p,
+            logical_path=info["bbl_path"],
+            label=info.get("source_evidence_path") or info["bbl_path"],
+            sha256=info["sha256"],
+            layout="artifact",
+        ))
+
+    if len(candidates) == 1:
+        summary_path = candidates[0]["label"]
+        summary_sha = candidates[0]["sha256"]
+    elif candidates:
+        summary_path = "; ".join(c["label"] for c in candidates)
+        summary_sha = ""
+    elif policy_items:
+        external_items = [item for item in policy_items if item.get("status") != "retained_conversion_failed"]
+        summary_path = "; ".join(
+            item.get("source_evidence_path") or item.get("bbl_path", "") for item in external_items
+        )
+        summary_sha = external_items[0].get("bbl_sha256", "") if len(external_items) == 1 else ""
+    else:
+        summary_path = ""
+        summary_sha = ""
+
+    return {
+        "is_group_a": True,
+        "source_layout": source_layout,
+        "candidates": candidates,
+        "artifact_error": artifact_error,
+        "summary_path": summary_path,
+        "summary_sha256": summary_sha,
+    }
+
+
+def _note_for_used_bbl(aid, version, group_a, gatherer, entries, status, reason):
+    """Tạo dòng ghi chú cho phiên bản nhóm A đã đọc BBL qua đường biên dịch chuẩn."""
+    candidates_by_path = {c["disk_path"].resolve(): c for c in group_a["candidates"]}
+    used = [p for p in getattr(gatherer, "bbl_files", [])]
+    if len(used) == 1:
+        info = candidates_by_path.get(used[0].resolve())
+        if info is not None:
+            bbl_path, bbl_sha = info["label"], info["sha256"]
+        else:
+            bbl_path = gatherer.source_label(used[0])
+            bbl_sha = hashlib.sha256(used[0].read_bytes()).hexdigest()
+    elif used:
+        labels = []
+        for p in used:
+            info = candidates_by_path.get(p.resolve())
+            labels.append(info["label"] if info is not None else gatherer.source_label(p))
+        bbl_path = "; ".join(labels)
+        bbl_sha = ""
+    else:
+        bbl_path = group_a["summary_path"]
+        bbl_sha = group_a["summary_sha256"]
+    return dict(
+        arxiv_id=aid,
+        version=version,
+        bbl_path=bbl_path,
+        bbl_sha256=bbl_sha,
+        source_layout=group_a["source_layout"],
+        status=status,
+        entries=len(entries) if status != "not_converted" else 0,
+        reason=reason,
+    )
+
+
+def _attempt_group_a_fallback(aid, version, path, gatherer, group_a, tex_error, tex_origin,
+                              *, gather_completed=False, integrity_failed=False, artifact_root=None):
+    """Chuyển đổi BBL cho nhóm A khi thân TeX lỗi nhưng có đúng 1 BBL hoặc khớp stem root."""
+    def not_converted(reason, bbl_path=None, bbl_sha=""):
+        return None, dict(
+            arxiv_id=aid,
+            version=version,
+            bbl_path=group_a["summary_path"] if bbl_path is None else bbl_path,
+            bbl_sha256=group_a["summary_sha256"] if bbl_path is None else bbl_sha,
+            source_layout=group_a["source_layout"],
+            status="not_converted",
+            entries=0,
+            reason=reason,
+        )
+
+    if integrity_failed or group_a["artifact_error"]:
+        return not_converted(group_a["artifact_error"] or tex_error)
+
+    candidates = group_a["candidates"]
+    if not candidates:
+        return not_converted("Missing verified BBL evidence")
+
+    chosen = None
+    if len(candidates) == 1:
+        chosen = candidates[0]
+    elif gatherer is not None and gatherer.document_root is not None:
+        root_stem = gatherer.document_root.stem
+        matching = [c for c in candidates if PurePosixPath(c["logical_path"]).stem == root_stem]
+        if len(matching) == 1:
+            chosen = matching[0]
+
+    if chosen is None:
+        return not_converted(
+            "Ambiguous .bbl files: " + ", ".join(c["label"] for c in candidates),
+            bbl_path="; ".join(c["label"] for c in candidates),
+            bbl_sha="",
+        )
+
+    reader = (
+        gatherer if gather_completed and gatherer is not None
+        else Gatherer(path, arxiv_id=aid, version=version, artifact_root=artifact_root)
+    )
+    reader._artifact_hashes[chosen["disk_path"]] = chosen["sha256"]
+    try:
+        rendered = _read_bbl_entries(chosen["disk_path"], reader, use_projection=gather_completed)
+    except (BblIntegrityError, ParseError, UnicodeError, OSError) as exc:
+        return not_converted(f"{chosen['label']}: {exc}", bbl_path=chosen["label"], bbl_sha=chosen["sha256"])
+
+    fallback_entries = []
+    for entry in rendered:
+        if entry["entry_type"].lower() == "ieeetranbstctl":
+            continue
+        item = dict(entry)
+        item["source_file"] = chosen["label"]
+        fallback_entries.append(item)
+
+    if not fallback_entries:
+        return not_converted(f"{chosen['label']}: No bibliography entries in .bbl",
+                             bbl_path=chosen["label"], bbl_sha=chosen["sha256"])
+
+    try:
+        unify(aid, {version: fallback_entries})
+    except ParseError as exc:
+        return not_converted(f"{chosen['label']}: {exc}", bbl_path=chosen["label"], bbl_sha=chosen["sha256"])
+
+    assoc = (
+        "m1_bbl_artifact" if chosen["layout"] == "artifact"
+        else "document_jobname" if (gatherer is not None and gatherer.document_root is not None
+                                    and PurePosixPath(chosen["logical_path"]).stem == gatherer.document_root.stem)
+        else "single_bbl_fallback"
+    )
+    source_file = (
+        gatherer.source_label(gatherer.document_root)
+        if (gatherer is not None and gatherer.document_root is not None)
+        else chosen["label"]
+    )
+    provenance = dict(
+        bbl_path=chosen["label"],
+        bbl_sha256=chosen["sha256"],
+        entries=len(fallback_entries),
+        source_layout=chosen["layout"],
+        tex_error=tex_error,
+    )
+    note = dict(
+        arxiv_id=aid,
+        version=version,
+        bbl_path=chosen["label"],
+        bbl_sha256=chosen["sha256"],
+        source_layout=chosen["layout"],
+        status="bbl_fallback",
+        entries=len(fallback_entries),
+        reason=tex_error,
+    )
+    update = dict(
+        status="bbl_fallback",
+        error=tex_error,
+        error_origin=tex_origin,
+        bibliography_status="bbl",
+        bibliography_files=[chosen["label"]],
+        bibliography_sources=[dict(kind=".bbl", paths=[chosen["label"]])],
+        bbl_sources=[dict(file=chosen["label"], association=assoc,
+                          source_file=source_file, target=chosen["logical_path"])],
+        bibliography_evidence=fallback_entries,
+        bbl_provenance=provenance,
+        bbl_conversion_note=note,
+    )
+    return (fallback_entries, update), note
+
+
+def _prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None):
     ready = valid = False
+    gather_completed = False
+    integrity_failed = False
     body, entries = None, []
     record = dict(version=version, status="parse_error", root=None, included_files=[],
                   bibliography_status=None, error=None)
     gatherer = None
+    group_a = inspect_group_a(path, aid, version, artifact_root=artifact_root) if bbl_fallback else {"is_group_a": False}
     try:
-        gatherer = Gatherer(path, arxiv_id=aid, version=version)
+        gatherer = Gatherer(path, arxiv_id=aid, version=version, artifact_root=artifact_root)
         root, body = gatherer.gather()
+        gather_completed = True
         record.update(root=root, included_files=gatherer.visited)
         body, entries, missing = bibliography(gatherer, body)
         record.update(root=root, included_files=gatherer.visited,
@@ -3380,6 +3666,10 @@ def _prepare_version(aid, version, path):
             sources.append(dict(kind="thebibliography", compilation_files=list(gatherer.visited)))
         record["bibliography_sources"] = sources
         ready = True
+    except BblIntegrityError as exc:
+        integrity_failed = True
+        record["error"] = str(exc)
+        record["error_origin"] = error_origin(str(exc), gatherer)
     except (ParseError, OSError, UnicodeError) as exc:
         record["error"] = str(exc)
         record["error_origin"] = error_origin(str(exc), gatherer)
@@ -3398,25 +3688,59 @@ def _prepare_version(aid, version, path):
             record.update(error=str(exc), error_origin=error_origin(str(exc), gatherer))
             if entries:
                 record["status"] = "bibliography_only"
-            return gatherer, body, entries, record, False
-        try:
-            # Macro expansion can reveal citations absent from the literal body.
-            # Never certify a tree whose cited keys lack bibliography evidence.
-            expanded_citations = {key for node in tree.nodes for key in citation_keys(node["content"])}
-            used = expanded_citations - {"*"}
-            retained_keys = {entry["key"] for entry in entries}
-            entries.extend(entry for entry in gatherer.bibliography_candidates
-                           if (entry["key"] in used or "*" in expanded_citations)
-                           and entry["key"] not in retained_keys)
-            unavailable = sorted(used - {entry["key"] for entry in entries})
-            if unavailable:
-                raise ParseError("Cited bibliography entries unavailable after expansion: " + ", ".join(unavailable[:12]))
-            unify(aid, {version: entries})  # Reject an ambiguous key in this version only.
-            valid = True
-        except ParseError as exc:
-            record["error"] = str(exc)
-            record["error_origin"] = error_origin(str(exc), gatherer)
-    return gatherer, body, entries, record, valid
+                if group_a["is_group_a"]:
+                    note = _note_for_used_bbl(aid, version, group_a, gatherer, entries, "bbl_fallback", record["error"])
+                    record["bbl_conversion_note"] = note
+                    record["bbl_provenance"] = dict(
+                        bbl_path=note["bbl_path"], bbl_sha256=note["bbl_sha256"],
+                        entries=len(entries), source_layout=note["source_layout"], tex_error=record["error"],
+                    )
+                return gatherer, body, entries, record, False
+        else:
+            try:
+                # Macro expansion can reveal citations absent from the literal body.
+                # Never certify a tree whose cited keys lack bibliography evidence.
+                expanded_citations = {key for node in tree.nodes for key in citation_keys(node["content"])}
+                used = expanded_citations - {"*"}
+                retained_keys = {entry["key"] for entry in entries}
+                entries.extend(entry for entry in gatherer.bibliography_candidates
+                               if (entry["key"] in used or "*" in expanded_citations)
+                               and entry["key"] not in retained_keys)
+                unavailable = sorted(used - {entry["key"] for entry in entries})
+                if unavailable:
+                    raise ParseError("Cited bibliography entries unavailable after expansion: " + ", ".join(unavailable[:12]))
+                unify(aid, {version: entries})  # Reject an ambiguous key in this version only.
+                valid = True
+            except ParseError as exc:
+                record["error"] = str(exc)
+                record["error_origin"] = error_origin(str(exc), gatherer)
+                if "Ambiguous citation key" in str(exc):
+                    # Lỗi trùng khóa mâu thuẫn trong chính BBL không được fallback.
+                    integrity_failed = True
+    if valid:
+        if group_a["is_group_a"]:
+            if gatherer.bbl_files:
+                record["bbl_conversion_note"] = _note_for_used_bbl(
+                    aid, version, group_a, gatherer, entries, "converted", "")
+            else:
+                record["bbl_conversion_note"] = _note_for_used_bbl(
+                    aid, version, group_a, gatherer, [], "not_converted",
+                    "No bibliography request or citation in parsed TeX")
+        return gatherer, body, entries, record, True
+    if bbl_fallback and group_a["is_group_a"]:
+        result, note = _attempt_group_a_fallback(
+            aid, version, path, gatherer, group_a,
+            record["error"], record.get("error_origin"),
+            gather_completed=gather_completed,
+            integrity_failed=integrity_failed,
+            artifact_root=artifact_root,
+        )
+        if result is not None:
+            fallback_entries, update = result
+            record.update(update)
+            return gatherer, body, fallback_entries, record, False
+        record["bbl_conversion_note"] = note
+    return gatherer, body, entries, record, False
 
 
 def _render_version(aid, version, gatherer, body, aliases):
@@ -3425,23 +3749,24 @@ def _render_version(aid, version, gatherer, body, aliases):
     return tree.nodes, tree.edges, tree.warnings, tree.layout_metadata
 
 
-def parse_versions(aid, sources, *, version_executor=None):
+def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, artifact_root=None):
     """Keep cross-version bibliography union; optionally bound each version's work."""
     prepared, records, good, recovered = {}, [], {}, {}
     def execute(version, function, arguments):
         return (function(*arguments) if version_executor is None else
                 version_executor(version, function, arguments))
     for version, path in sources:
+        args = (aid, version, path) if (not bbl_fallback and artifact_root is None) else (aid, version, path, bbl_fallback, artifact_root)
         try:
             gatherer, body, entries, record, valid = execute(
-                version, _prepare_version, (aid, version, path))
+                version, _prepare_version, args)
         except TimeoutError:
             record = dict(version=version, status="parse_error", root=None,
                           included_files=[], bibliography_status=None,
                           error="Parse timeout; retryable on resume", error_origin="timeout", retryable=True)
             valid = False
         records.append(record)
-        if valid or record["status"] == "bibliography_only":
+        if valid or record["status"] in {"bibliography_only", "bbl_fallback"}:
             prepared[version] = (gatherer, body, entries, record)
             (good if valid else recovered)[version] = entries
     # Success đi trước để bibliography được cứu không đổi key/alias đã có.
@@ -3465,7 +3790,18 @@ def parse_versions(aid, sources, *, version_executor=None):
         for version in failed:
             if good[version]:
                 recovered[version] = good[version]
-                prepared[version][3]["status"] = "bibliography_only"
+                rec = prepared[version][3]
+                rec["status"] = "bibliography_only"
+                if isinstance(rec.get("bbl_conversion_note"), dict):
+                    rec["bbl_conversion_note"]["status"] = "bbl_fallback"
+                    rec["bbl_conversion_note"]["reason"] = rec["error"]
+                    rec["bbl_provenance"] = dict(
+                        bbl_path=rec["bbl_conversion_note"]["bbl_path"],
+                        bbl_sha256=rec["bbl_conversion_note"]["bbl_sha256"],
+                        entries=len(good[version]),
+                        source_layout=rec["bbl_conversion_note"]["source_layout"],
+                        tex_error=rec["error"],
+                    )
             del good[version]
     elements, hierarchy = {}, []
     for version in good:

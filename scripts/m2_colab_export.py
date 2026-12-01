@@ -258,7 +258,7 @@ def audit(attempt, rows, runner):
     detail = attempt["versions_detail"]
     if len(detail) != len(expected) or {(r["arxiv_id"], r["version"]) for r in detail} != set(expected):
         raise ValueError("Version coverage mismatch")
-    accepted = {"success", "bibliography_only", "parse_error", "empty_no_tex", "source_unavailable", "input_error"}
+    accepted = {"success", "bibliography_only", "bbl_fallback", "parse_error", "empty_no_tex", "source_unavailable", "input_error"}
     if any(r["status"] not in accepted or r["mssv"] != expected[r["arxiv_id"], r["version"]] for r in detail):
         raise ValueError("Invalid version identity/status")
     source_rows = {(a, v): (d, rec) for a, _, v, d, rec in rows}
@@ -304,7 +304,7 @@ def audit(attempt, rows, runner):
             if record["status"] != "success":
                 if edges:
                     raise ValueError("Unsuccessful version has hierarchy output")
-                if record["status"] == "bibliography_only":
+                if record["status"] in {"bibliography_only", "bbl_fallback"}:
                     own = {b["key"] for b in record.get("bibliography_evidence", [])}
                     aliases = record.get("citation_aliases", {})
                     if (not own or set(aliases) != own or not set(aliases.values()) <= bib
@@ -390,9 +390,11 @@ def cohort_run(name, archives, scratch, campaign, runner, scope, *, existing_onl
 def version_outcome(record):
     """Giữ bằng chứng phục hồi trong coverage mà không sao chép raw entry lớn."""
     keys = ("arxiv_id", "version", "status", "error", "bibliography_status")
-    if record["status"] == "bibliography_only":
+    if record["status"] in {"bibliography_only", "bbl_fallback"}:
         keys += ("error_origin", "body_parse_error", "bibliography_sources", "bibliography_files",
                  "bbl_sources", "citation_aliases", "bibliography_count", "element_count", "edge_count")
+        if "bbl_provenance" in record:
+            keys += ("bbl_provenance",)
     return {key: record.get(key) for key in keys}
 
 
