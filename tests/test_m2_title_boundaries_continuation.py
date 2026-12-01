@@ -17,3 +17,19 @@ def test_title_before_newblock_venue(source,title):
 def test_colon_in_an_arbitrary_prefix_does_not_create_a_title():
     e = parse_bibitems(r'\bibitem{k}Warning: Some unverified text.\newblock arXiv:2209.12835 (2022)', enriched=True)[0]
     assert e['title'] is None
+
+
+@pytest.mark.parametrize('prefix,title', [
+    ('Desgagné, A. and Angers, J.-F.', 'Conflicting information'),
+    ('Bhatia, K., Ma, Y.-A. and Jordan, M. I.', 'Bayesian robustness'),
+    ('---', 'Trans-dimensional Markov chain Monte Carlo'),
+])
+def test_hyphenated_initials_and_explicit_repeated_author_boundary(prefix,title):
+    raw = r'\bibitem{k}' + prefix + ' (2024) ' + title + r'.\newblock \textit{Journal}, 1--19.'
+    e = parse_bibitems(raw, enriched=True)[0]
+    assert e['title'] == title
+    assert e['year'] == 2024
+    if prefix == '---':
+        assert e['authors'] is None
+    else:
+        assert e['authors']

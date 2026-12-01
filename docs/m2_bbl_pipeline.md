@@ -138,3 +138,5 @@ Bộ đọc năm che thêm volume/page sau macro journal AAS và ngày truy cậ
 Audit giữ số đo tất cả control word để đối chiếu baseline, đồng thời ghi riêng `formatting_outside_math_*` theo quy ước sau MS1. Nhãn rỗng/n.d. không chứng minh LOST; năm dạng khoảng cần REVIEW. Năm AMSRefs/Harvard lấy từ nhãn tường minh; year context loại title, định danh, ISSN và số trang độc lập với parser. Nhận diện inline dùng cùng chế độ enriched của runner; test logic audit dùng đầu vào cố định.
 
 Ngoại lệ chuẩn hóa title `.bib`: chỉ giá trị legacy có lệnh định dạng ngoài math hoặc control word font dính chữ mới dùng cùng bộ đọc title BBL trên trường nguồn còn nguyên ngoặc. Các title khác và các trường `.bib` khác giữ chuẩn hóa hiện hành. Không tách token lạ trong nguồn để đoán chữ; raw/fields luôn giữ nguyên.
+
+Bộ đọc APA giữ vùng APACrefauthors, atitle/btitle và year tường minh; danh sách có ellipsis vẫn không đầy đủ. Tên REVTeX chỉ giải cặp ifmmode check/v khi hai nhánh biểu diễn cùng chữ; các nhánh khác giữ null. Với marker tác giả lặp `---`, bộ đọc chỉ lấy title sau năm có ngoặc, không suy lại tên từ entry trước.

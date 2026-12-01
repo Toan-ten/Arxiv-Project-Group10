@@ -531,16 +531,20 @@ def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
             r"(.+?)\s+\(((?:18|19|20)\d{2})(?:[a-z]|\{?\\natexlab\{[A-Za-z]\}\}?)?\)\s+(.+)",
             blocks[0].strip(), re.S)
         if dated_title:
-            person = r"[A-ZÀ-ÖØ-Þ][\w'’.-]*(?:[ -][A-ZÀ-ÖØ-Þ][\w'’.-]*)*,\s*(?:[A-Z]\.\s*){1,4}"
+            person = r"[A-ZÀ-ÖØ-Þ][\w'’.-]*(?:[ -][A-ZÀ-ÖØ-Þ][\w'’.-]*)*,\s*(?:[A-Z](?:\.-[A-Z])?\.\s*){1,4}"
             people = person + r"(?:(?:,\s*(?:and\s+)?|\s+(?:and|&)\s+)" + person + r")*"
             try:
                 rendered_people = title_plain(dated_title[1]) or ""
             except ParseError:
                 rendered_people = ""  # Một đoạn venue có năm không phải vùng tên người.
-            if not re.fullmatch(people, rendered_people):
+            repeated_author = bool(re.fullmatch(r"-{2,3}", rendered_people))
+            if not repeated_author and not re.fullmatch(people, rendered_people):
                 dated_title = None
         if dated_title:
-            fields["author"] = dated_title[1].strip(" .\n")
+            if not repeated_author:
+                fields["author"] = dated_title[1].strip(" .\n")
+            else:
+                fields.pop("author", None)  # Không suy tác giả từ entry liền trước.
             fields["title"] = dated_title[3].strip(" .\n")
         elif len(blocks) >= 2 and "author" not in fields:
             fields.pop("title", None)
@@ -615,7 +619,9 @@ def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
         if terminal_disambiguation:
             entry["field_methods"] = {"authors": "rendered_author_year_suffix"}
         if dated_title:
-            entry["field_methods"] = {"title": "rendered_author_year_title", "authors": "rendered_author_year_title"}
+            entry["field_methods"] = {"title": "rendered_author_year_title"}
+            if not repeated_author:
+                entry["field_methods"]["authors"] = "rendered_author_year_title"
         if quoted:
             entry["field_methods"] = {"title": "rendered_quote", "authors": "rendered_quote_prefix"}
         if year:
@@ -1003,8 +1009,21 @@ def _explicit_bibinfo(entry):
     if "author" in values:
         names = []
         for value in values["author"]:
-            # title_plain chỉ chọn nhánh ifmmode cục bộ đã cân bằng; các
-            # điều kiện khác còn token lạ và bị kiểm tra prose bên dưới chặn.
+            # Chỉ nhận cặp accent toán/text biểu diễn cùng một chữ. Không
+            # chọn tùy tiện một tên giữa hai nhánh có nội dung khác nhau.
+            cursor = 0
+            while (mode := re.search(r"\\ifmmode\b", value[cursor:])):
+                start = cursor + mode.start()
+                left, right, stop = mode_branches(value, cursor + mode.end())
+                math_glyph = re.fullmatch(r"\s*~?\s*\\check\s*\{([A-Za-z])\}\s*", left)
+                text_glyph = re.fullmatch(r"\s*\\v\s*\{([A-Za-z])\}\s*", right)
+                if not math_glyph or not text_glyph or math_glyph[1] != text_glyph[1]:
+                    break
+                value = value[:start] + right.strip() + value[stop:]
+                cursor = start + len(right.strip())
+            if re.search(r"\\(?:if[A-Za-z]*|else|fi)\b", value):
+                names.append(None)
+                continue
             if (len(re.findall(r"\\surnamestart\b", value)) == 1
                     and len(re.findall(r"\\surnameend\b", value)) == 1
                     and value.find(r"\surnamestart") < value.find(r"\surnameend")):
