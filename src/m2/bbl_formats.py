@@ -129,6 +129,8 @@ def parse_amsrefs(text: str) -> list[dict]:
     from .bibliography import _bbl_comments, _bbl_setup, _entry, _value, plain
 
     text = _bbl_comments(text)
+    if re.match(r"\s*\\bib\s*\{", text):
+        text = r"\begin{bibdiv}\begin{biblist}" + text + r"\end{biblist}\end{bibdiv}"
     outer = re.search(r"\\begin\s*\{bibdiv\}", text)
     if not outer:
         raise ParseError("Unsupported AMSRefs setup")
@@ -193,6 +195,40 @@ def parse_amsrefs(text: str) -> list[dict]:
     if not entries:
         raise ParseError("Incomplete AMSRefs bibliography")
     return entries
+
+
+def _style_title_fields(raw: str) -> dict:
+    """Chỉ nhận ranh giới title đã đạt ngưỡng trên tập vàng cố định."""
+    from .bibliography import title_plain
+
+    def people(prefix):
+        text = title_plain(prefix) or ""
+        text = text.replace(r"\&", "&").strip(" ,;")
+        initial = r"(?:[A-ZÀ-ÖØ-Þ](?:\.-[A-ZÀ-ÖØ-Þ])?\.\s*){1,6}"
+        surname = (r"(?:[a-zà-öø-ÿ]+\s+){0,3}[A-ZÀ-ÖØ-Þ][^\W\d_]*"
+                   r"(?:[’'\-][^\W\d_]+)*(?:\s+[A-ZÀ-ÖØ-Þ][^\W\d_]+){0,2}")
+        pattern = initial + surname
+        matches = list(re.finditer(pattern, text))
+        residue = re.sub(pattern, "", text)
+        if matches and re.fullmatch(r"(?:\s|,|;|\.|\band\b|&)*", residue):
+            return [match[0].strip() for match in matches]
+        return None
+
+    if r"\bibinfo" in raw:
+        return {}
+    emphasis = re.search(r"\\emph\s*\{", raw)
+    if emphasis:
+        try:
+            names = people(raw[:emphasis.start()])
+            title, stop = group(raw, emphasis.end() - 1)
+            display = title_plain(title) or ""
+        except ParseError:
+            return {}  # Wrapper chưa hoàn chỉnh không phải ranh giới trường.
+        if (names and re.match(r"\s*,", raw[stop:])
+                and not re.search(r"(?i)et\s*al", display)):
+            return {"title": (display.strip(" .,"), "title_ams_emph", title),
+                    "authors": (names, "authors_ams_prefix", raw[:emphasis.start()])}
+    return {}
 
 
 def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
@@ -389,6 +425,22 @@ def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
                 for field in ("authors", "title"):
                     methods[field] = "rendered_comma_pattern"
                 source_values.update(authors=author_parts, title=title_raw)
+    if entry["provider"] == "bibitem_conservative":
+        for field, (value, method, source) in _style_title_fields(raw).items():
+            if value and entry.get(field) is None:
+                entry.setdefault("_identity_fields", {
+                    name: entry.get(name) for name in
+                    ("title", "authors", "year", "doi", "journal", "url")})
+                entry[field] = value
+                methods[field] = method
+                source_values[field] = source
+        if (entry["entry_type"] == "misc"
+                and re.search(r"\\bibinfo\s*\{journal\}\s*\{", raw)):
+            entry["entry_type"] = "article"
+            methods["entry_type"] = "type_bibinfo_journal"
+            source_values["entry_type"] = "bibinfo{journal}"
+    if entry["entry_type"] != "misc":
+        methods.setdefault("entry_type", "producer_entry_type")
     entry["field_methods"] = methods
     entry["authors_truncated"] = bool(entry.get("apa_authors_truncated")) or entry["provider"] == "bibitem_conservative" and bool(re.search(
         r"\\(?:emph|textit)\s*\{et\s*~?\s*al\.?\}|\bet\s*~?\s*al\.?,?",
@@ -399,8 +451,9 @@ def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
                     "author" if field == "authors" else
                     "journaltitle" if field == "journal" and entry["provider"] == "biblatex_bbl" else field)),
                 "complete": (entry.get(field) is not None
+                             and (field != "entry_type" or entry[field] != "misc")
                              and (field != "authors" or not entry["authors_truncated"]
                                   and not entry.get("empty_author_labels", 0)))}
-        for field in ("title", "authors", "year", "doi", "journal", "url")
+        for field in ("entry_type", "title", "authors", "year", "doi", "journal", "url")
     }
     return entry
