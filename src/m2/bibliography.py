@@ -452,14 +452,25 @@ def _rendered_year(raw: str, title: str = "") -> str | None:
     return unique(terminal)
 
 
+def _bibitem_text(value: str) -> str:
+    """Giữ một dấu cách sau control-space ở cuối mục, không tạo backslash cụt."""
+    trimmed = value.strip()
+    trailing_slashes = len(trimmed) - len(trimmed.rstrip("\\"))
+    if value.rstrip() != value and trailing_slashes % 2:
+        return trimmed + " "
+    return trimmed
+
+
 def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
     """Read top-level bibitems from an already selected bibliography body."""
     matches = _top_level_bibitems(body)
     entries = []
     for idx, (_, end, key) in enumerate(matches):
-        raw = body[end:matches[idx + 1][0] if idx + 1 < len(matches) else len(body)].strip()
+        raw = _bibitem_text(body[end:matches[idx + 1][0] if idx + 1 < len(matches) else len(body)])
         # newblock và cặp nháy có venue là hai ranh giới trường độc lập.
-        blocks = re.split(r"\\newblock\b", raw)
+        display = raw[:-2] + " " if raw.endswith("\\ ") else raw
+        display = re.sub(r"\{\s*\\newblock\s*\}", lambda _: r"\newblock", display)
+        blocks = re.split(r"\\newblock\b", display)
         fields = {}
         terminal_disambiguation = None
         if len(blocks) >= 2:
@@ -487,6 +498,10 @@ def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
                 fields["title"] = re.sub(
                     r",\s*(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+)?"
                     r"(?:18|19|20)\d{2}(?:[a-z]|\{?\\natexlab\{[A-Za-z]\}\}?)?\.?\s*$", "", second).strip(" .\n")
+        if fields.get("title", "").startswith("{"):
+            grouped, stop = group(fields["title"], 0)
+            if re.match(r",\s*volume\b", fields["title"][stop:], re.I):
+                fields["title"] = grouped
         # Kiểu author (year) title dùng newblock đầu tiên cho venue.
         # Ranh giới năm có ngoặc chứng minh vị trí title, không suy từ S2.
         dated_title = re.fullmatch(
