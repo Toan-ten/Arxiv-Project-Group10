@@ -1089,7 +1089,7 @@ class Gatherer:
     def read(self, path, *, comments=True):
         raw = self.read_bytes(path)
         if path.suffix.lower() == ".bbl":
-            from .bbl_static import decode_bbl
+            from .bbl_decode import decode_bbl
 
             text, encoding = decode_bbl(raw)
             self.encoding[self.source_label(path)] = encoding

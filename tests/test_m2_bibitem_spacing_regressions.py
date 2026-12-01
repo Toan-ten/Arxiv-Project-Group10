@@ -1,6 +1,6 @@
 """Khoảng trắng điều khiển và newblock có nhóm không làm mất thân tài liệu."""
 import pytest
-from src.m2.bibliography import parse_bibitems
+from src.m2.bbl_thebibliography import parse_bibitems
 from src.m2.latex import ParseError
 from src.m2.parser import parse_versions
 

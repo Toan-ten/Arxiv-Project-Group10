@@ -1,7 +1,7 @@
 """Kiểm tra ranh giới trường hiển thị, số định danh và toán trong title."""
 import pytest
 
-from src.m2.bibliography import parse_bbl, parse_bibitems
+from src.m2.bbl_thebibliography import parse_bbl, parse_bibitems
 
 
 @pytest.mark.parametrize("quoted", ["``A title, with punctuation,''", "“A title, with punctuation,”"])

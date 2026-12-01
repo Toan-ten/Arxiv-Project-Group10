@@ -9,7 +9,8 @@ import unittest
 import pytest
 from unittest.mock import patch
 
-from src.m2.bibliography import parse_bibitems, parse_bibtex, unify
+from src.m2.bbl_thebibliography import parse_bibitems
+from src.m2.bibliography import parse_bibtex, unify
 from src.m2.latex import Gatherer, ParseError, normalize, sentences, strip_comments
 from src.m2.parser import parse_versions
 from src.m2.runner import run, validate_tables, TABLE_COLUMNS
@@ -1051,7 +1052,7 @@ class M2Tests(unittest.TestCase):
         self.assertEqual(result["versions"][0]["status"],"parse_error")
 
     def test_batch10_g3_jhep_bbl_wrapper_preserves_keys_raw_and_citations(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for prefix,suffix in ((r"\begingroup\raggedright",r"\endgroup"),(r"\providecommand{\href}[2]{#2}\begingroup\raggedright",r"\endgroup"),(r"\begingroup\raggedright",r"\endgroup\endinput")):
             with self.subTest(prefix=prefix,suffix=suffix):
                 bbl=prefix+r"\begin{thebibliography}{2}\bibitem{a}Alice.\newblock Real title.\newblock 2021.\bibitem{b}Bob.\newblock Other title.\end{thebibliography}"+suffix
@@ -1063,19 +1064,19 @@ class M2Tests(unittest.TestCase):
                     self.assertEqual(len(result["bibtex"]),2);validate_tables(result)
 
     def test_batch10_g3_unbalanced_layout_group_is_an_error(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for before,after in ((r"\begingroup\raggedright",""),("",r"\endgroup"),(r"\begingroup\raggedright",r"\endgroup Important text.")):
             with self.subTest(before=before,after=after),self.assertRaises(ParseError):
                 parse_bbl(before+r"\begin{thebibliography}{1}\bibitem{k}Evidence.\end{thebibliography}"+after)
 
     def test_batch10_g3_arbitrary_setup_or_structural_group_content_is_not_dropped(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for setup in (r"\begingroup\unknown",r"\begingroup\raggedright\input{other}",r"\begingroup\raggedright\renewcommand{\bibitem}[1]{}"):
             with self.subTest(setup=setup),self.assertRaises(ParseError):
                 parse_bbl(setup+r"\begin{thebibliography}{1}\bibitem{k}Evidence.\end{thebibliography}\endgroup")
 
     def test_batch10_g4_exact_identity_url_and_href_setup_keep_all_items(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         guards=[r"\expandafter\ifx\csname bibnamefont\endcsname\relax\def\bibnamefont#1{#1}\fi",
                 r"\expandafter\ifx\csname url\endcsname\relax\def\url#1{\texttt{#1}}\fi",
                 r"\expandafter\ifx\csname href\endcsname\relax\def\href#1#2{#2}\def\path#1{#1}\fi"]
@@ -1086,7 +1087,7 @@ class M2Tests(unittest.TestCase):
                 self.assertIn("a%20b",entries[0]["raw"])
 
     def test_batch10_g4_guard_cannot_hide_structural_changes_or_other_definitions(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for guard in (r"\expandafter\ifx\csname bibnamefont\endcsname\relax\def\bibitem#1{#1}\fi",r"\expandafter\ifx\csname url\endcsname\relax\def\url#1{\input{hidden}}\fi",r"\expandafter\ifx\csname href\endcsname\relax\bibitem{hidden}Hidden.\fi"):
             with self.subTest(guard=guard),self.assertRaises(ParseError):
                 parse_bbl(r"\begin{thebibliography}{1}"+guard+r"\bibitem{k}Kept.\end{thebibliography}")
@@ -1158,20 +1159,20 @@ class M2Tests(unittest.TestCase):
         self.assertIn(r"an\-ti",next(n["content"] for n in result["elements"] if n["kind"]=="verbatim"))
 
     def test_batch10_g8_exact_acm_bmc_metadata_defaults_do_not_change_item_count(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for guard in (r"\ifx\showDOI\undefined\def\showDOI#1{#1}\fi",r"\ifx\bvolume\undefined\def\bvolume#1{\textbf{#1}}\fi",r"\ifx\doiurl\undefined\def\doiurl#1{\url{https://doi.org/#1}}\fi"):
             with self.subTest(guard=guard):
                 entries=parse_bbl(r"\begin{thebibliography}{2}"+guard+r"\bibitem{k}Alice.\newblock Actual title.\bibitem{z}Bob.\newblock Other title.\end{thebibliography}")
                 self.assertEqual([e["key"] for e in entries],["k","z"]);self.assertEqual(entries[0]["title"],"Actual title")
 
     def test_batch10_g8_ifx_with_items_unknown_branch_or_changed_target_is_rejected(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for guard in (r"\ifx\showDOI\undefined\def\bibitem#1{#1}\fi",r"\ifx\showDOI\undefined\def\showDOI#1{\input{missing}}\fi",r"\ifx\showDOI\undefined\def\showDOI#1{#1}\else\bibitem{hidden}Hidden.\fi",r"\ifx\unknown\undefined\def\unknown#1{#1}\fi"):
             with self.subTest(guard=guard),self.assertRaises(ParseError):
                 parse_bbl(r"\begin{thebibliography}{1}"+guard+r"\bibitem{k}Evidence.\end{thebibliography}")
 
     def test_batch10_g8_style_macro_content_is_retained_raw_without_invented_fields(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         entries=parse_bbl(r"\begin{thebibliography}{1}\ifx\batitle\undefined\def\batitle#1{#1}\fi\bibitem{k}\batitle{Opaque title} \byear{2020}.\end{thebibliography}")
         self.assertIn(r"\batitle{Opaque title}",entries[0]["raw"]);self.assertIsNone(entries[0]["title"])
 
@@ -2252,7 +2253,7 @@ class M2Tests(unittest.TestCase):
         self.assertEqual(r["bibtex"][0]["citation_key"], "x")
         self.assertEqual(r["bibtex"][0]["title"], "Reference title")
         self.assertIsNone(r["bibtex"][0]["authors"])
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         proof = parse_bbl(r"\begin{thebibliography}{1}\bibitem{x}Alice"
                           r"\newblock Reference title\end{thebibliography}", enriched=True)[0]["field_evidence"]["authors"]
         self.assertEqual(proof["rejected_value"], ["Alice"])
@@ -2422,7 +2423,7 @@ class M2Tests(unittest.TestCase):
         self.assertIn("Unbalanced .bbl", r["versions"][0]["error"])
 
     def test_bbl_diagnostics_do_not_mask_source_open_failure(self):
-        with patch("src.m2.parser.Gatherer", side_effect=OSError("source cannot be opened")):
+        with patch("src.m2.bbl_group_a.Gatherer", side_effect=OSError("source cannot be opened")):
             r = parse_versions(AID, [(1, self.root)])
         self.assertEqual(r["versions"][0]["status"], "parse_error")
         self.assertEqual(r["versions"][0]["error"], "source cannot be opened")
@@ -3407,7 +3408,7 @@ class M2Tests(unittest.TestCase):
 
 
     def test_125_biblatex_structured_fields_names_and_verbatim_url(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         data=r"\refsection{0}\datalist[entry]{none}\entry{k}{article}{}{}\name{author}{1}{}{{{hash=x}{family={Doe},given={Jane\bibnamedelima Q.}}}}\field{title}{Exact {Title}}\field{year}{2025}\field{journaltitle}{Journal}"+"\n"+r"\verb{url}"+"\n"+r"\verb https://example.org/a%20b"+"\n"+r"\endverb\endentry\enddatalist\endrefsection\endinput"
         e=parse_bbl(data)[0];self.assertEqual(e["key"],"k");self.assertEqual(e["authors"],["Jane Q. Doe"]);self.assertEqual(e["title"],"Exact Title");self.assertEqual(e["year"],2025);self.assertEqual(e["journal"],"Journal");self.assertEqual(e["url"],"https://example.org/a%20b")
 
@@ -3418,7 +3419,7 @@ class M2Tests(unittest.TestCase):
         c=" ".join(n["content"] for n in r["elements"]);self.assertIn(r"Body \cite{k}.",c);self.assertIn("After.",c);self.assertNotIn("Source reference title",c)
 
     def test_125_biblatex_unknown_structure_duplicates_and_scopes_stay_blocked(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         template=r"\refsection{0}\datalist[entry]{none}%s\enddatalist\endrefsection\endinput"
         for raw in [r"\entry{k}{article}{}{}\unknown{Value}\endentry",r"\entry{k}{article}{}{}\field{title}{One}\field{title}{Two}\endentry",r"\entry{k}{article}{}{}\field{title}{One}\endentry"*2]:
             with self.subTest(raw=raw),self.assertRaises(ParseError):parse_bbl(template%raw)
@@ -3470,7 +3471,7 @@ class M2Tests(unittest.TestCase):
                 p=Path(td);p.joinpath("main.tex").write_text(tex(body),encoding="utf-8");self.assertEqual(parse_versions(AID,[(1,p)])["versions"][0]["status"],"parse_error")
 
     def test_125_biblatex_missing_name_count_and_malformed_verb_do_not_pass(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for body in [r"\name{author}{2}{}{{{hash=x}{family={Doe}}}}",r"\verb{url}\verb broken\endverb"]:
             with self.subTest(body=body),self.assertRaises(ParseError):parse_bbl(r"\refsection{0}\datalist[entry]{none}\entry{k}{article}{}{}"+body+r"\endentry\enddatalist\endrefsection")
 

@@ -22,7 +22,7 @@ import tarfile
 from typing import Iterator
 import unicodedata
 
-from src.m2.bibliography import parse_bbl, parse_bibitems
+from src.m2.bbl_thebibliography import parse_bbl, parse_bibitems
 from src.m2.latex import ParseError, group, skip_space, strip_comments
 
 FIELDS = ("title", "authors", "year")

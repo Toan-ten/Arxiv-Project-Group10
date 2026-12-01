@@ -24,7 +24,9 @@ from datetime import datetime, timezone
 
 from .artifacts import stage_bbl_artifacts
 from .latex import ParseError, safe_path
-from .parser import inspect_group_a, parse_versions
+from src.m2.parser import parse_versions
+from .bbl_selection import inspect_group_a
+from .bbl_group_a import NOTE_COLUMNS
 from .execution import VersionExecutor
 
 
@@ -41,6 +43,11 @@ def encoded(value):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def parser_fingerprint():
+    """Băm phẳng mọi tệp `src/m2/*.py` theo thứ tự tên; giữ đồng bộ với LEGACY_HELPERS."""
+    return digest(b"".join(p.read_bytes() for p in sorted(Path(__file__).resolve().parent.glob("*.py"))))
 
 
 def measurement_environment():
@@ -258,8 +265,7 @@ def export_parquet(root, tables):
 
 
 def _render_bbl_conversion_notes_csv(version_records):
-    columns = ["arxiv_id", "version", "bbl_path", "bbl_sha256",
-               "source_layout", "status", "entries", "reason"]
+    columns = NOTE_COLUMNS
     rows = {}
     for rec in version_records:
         note = rec.get("bbl_conversion_note")
@@ -300,7 +306,7 @@ def run(corpus, output, *, paper=None, version=None, limit_versions=None, select
     # The fingerprint is the reproducibility anchor of a run, so every run pays for it:
     # recording "dev-skip" would make a measurement impossible to certify afterwards.
     before, file_count = source_fingerprint(corpus)
-    code_hash = digest(b"".join(p.read_bytes() for p in sorted(Path(__file__).parent.glob("*.py"))))
+    code_hash = parser_fingerprint()
     with ExitStack() as stack:
         staged_artifact_root = None
         artifact_fp = None
