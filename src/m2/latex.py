@@ -307,6 +307,63 @@ def safe_path(root, relative, parent=None):
 
 
 
+
+def literal_abstract_redefinition(argc, default, before, after, macros, local_environments=(), depth=0):
+    """Bounded literal replacement; render all visible prefix/suffix in Tree."""
+    if argc or default is not None or depth >= 32 or len(before) + len(after) > 20000:
+        return False
+    stack = []
+    for text in (before, after):
+        pos = 0
+        while pos < len(text):
+            if text[pos] == "{":
+                value, pos = group(text, pos)
+                if not literal_abstract_redefinition(0, None, value, "", macros, local_environments, depth + 1):
+                    return False
+            elif text[pos] == "\\":
+                name, pos = command(text, pos)
+                if name in macros:
+                    return False
+                if name in {"textbf", "textit", "emph", "textrm", "textsf", "textsc"}:
+                    value, pos = group(text, pos)
+                    if not literal_abstract_redefinition(0, None, value, "", macros, local_environments, depth + 1):
+                        return False
+                elif name in {"begin", "end"}:
+                    env, pos = group(text, pos)
+                    if (env not in {"center", "flushleft", "flushright", "minipage"}
+                            or env in local_environments or {env, "end" + env} & macros.keys()):
+                        return False
+                    if name == "end":
+                        if not stack or stack.pop() != env:
+                            return False
+                    else:
+                        stack.append(env)
+                        if env == "minipage":
+                            cursor = skip_space(text, pos)
+                            if text[cursor:cursor + 1] == "[":
+                                placement, pos = group(text, cursor, "[", "]")
+                                if placement.strip() not in {"t", "c", "b"}:
+                                    return False
+                            value, pos = group(text, pos)
+                            references = set(re.findall(r"\\([A-Za-z@]+)", value))
+                            if references & macros.keys() or not re.fullmatch(
+                                    r"\s*(?:[0-9.]*\\(?:textwidth|linewidth|columnwidth)|[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:pt|em|ex|mm|cm|in|bp|pc|sp))\s*", value):
+                                return False
+                elif name in {"vspace", "hspace"}:
+                    pos += int(text[pos:pos + 1] == "*")
+                    value, pos = group(text, pos)
+                    if not re.fullmatch(r"\s*[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\s*(?:pt|em|ex|mm|cm|in|bp|pc|sp)\s*", value):
+                        return False
+                elif name not in {"par", "noindent", "small", "footnotesize", "normalsize",
+                                  "large", "bfseries", "itshape", "smallskip", "medskip", "bigskip"}:
+                    return False
+            elif text[pos] in "#$^&}" or ord(text[pos]) < 32 and not text[pos].isspace():
+                return False
+            else:
+                pos += 1
+    return not stack
+
+
 def literal_proof_redefinition(argc, default, before, after, macros):
     """Recognize source-written prose/font/spacing wrappers, never TeX state."""
     if (argc, default) not in {(0, None), (1, "Proof")}:
@@ -435,7 +492,7 @@ def supplement_evidence(probe, *, title_pattern=None):
     """
     evidence, pos, body, front = [], 0, False, False
     classes = begins = ends = 0
-    phrase = re.compile(title_pattern or r"\b(?:supplemental material|supplemental information|supplementary material|supplementary document|supplementary information|supporting information)\b", re.I)
+    phrase = re.compile(title_pattern or r"\b(?:supplemental materials?|supplemental information|supplementary materials?|supplementary document|supplementary information|supporting information)\b", re.I)
     def explicit_role(label):
         if title_pattern is not None:
             return phrase.search(label)
@@ -454,6 +511,11 @@ def supplement_evidence(probe, *, title_pattern=None):
         boundary = r"(?:^|[:\u2013\u2014]|\s-\s|\\\\)\s*(?:[-(]\s*)?"
         ending = r"(?:[\s.})]*$|\s+(?:for|to|supporting\s+the\s+article)\b|\s*[:\u2013\u2014)]|\s*-\s*$|\s*\\\\)"
         match = re.search(boundary + "(?:" + phrase.pattern + ")" + ending, visible, re.I)
+        if not match:
+            # Nhãn vai trò trong ngoặc ở cuối title là bằng chứng tường minh;
+            # không suy ra vai trò từ độ dài, filename hoặc từ supplementary
+            # xuất hiện giữa một tiêu đề khoa học.
+            match = re.search(r"\s+\(\s*(?:" + phrase.pattern + r")\s*\)\s*[.:]?\s*$", visible, re.I)
         if not match:
             return None
         cursor = 0
@@ -1070,6 +1132,7 @@ class Gatherer:
         self.layout_environment_overrides = {}
         self.environment_definitions = {}
         self.literal_proof_environments = set()
+        self.literal_abstract_environments = set()
         self.encoding = {}
         self.macros = {}
         self.caption_macro_declarations = {}
@@ -1089,7 +1152,44 @@ class Gatherer:
         self.expanded_bytes = 0
         self.include_only = None
         self.packages = set()
+        self.multibib_suffixes = set()
+        self.multibib_titles = {}
+        self.bibliography_scopes = {None: set()}
+        self.multibib_resources_used = False
         self.math_aliases_used = set()
+
+    def validate_multibib_title(self, raw, chain=(), depth=0, budget=None):
+        """Chỉ chấp nhận title literal hoặc font/source wrappers đã chứng minh."""
+        if len(chain) >= 16 or depth >= 40:
+            raise ParseError("Multibib title expansion depth limit")
+        budget = [0] if budget is None else budget
+        pos = 0
+        while pos < len(raw):
+            budget[0] += 1
+            if budget[0] > 10000:
+                raise ParseError("Multibib title expansion budget exceeded")
+            if raw[pos] == "{":
+                value, pos = group(raw, pos)
+                self.validate_multibib_title(value, chain, depth + 1, budget)
+            elif raw[pos] == "\\":
+                name, pos = command(raw, pos)
+                if name in self.macros:
+                    history = self.caption_macro_declarations.get(name, [])
+                    definition = self.macros[name]
+                    if (name in chain or len(history) != 1 or not history[0]["global_preamble"]
+                            or history[0]["definition"] != definition
+                            or definition[:2] != (0, None)):
+                        raise ParseError("Unverified/redefined multibib title macro: " + name)
+                    self.validate_multibib_title(definition[2], (*chain, name), depth + 1, budget)
+                elif name in {"textbf", "textit", "emph", "textrm", "textsf", "texttt", "textsc"}:
+                    value, pos = group(raw, pos)
+                    self.validate_multibib_title(value, chain, depth + 1, budget)
+                elif name not in {"LaTeX", "TeX", " ", "\\", "&", "%", "_", "#"}:
+                    raise ParseError("Unverified multibib title command: " + name)
+            elif raw[pos] in "#$^":
+                raise ParseError("Dynamic multibib title requires execution semantics")
+            else:
+                pos += 1
 
     def record_caption_macro(self, name, kind, definition, path, scope_depth):
         # Evidence only: do not change the existing prose macro interpreter.
@@ -1257,6 +1357,43 @@ class Gatherer:
                     self.acronyms.provider(names, raw_options[1:-1] if raw_options else "")
                 out.append(text[pos:after])
                 end = after
+            elif name == "newcites" and "multibib" in self.packages and name not in self.macros:
+                if self.document_started or scope_depth or self.environment_depth:
+                    raise ParseError("Scoped/body multibib declaration requires execution semantics")
+                suffixes, start = group(text, end)
+                titles, end = group(text, start)
+                names = [value.strip() for value in suffixes.split(",")]
+                if (not names or any(not re.fullmatch(r"[A-Za-z]+", value) for value in names)
+                        or len(names) != len(set(names)) or set(names) & self.multibib_suffixes):
+                    raise ParseError("Dynamic/duplicate multibib suffix declaration")
+                # Dấu phẩy trong một nhóm title không chia danh sách. Không
+                # thực thi title; bibliography headings không thuộc cây nội dung.
+                count, cursor = 1, 0
+                while cursor < len(titles):
+                    if titles[cursor] == "{":
+                        _, cursor = group(titles, cursor)
+                    elif titles[cursor] == "\\":
+                        _, cursor = command(titles, cursor)
+                    else:
+                        count += int(titles[cursor] == ",")
+                        cursor += 1
+                if count != len(names) or not titles.strip():
+                    raise ParseError("Multibib suffix/title counts differ")
+                generated = {prefix + suffix for suffix in names
+                             for prefix in ("cite", "nocite", "bibliography", "bibliographystyle")}
+                if generated & self.macros.keys() or generated & {"bibliographystyle"}:
+                    raise ParseError("Local override conflicts with multibib declaration")
+                self.validate_multibib_title(titles)
+                self.multibib_suffixes.update(names)
+                self.multibib_titles.update({suffix: titles for suffix in names})
+                for suffix in names:
+                    self.bibliography_scopes.setdefault(suffix, set())
+                out.append(" ")
+            elif (name.startswith("bibliographystyle")
+                  and name[len("bibliographystyle"):] in self.multibib_suffixes
+                  and name not in self.macros):
+                _, end = group(text, end)
+                out.append(" ")
             elif (name == "loadglsentries" and name not in self.macros
                   and self.packages & {"glossaries", "glossaries-extra"}):
                 if self.document_started or scope_depth or self.environment_depth:
@@ -1386,7 +1523,15 @@ class Gatherer:
                     self.literal_proof_environments.add(env)
                 else:
                     self.literal_proof_environments.discard(env)
-                if (name == "newenvironment" and env not in self.local_environments) or literal_proof:
+                literal_abstract = (name == "renewenvironment" and env == "abstract"
+                                    and not self.document_started and not scope_depth and not self.environment_depth
+                                    and name not in self.macros and env not in self.layout_environment_overrides
+                                    and literal_abstract_redefinition(argc, default, before, after, self.macros, self.local_environments))
+                if literal_abstract:
+                    self.literal_abstract_environments.add(env)
+                else:
+                    self.literal_abstract_environments.discard(env)
+                if (name == "newenvironment" and env not in self.local_environments) or literal_proof or literal_abstract:
                     self.environment_definitions[env] = (argc, default, before, after)
                 else:
                     self.environment_definitions.pop(env, None)
@@ -1663,7 +1808,15 @@ class Gatherer:
                           "ifpdf", "ifluatex", "ifxetex", "IfFileExists", "InputIfFileExists",
                           "else", "fi", "import", "subimport"}:
                 raise ParseError(f"Unsupported conditional/dynamic compilation command: {name}")
-            elif name in {"bibliography", "addbibresource"}:
+            elif (name in {"bibliography", "addbibresource"}
+                  or name.startswith("bibliography")
+                  and name[len("bibliography"):] in self.multibib_suffixes
+                  and name not in self.macros):
+                if name not in {"bibliography", "addbibresource"}:
+                    if text[skip_space(text, end):skip_space(text, end) + 1] == "[":
+                        raise ParseError("Unsupported optional multibib resource syntax")
+                    self.validate_multibib_title(self.multibib_titles[name[len("bibliography"):]])
+                    self.multibib_resources_used = True
                 start = options(text, end)
                 targets, end = group(text, start)
                 for target in targets.split(","):
@@ -1680,6 +1833,8 @@ class Gatherer:
                         # the rendered list even when the original .bib is absent.
                         self.missing_bib_resources.append(dict(requested, error=str(exc)))
                     else:
+                        scope = None if name in {"bibliography", "addbibresource"} else name[len("bibliography"):]
+                        self.bibliography_scopes.setdefault(scope, set()).add(bib)
                         if bib not in self.bib_files:
                             self.bib_files.append(bib)
                 out.append(" ")

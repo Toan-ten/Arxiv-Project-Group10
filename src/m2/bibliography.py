@@ -76,6 +76,7 @@ def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_stat
     # Working dependency evidence only; exported entries/schema stay unchanged.
     dependencies = resolution_state.setdefault("strings", {}) if resolution_state is not None else None
     entry_dependencies = resolution_state.setdefault("entries", {}) if resolution_state is not None else None
+    field_dependencies = resolution_state.setdefault("entry_fields", {}) if resolution_state is not None else None
     while True:
         m = re.search(r"@([A-Za-z]+)\s*([{(])", text[pos:])
         if not m:
@@ -112,6 +113,7 @@ def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_stat
             raise ParseError("Unsafe/empty BibTeX citation key")
         fields, cursor = {}, 0
         unknown = set() if entry_dependencies is not None else unresolved_strings
+        local_fields = {} if field_dependencies is not None else None
         while cursor < len(body):
             cursor = skip_space(body, cursor)
             if body[cursor:cursor + 1] == "%":
@@ -127,11 +129,19 @@ def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_stat
             if not match:
                 raise ParseError(f"Malformed BibTeX fields for {key}: {body[cursor:cursor+40]!r}")
             field = match[1].lower()
-            value, cursor = _value(body, cursor + match.end(), strings, unknown, dependencies)
+            field_unknown = set() if local_fields is not None else unknown
+            value, cursor = _value(body, cursor + match.end(), strings, field_unknown, dependencies)
+            if local_fields is not None:
+                local_fields.setdefault(field, set()).update(field_unknown)
+                unknown.update(field_unknown)
             if field in fields and fields[field] != value:
                 raise ParseError(f"Conflicting duplicate BibTeX field {key}.{field}")
             fields[field] = value
         entries.append(_entry(key, typ, fields, body, "bibtex"))
+        if field_dependencies is not None:
+            target = field_dependencies.setdefault(key, {})
+            for field, values in local_fields.items():
+                target.setdefault(field, set()).update(values)
         if entry_dependencies is not None:
             entry_dependencies.setdefault(key, set()).update(unknown)
             if unresolved_strings is not None:
@@ -143,6 +153,8 @@ def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_stat
         if parent:
             for f, val in parent["fields"].items():
                 if f != "crossref":
+                    if field_dependencies is not None and f not in e["fields"]:
+                        field_dependencies[e["key"]][f] = set(field_dependencies.get(parent["key"], {}).get(f, ()))
                     e["fields"].setdefault(f, val)
             e.update(_entry(e["key"], e["entry_type"], e["fields"], e["raw"], "bibtex"))
     if entry_dependencies is not None:

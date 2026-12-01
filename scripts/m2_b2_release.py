@@ -13,13 +13,14 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import uuid
 
 from scripts import m2_b2_audit as audit
 from src.m2 import runner
 
-POLICY = "b2-unresolved-bibliography-v1"
+POLICY = "b2-bibliography-semantic-quarantine-v2"
 HELPERS = ("scripts/m2_b2_release.py", "scripts/m2_b2_audit.py")
 REPO = Path(__file__).resolve().parents[1]
 
@@ -74,7 +75,69 @@ def verify(manifest_path, *, allow_experimental=False):
     return m
 
 
-def bibliography_policy(payloads):
+def manual_bibliography_evidence(payload, record, source_versions=None):
+    """Flag proved reference-list shapes still present in the content tree.
+
+    This is a quarantine gate, not a bibliography reader or a completeness proof.
+    Do not infer citation keys or fields from the prose fragments.
+    """
+    nodes={n["element_id"]:n for n in payload["elements"]}
+    edges=[e for e in payload["hierarchy"] if e["version"]==record["version"]]
+    parents={e["element_id"]:e["parent_id"] for e in edges}
+    evidence=[]
+    def below(child, parent):
+        seen=set()
+        while child in parents and child not in seen:
+            seen.add(child);child=parents[child]
+            if child==parent:return True
+        return False
+    for index,edge in enumerate(edges):
+        node=nodes[edge["element_id"]]
+        if (node["kind"] not in {"heading","sentence"}
+                or (node.get("content") or "").strip().casefold() not in {"references","bibliography"}):
+            continue
+        if node["kind"]=="heading":
+            body=[nodes[e["element_id"]] for e in edges if below(e["element_id"],node["element_id"])]
+        elif index+1<len(edges) and nodes[edges[index+1]["element_id"]]["kind"] in {"description","itemize","enumerate"}:
+            target=edges[index+1]["element_id"]
+            body=[nodes[e["element_id"]] for e in edges if below(e["element_id"],target)]
+        else:
+            continue
+        visible=[n for n in body if (n.get("content") or "").strip() and n["kind"] not in {"component","heading"}]
+        if visible:
+            evidence.append(dict(version=record["version"],root_tex=record.get("root"),
+                heading_element_id=node["element_id"],body_element_ids=[n["element_id"] for n in body],
+                visible_samples=[n["content"][:300] for n in visible[:3]],
+                bibliography_files=record.get("bibliography_files",[])))
+    # A reference heading can already have been removed by the parser. Inspect
+    # the same version's active compilation path when it yielded no entries.
+    # This never reconstructs metadata and never borrows another version's data.
+    if not evidence and not record.get("bibliography_evidence") and source_versions is not None:
+        from src.m2.latex import Gatherer, command, group, skip_space, normalize, mask_literals, mask_root_inline_verbatim
+        source=source_versions[(record["arxiv_id"],record["version"])]
+        gatherer=Gatherer(source,arxiv_id=record["arxiv_id"],version=record["version"])
+        root,body=gatherer.gather()
+        if root!=record["root"]:raise ValueError("Quality source root differs from native record")
+        probe=mask_root_inline_verbatim(mask_literals(body));pos=0
+        while pos<len(probe):
+            if probe[pos]!="\\":pos+=1;continue
+            name,pos=command(probe,pos)
+            if name not in {"part","chapter","section","subsection","subsubsection","paragraph","subparagraph"}:continue
+            pos=skip_space(probe,pos);pos+=int(probe[pos:pos+1]=="*");pos=skip_space(probe,pos)
+            if probe[pos:pos+1]=="[":_,pos=group(probe,pos,"[","]")
+            title,pos=group(probe,pos)
+            if not re.fullmatch(r"references|bibliography|references and notes",normalize(title),re.I):continue
+            tail=probe[pos:].strip()
+            if tail:
+                evidence.append(dict(version=record["version"],root_tex=root,
+                    source_pattern="literal_reference_heading_without_extracted_entries",
+                    included_files=gatherer.visited,body_sha256=runner.digest(body.encode("utf8")),
+                    visible_samples=[tail[:300]],bibliography_files=record.get("bibliography_files",[])))
+                break
+    return evidence
+
+
+def bibliography_policy(payloads, *, source_versions=None):
     """Preserve all observed values, never select a winner for competing metadata.
 
     Shared canonical identity is not evidence that a year/venue/type is correct.
@@ -95,6 +158,13 @@ def bibliography_policy(payloads):
             if rec["status"]!="success":continue
             success+=1
             success_by_publication[rec["arxiv_id"]]+=1
+            manual=manual_bibliography_evidence(payload,rec,source_versions)
+            if manual:
+                unresolved.add(aid)
+                issues.append(dict(arxiv_id=aid,canonical_key="",field="manual_bibliography",status="UNRESOLVED",
+                    reason_code="MANUAL_BIBLIOGRAPHY_IN_CONTENT",
+                    reason="Reference-list content remains in elements; extraction/completeness requires review",
+                    evidence=manual))
             for entry in rec.get("bibliography_evidence",[]):
                 canonical=rec.get("citation_aliases",{}).get(entry["key"])
                 if not canonical:raise ValueError("Missing own-version canonical bibliography mapping")
@@ -214,10 +284,12 @@ def execute(corpus,output,manifest_path,*,selected_versions=None,allow_experimen
             raise ValueError("B2 native definition differs from campaign")
         checked=audit_native(attempt,rows,manifest_path,allow_experimental=allow_experimental)
         payloads=[audit.read(run_root/"papers"/d.name/"result.json")["payload"] for d in sorted({r[3] for r in rows})]
-        quality=bibliography_policy(payloads)
+        quality=bibliography_policy(payloads,source_versions={(a,v):directory/f"v{v}" for a,_,v,directory,_ in rows})
         if runner.source_fingerprint(corpus)[0]!=input_hash:raise ValueError("B2 input changed during qualification")
         result=dict(campaign=str(root),native_verified=True,parser_fingerprint=m["parser_fingerprint"],
             quality_status=quality["status"],uncertified_success_versions=quality["uncertified_success_versions"],
+            raw_success_versions=quality["native_success_versions"],
+            gate_accepted_success_versions=quality["native_success_versions"]-quality["uncertified_success_versions"],
             release_ready=quality["status"]=="CLEAR" and checked["all_versions_parsed"],
             statuses=checked["statuses"],tables=checked["tables"],experimental=True)
         publish(root/"quality.json",runner.encoded(quality))

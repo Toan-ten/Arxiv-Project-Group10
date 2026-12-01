@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 
 from .bibliography import parse_bbl, parse_bibitems, parse_bibtex, unify, _top_level_bibitems, _bbl_comments, _bbl_format
-from .latex import Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, sentences, skip_space, splice_tokens, strip_math_padding, literal_proof_redefinition
+from .latex import Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, sentences, skip_space, splice_tokens, strip_math_padding, literal_proof_redefinition, literal_abstract_redefinition
 
 
 _CITATION_RE = re.compile(r"(?:[cC]ite[a-zA-Z]*|[tT]extcite|[pP]arencite|[aA]utocite|onlinecite)")
@@ -97,6 +97,78 @@ def literal_layout_glue(value):
     """A finite dimension plus optional finite stretch/shrink; no TeX execution."""
     dim = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\s*(?:pt|em|ex|mm|cm|in|bp|pc|sp)"
     return bool(re.fullmatch(dim + r"(?:\s+plus\s+" + dim + r")?(?:\s+minus\s+" + dim + r")?", value.strip()))
+
+
+
+def literal_list_layout(text, gatherer):
+    """Only list-local spacing assignments; no counters, hooks or labels."""
+    dimensions = {"leftmargin", "rightmargin", "listparindent", "itemindent",
+                  "labelsep", "labelwidth", "topsep", "itemsep", "parsep", "partopsep"}
+    pos, assignments = 0, []
+    while (pos := skip_space(text, pos)) < len(text):
+        name, pos = command(text, pos)
+        if name in gatherer.macros:
+            raise ParseError("Local override in list setup: " + name)
+        if name in {"raggedright", "raggedleft", "centering", "normalfont", "ttfamily", "sffamily", "rmfamily",
+                    "bfseries", "itshape", "small", "footnotesize", "scriptsize", "normalsize"}:
+            assignments.append(dict(command=name))
+            continue
+        if name != "setlength":
+            raise ParseError("Unsupported list setup command: " + name)
+        target, pos = literal_length_target(text, pos)
+        value, pos = group(text, pos)
+        if target.strip().lstrip("\\") not in dimensions:
+            raise ParseError("Unsupported list setup dimension: " + target)
+        names = set(re.findall(r"\\([A-Za-z@]+)", target + value))
+        reference = bool(re.fullmatch(r"\\(?:" + "|".join(sorted(dimensions)) + r")", value.strip()))
+        if names & gatherer.macros.keys() or not (reference or literal_layout_glue(value)):
+            raise ParseError("Dynamic/overridden list setup value")
+        assignments.append(dict(target=target, value=value))
+    return assignments
+
+
+
+def literal_ieee_label_width(text, gatherer, depth=0):
+    """Measured text/math only: no citation, state, IO or unknown macro execution."""
+    if depth >= 24 or len(text) > 10000:
+        return False
+    fonts = {"underline", "overline", "mathbf", "mathrm", "mathit", "mathsf", "mathtt", "mathcal", "mathbb", "mathfrak"}
+    symbols = {"alpha", "beta", "gamma", "delta", "epsilon", "theta", "lambda", "mu", "nu", "xi", "pi", "rho", "sigma", "tau", "phi", "psi", "omega", "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Phi", "Psi", "Omega"}
+    pos = 0
+    while pos < len(text):
+        if text[pos] == "{":
+            value, pos = group(text, pos)
+            if not literal_ieee_label_width(value, gatherer, depth + 1):
+                return False
+        elif text[pos] == "\\":
+            name, pos = command(text, pos)
+            if name in gatherer.macros:
+                return False
+            if name in fonts:
+                value, pos = group(text, pos)
+                if not literal_ieee_label_width(value, gatherer, depth + 1):
+                    return False
+            elif name not in symbols:
+                return False
+        elif text[pos] not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,$_^()+*/=-":
+            return False
+        else:
+            pos += 1
+    return text.count("$") % 2 == 0
+
+
+def ieee_list_layout(text, gatherer):
+    pos = 0
+    while (pos := skip_space(text, pos)) < len(text):
+        name, pos = command(text, pos)
+        if name in gatherer.macros:
+            raise ParseError("Local override in IEEE list setup: " + name)
+        if name == "IEEEsetlabelwidth":
+            value, pos = group(text, pos)
+            if not literal_ieee_label_width(value, gatherer):
+                raise ParseError("Nonliteral IEEE list label-width argument")
+        elif name not in {"IEEEusemathlabelsep", "IEEEiedlabeljustifyc", "IEEEiedlabeljustifyl", "IEEEiedlabeljustifyr"}:
+            raise ParseError("Unsupported IEEE list setup command: " + name)
 
 
 def roman_numeral(number):
@@ -403,11 +475,39 @@ def bibliography(gatherer, body):
     citations = citation_keys(bibliography_citation_probe(body, gatherer))
     inline_keys = {e["key"] for e in entries}
     strings, unresolved_strings, resolution_state = {}, set(), {}
-    for path in gatherer.bib_files:
-        # BibTeX percentages inside a braced URL/abstract are data, not TeX comments.
-        entries.extend(parse_bibtex(gatherer.read(path, comments=False), strings,
-                                    unresolved_strings=unresolved_strings,
-                                    resolution_state=resolution_state))
+    gatherer.multibib_scoped_keys = {None: set(inline_keys)}
+    gatherer.multibib_scoped_unknown = {}
+    if gatherer.multibib_suffixes:
+        # Mỗi list có một lần chạy BibTeX riêng. @string chỉ được chia sẻ
+        # giữa các files cùng list, không lan sang bibliography khác.
+        required_fields = {"title", "author", "year", "doi", "journal", "url", "booktitle", "note"}
+        for scope, paths in gatherer.bibliography_scopes.items():
+            scope_strings, scope_state, parsed = {}, {}, []
+            for path in gatherer.bib_files:
+                if path in paths:
+                    batch = parse_bibtex(gatherer.read(path, comments=False), scope_strings,
+                                         resolution_state=scope_state)
+                    for entry in batch:
+                        entry["source_file"] = gatherer.source_label(path)
+                        entry["bibliography_scope"] = scope
+                    parsed.extend(batch)
+            gatherer.multibib_scoped_keys.setdefault(scope, set()).update(e["key"] for e in parsed)
+            unknown = {}
+            for key, fields in scope_state.get("entry_fields", {}).items():
+                tokens = set().union(*(values for field, values in fields.items() if field in required_fields))
+                tokens.update(value for value in scope_state.get("entries", {}).get(key, ())
+                              if value.startswith("crossref-needs-evidence:"))
+                if tokens:
+                    unknown[key] = tokens
+            gatherer.multibib_scoped_unknown[scope] = unknown
+            entries.extend(parsed)
+            resolution_state.setdefault("entries", {}).update(scope_state.get("entries", {}))
+    else:
+        for path in gatherer.bib_files:
+            # BibTeX percentages inside a braced URL/abstract are data, not TeX comments.
+            entries.extend(parse_bibtex(gatherer.read(path, comments=False), strings,
+                                        unresolved_strings=unresolved_strings,
+                                        resolution_state=resolution_state))
     missing = set(citations) - {"*"} - {e["key"] for e in entries}
     # An absent bibliography file may contain shared @string definitions rather
     # than entries. It is unnecessary only when every explicit key is already
@@ -442,6 +542,7 @@ def bibliography(gatherer, body):
         except ParseError as exc:
             raise ParseError(f"{gatherer.source_label(path)}: {exc}") from exc
         relative = gatherer.source_label(path)
+        gatherer.multibib_scoped_keys[None].update(e["key"] for e in rendered)
         known = {e["key"] for e in entries}
         for entry in rendered:
             entry["source_file"] = relative
@@ -451,6 +552,15 @@ def bibliography(gatherer, body):
     if needs_bbl and gatherer.missing_bib_resources and not gatherer.bbl_files:
         raise ParseError(gatherer.missing_bib_resources[0]["error"] +
                          "; no .bbl associated with document root")
+    if gatherer.multibib_resources_used:
+        # M2 không có namespace cho nhiều bibliography trong cùng version.
+        # Không để alias cuối cùng thắng nếu các danh sách định nghĩa cùng key
+        # cho metadata khác nhau; giữ lỗi thay vì tạo citation sai nguồn.
+        by_key = {}
+        for entry in entries:
+            previous = by_key.setdefault(entry["key"], entry)
+            if (previous["entry_type"], previous["fields"]) != (entry["entry_type"], entry["fields"]):
+                raise ParseError("Conflicting multibib key requires source-scoped mapping: " + entry["key"])
     controls = {entry["key"] for entry in entries if entry["entry_type"].lower()=="ieeetranbstctl"}
     gatherer.bst_control_keys = controls
     # Giữ ứng viên đã đọc từ đúng version đến khi biết citation thực sự được
@@ -505,7 +615,7 @@ class Tree:
         if kind == "figure" and not literal:
             content = self.normalize_caption_leaf(content)
         content = content if literal else normalize(content, self.aliases)
-        if not content and not root:
+        if not content and not root and kind != "item":
             return parent
         signature = kind + "\0" + content
         self.occurrences[signature] += 1
@@ -1763,6 +1873,12 @@ class Tree:
             elif name == "begin":
                 env, start = group(text, end)
                 layout_override = self.gatherer.layout_environment_overrides.get(env)
+                samepage = (env in {"samepage", "sloppy"} and env not in self.gatherer.local_environments
+                            and not {env, "end" + env} & self.gatherer.macros.keys())
+                if (env in self.gatherer.literal_abstract_environments
+                        and not literal_abstract_redefinition(
+                            *self.gatherer.environment_definitions[env], self.gatherer.macros, self.gatherer.local_environments)):
+                    raise ParseError("Local command override in literal abstract replacement")
                 if (env in self.gatherer.literal_proof_environments
                         and not literal_proof_redefinition(
                             *self.gatherer.environment_definitions[env], self.gatherer.macros)):
@@ -1783,13 +1899,13 @@ class Tree:
                         and layout_override is None):
                     # Do not let a named built-in hide a local replacement body.
                     raise ParseError("Unsupported environment: " + env)
-                if env not in {"CJK","CJK*","math"} | FONT_SIZE_ENVS | {"singlespace"}:
+                if not samepage and env not in {"CJK","CJK*","math"} | FONT_SIZE_ENVS | {"singlespace"}:
                     front_matter = False
                     flush()
                 if env not in {"verbatim", "verbatim*", "lstlisting"}:
                     start = skip_space(text, start)
                 optional_title = None
-                if env not in {"verbatim", "verbatim*"} | FONT_SIZE_ENVS | {"singlespace"} and text[start:start + 1] == "[":
+                if not samepage and env not in {"verbatim", "verbatim*"} | FONT_SIZE_ENVS | {"singlespace"} and text[start:start + 1] == "[":
                     optional_title, start = group(text, start, "[", "]")
                 if env in {"verbatim", "verbatim*", "lstlisting"}:
                     closing = r"\end{" + env + "}"
@@ -2001,6 +2117,46 @@ class Tree:
                     container = self.add("component", env, current())
                     self.layout_metadata.append(dict(environment=env, source_begin=before, source_end=after))
                     self.parse(before + "\n" + raw[cursor:] + "\n" + after, container, depth + 1)
+                elif samepage:
+                    # Kernel penalties only: splice in the same parse context so
+                    # sentence boundaries and headings survive beyond the wrapper.
+                    self.layout_metadata.append(dict(environment=env))
+                    text = splice_tokens(text, pos, raw, end)
+                    continue
+                elif env in {"list", "trivlist"}:
+                    if env in self.gatherer.local_environments or {env, "end" + env} & self.gatherer.macros.keys() or optional_title is not None:
+                        raise ParseError("Unverified/local kernel list semantics: " + env)
+                    cursor, setup = 0, []
+                    if env == "list":
+                        label, cursor = group(raw, cursor)
+                        settings, cursor = group(raw, cursor)
+                        if label.strip():
+                            raise ParseError("Nonempty kernel list label requires label rendering semantics")
+                        setup = literal_list_layout(settings, self.gatherer)
+                    container = self.add("description", env, current())
+                    self.layout_metadata.append(dict(environment=env, setup=setup))
+                    self.items(raw[cursor:], container, depth + 1)
+                elif env in {"IEEEdescription", "IEEEitemize", "IEEEenumerate"} and (
+                        self.gatherer.document_class in {"IEEEtran", "IEEEtai", "ieeecolor"}
+                        or "IEEEtrantools" in self.gatherer.packages):
+                    if env in self.gatherer.local_environments or {env, "end" + env} & self.gatherer.macros.keys():
+                        raise ParseError("Locally redefined IEEE list requires execution semantics")
+                    ieee_list_layout(optional_title or "", self.gatherer)
+                    container = self.add({"IEEEdescription":"description", "IEEEitemize":"itemize", "IEEEenumerate":"enumerate"}[env], env, current())
+                    self.layout_metadata.append(dict(environment=env, setup=optional_title))
+                    self.items(raw, container, depth + 1)
+                elif env in {"dmath", "dmath*", "dgroup", "dgroup*"} and "breqn" in self.gatherer.packages:
+                    if (env in self.gatherer.local_environments or {env, "end" + env} & self.gatherer.macros.keys()
+                            or optional_title is not None):
+                        raise ParseError("Unsupported/local breqn environment semantics: " + env)
+                    if re.search(r"\\(?:condition|dsuspend|enddsuspend|dintertext)\b", raw):
+                        raise ParseError("Breqn content command requires dedicated interpretation")
+                    self.layout_metadata.append(dict(environment=env))
+                    if env.startswith("dgroup"):
+                        container = self.add("component", env, current())
+                        self.parse(raw, container, depth + 1)
+                    else:
+                        self.add("block_formula", r"\begin{equation}" + raw.strip() + r"\end{equation}", current())
                 elif env == "restatable":
                     if env in self.gatherer.local_environments or "thm-restate" not in self.gatherer.packages:
                         raise ParseError("Unverified restatable package/environment declaration")
@@ -2136,13 +2292,18 @@ class Tree:
                         raise ParseError("Unsupported/local template content environment: " + env)
                     container = self.add("component", env, current())
                     self.parse(raw, container, depth + 1)
-                elif (env in {"keyword", "keywords"} and (
+                elif (env == "IEEEkeywords" and self.gatherer.document_class in {"IEEEtran", "IEEEtai", "ieeecolor"}
+                      or env in {"keyword", "keywords"} and (
                       self.gatherer.document_class in {"elsarticle", "IEEEtran", "ceurart", "mnras", "cas-dc", "cas-sc", "interact", "l4dc2025", "autart", "imsart", "siamltex", "siamart1116", "JFM-FLM_Au", "ifacconf"}
                       or env == "keywords" and (
                           self.gatherer.packages & {"spconf", "jmlr2e"}
                           or self.gatherer.document_class in SIAM_ARTICLE_CLASSES))):
-                    if optional_title is not None or env in self.gatherer.local_environments:
+                    if optional_title is not None:
+                        raise ParseError("Unsupported keyword environment optional argument: " + env)
+                    if env in self.gatherer.local_environments:
                         raise ParseError("Unsupported/local keyword environment semantics: " + env)
+                    if env == "IEEEkeywords" and {env, "end" + env} & self.gatherer.macros.keys():
+                        raise ParseError("Locally redefined IEEE keyword environment")
                     container = self.add("component", "keywords", current())
                     self.keyword_depth += 1
                     try:
@@ -2258,6 +2419,22 @@ class Tree:
                     # complete wrapper/body as a figure; never discard it as
                     # a navigation table of contents or ordinary page layout.
                     self.add("figure", r"\begin{tocentry}" + raw + r"\end{tocentry}", current())
+                elif env == "longtable*" and "longtable" in self.gatherer.packages and self.gatherer.packages & {"ltcaption", "caption"}:
+                    if (env in self.gatherer.local_environments or {env, "end" + env} & self.gatherer.macros.keys()
+                            or optional_title is not None and optional_title.strip() not in {"l", "c", "r"}):
+                        raise ParseError("Unsupported/local longtable* semantics")
+                    group(raw, 0)  # Mandatory balanced column specification.
+                    probe = mask_root_inline_verbatim(mask_literals(raw))
+                    cursor = 0
+                    while cursor < len(probe):
+                        if probe[cursor] != "\\":
+                            cursor += 1
+                            continue
+                        token, cursor = command(probe, cursor)
+                        if token == "caption" and probe[skip_space(probe, cursor):skip_space(probe, cursor) + 1] != "*":
+                            raise ParseError("Numbered caption is invalid in ltcaption longtable*")
+                    self.layout_metadata.append(dict(environment=env, placement=optional_title))
+                    self.add("figure", raw, current())
                 elif env in FIGURE_ENVS:
                     self.add("figure", raw, current(), acronym_float=env in {"figure", "figure*", "table", "table*", "SCfigure"})
                 elif env == "inparaenum" and "paralist" in self.gatherer.packages:
@@ -3760,6 +3937,12 @@ class Tree:
             # parsing; arbitrary text/macros are not silently discarded.
             cursor = 0
             while (cursor := skip_space(prefix, cursor)) < len(prefix):
+                if prefix[cursor] == "{":
+                    value, stop = group(prefix, cursor)
+                    if re.fullmatch(r"[{}\s]*", value):
+                        cursor = stop
+                        continue
+                    raise ParseError("Unsupported nonempty group before first list item")
                 if prefix[cursor] != "\\":
                     raise ParseError("Unsupported text before first list item")
                 name, cursor = command(prefix, cursor)
@@ -3795,6 +3978,47 @@ class Tree:
                 label, start = group(text, start, "[", "]")
             item = self.add("item", label, parent)
             self.parse(text[start:stop], item, depth)
+
+
+def validate_multibib_citations(gatherer, nodes):
+    """Giữ evidence đúng list sau khi macro đã sinh citation source keys."""
+    if not gatherer.multibib_suffixes:
+        return
+    for node in nodes:
+        text = mask_root_inline_verbatim(mask_literals(node["content"] or ""))
+        pos = 0
+        while pos < len(text):
+            if text[pos] != "\\":
+                pos += 1
+                continue
+            name, end = command(text, pos)
+            if not (_CITATION_RE.fullmatch(name) or name == "nocite"):
+                pos = end
+                continue
+            start = end + int(text[end:end + 1] == "*")
+            start = options(text, options(text, start))
+            _, after = group(text, start)
+            keys = set(citation_keys(text[pos:after]))
+            if "*" in keys:
+                raise ParseError("Multibib wildcard requires source-scoped bibliography selection")
+            scope = None
+            for suffix in sorted(gatherer.multibib_suffixes, key=len, reverse=True):
+                if name == "cite" + suffix:
+                    scope = suffix
+                    break
+                if name.endswith(suffix) and name[:-len(suffix)] in {
+                        "citet", "citep", "citealt", "citealp", "citeauthor", "citeyear", "citeyearpar", "Cite", "Citet"}:
+                    raise ParseError("Unsupported multibib citation form: " + name)
+            missing = keys - gatherer.multibib_scoped_keys.get(scope, set())
+            if missing:
+                raise ParseError("Cited bibliography entries unavailable in multibib list "
+                                 + (scope or "default") + ": " + ", ".join(sorted(missing)))
+            unknown = gatherer.multibib_scoped_unknown.get(scope, {})
+            unresolved = set().union(*(unknown.get(key, set()) for key in keys))
+            if unresolved:
+                raise ParseError("Unresolved BibTeX strings in multibib list "
+                                 + (scope or "default") + ": " + ", ".join(sorted(unresolved)))
+            pos = after
 
 
 def error_origin(message, gatherer):
@@ -3861,6 +4085,7 @@ def _prepare_version(aid, version, path):
             tree.parse(body)
             # Macro expansion can reveal citations absent from the literal body.
             # Never certify a tree whose cited keys lack bibliography evidence.
+            validate_multibib_citations(gatherer, tree.nodes)
             expanded_citations = {key for node in tree.nodes for key in citation_keys(node["content"])}
             used = expanded_citations - {"*"}
             # An unused entry cannot make a missing string library mandatory.

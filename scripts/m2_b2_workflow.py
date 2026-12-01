@@ -310,10 +310,15 @@ def snapshot(ctx,requested,verified,label,stop_reason=None):
         for record in attempt["versions_detail"]:
             r={k:record.get(k) for k in ["arxiv_id","version","status","root","error","error_origin","bibliography_status"]}
             r.update(cohort=row["number"],bibliography_quality="UNRESOLVED" if r["arxiv_id"] in unresolved else "CLEAR")
+            r["acceptance_status"]=("RAW_SUCCESS_QUARANTINED" if r["arxiv_id"] in unresolved else
+                "AUDIT_AND_QUALITY_GATES_PASSED") if r["status"]=="success" else (
+                "EMPTY_NO_TEX" if r["status"]=="empty_no_tex" else "NOT_PARSED")
             versions.append(r);grouped[r["arxiv_id"]].append(r)
         for aid,recs in grouped.items():
             counts=Counter(r["status"] for r in recs)
             papers.append(dict(cohort=row["number"],arxiv_id=aid,versions=len(recs),success=counts["success"],
+                gate_accepted_success=sum(r["acceptance_status"]=="AUDIT_AND_QUALITY_GATES_PASSED" for r in recs),
+                quarantined_success=sum(r["acceptance_status"]=="RAW_SUCCESS_QUARANTINED" for r in recs),
                 parse_error=counts["parse_error"],all_versions_processed=all(r["status"] in {"success","empty_no_tex"} for r in recs),
                 any_success=bool(counts["success"]),bibliography_quality="UNRESOLVED" if aid in unresolved else "CLEAR"))
     versions.sort(key=lambda r:(r["cohort"],r["arxiv_id"],r["version"]))
@@ -324,6 +329,12 @@ def snapshot(ctx,requested,verified,label,stop_reason=None):
     summary=dict(workflow=WORKFLOW,parser_fingerprint=ctx["candidate"]["parser_fingerprint"],parser_base_commit=ctx["candidate"]["base_commit"],
         production_release_commit=None,experimental=True,requested_cohorts=numbers,completed_cohorts=[r["number"] for r in done],
         processing_status="COMPLETE" if complete else "PARTIAL",stop_reason=stop_reason,papers=len(papers),versions=count,statuses=statuses,
+        raw_success_versions=statuses.get("success",0),
+        gate_accepted_success_versions=sum(r["acceptance_status"]=="AUDIT_AND_QUALITY_GATES_PASSED" for r in versions),
+        quarantined_success_versions=sum(r["acceptance_status"]=="RAW_SUCCESS_QUARANTINED" for r in versions),
+        acceptance_definition="strict native audit plus publication quality CLEAR; not an exhaustive human semantic review",
+        success_rate_definition="raw parser success; includes quarantined versions; not accepted recovery",
+        parquet_use="working_unfiltered_not_a_certified_release",
         eligible_versions=eligible,success_rate_versions=statuses.get("success",0)/count if count else None,
         success_rate_eligible=statuses.get("success",0)/eligible if eligible else None,
         success_rate_papers=sum(p["all_versions_processed"] for p in papers)/len(papers) if papers else None,
@@ -375,9 +386,9 @@ def snapshot(ctx,requested,verified,label,stop_reason=None):
         (stage/name).write_bytes(runner.encoded(value))
     flat={k:v for k,v in summary.items() if not isinstance(v,(list,dict))}
     (stage/"benchmark_summary.csv").write_bytes(csv_bytes([flat],list(flat)))
-    vcols=["cohort","arxiv_id","version","status","root","error","error_origin","bibliography_status","bibliography_quality"]
+    vcols=["cohort","arxiv_id","version","status","root","error","error_origin","bibliography_status","bibliography_quality","acceptance_status"]
     (stage/"version_results.csv").write_bytes(csv_bytes(versions,vcols))
-    (stage/"paper_results.csv").write_bytes(csv_bytes(papers,["cohort","arxiv_id","versions","success","parse_error","all_versions_processed","any_success","bibliography_quality"]))
+    (stage/"paper_results.csv").write_bytes(csv_bytes(papers,["cohort","arxiv_id","versions","success","gate_accepted_success","quarantined_success","parse_error","all_versions_processed","any_success","bibliography_quality"]))
     (stage/"m2_errors.csv").write_bytes(csv_bytes(errors,vcols))
     (stage/"error_statistics.csv").write_bytes(csv_bytes(stats,["status","cause","versions","publications","cohorts"]))
     checksums={p.relative_to(stage).as_posix():audit.sha(p) for p in stage.rglob("*") if p.is_file()}

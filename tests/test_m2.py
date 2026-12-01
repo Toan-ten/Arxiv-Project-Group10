@@ -1488,36 +1488,37 @@ class M2Tests(unittest.TestCase):
         self.assertIn("Unsupported environment: credits",
                       rejected["versions"][0]["error"] or "")
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-        reason="Source acronym forms are not integrated: active-definition validation and first-use/reset/scope semantics are unimplemented.")
     def test_acro_declarations_expand_forms(self):
         source = (r"\documentclass{article}\usepackage{acro}"
                   r"\DeclareAcronym{ny}{short=NY, long=New York, short-plural=s, long-plural=s}"
                   r"\begin{document}"
                   r"\ac{ny} and \acs{ny} and \acl{ny}. "
-                  r"\acp{ny}.\end{document}")
+                  r"\acp{ny}. \acreset{ny}\acp{ny}.\end{document}")
         result = self.parse({"main.tex": source})
         self.assertEqual(result["versions"][0]["status"], "success", result["versions"])
         content = " ".join(n["content"] for n in result["elements"])
         self.assertIn("New York (NY)", content)
         self.assertIn("New Yorks (NYs)", content)
+        self.assertEqual([n["content"] for n in result["elements"] if n["kind"] == "sentence"],
+                         ["New York (NY) and NY and New York.", "NYs.", "New Yorks (NYs)."])
         self.assertIn("NY", content)
         self.assertIn("New York", content)
 
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-        reason="Glossary expansion is not integrated: first-use/reset/scope semantics and active declaration validation are unimplemented.")
     def test_glossaries_acronyms_expand_forms(self):
         source = (r"\documentclass{article}\usepackage{glossaries}"
                   r"\newacronym[longplural={machine learning models}, shortplural={MLs}]"
                   r"{mlm}{ML}{machine learning model}"
                   r"\begin{document}\gls{mlm} and \acrshort{mlm} and \acrlong{mlm}. "
-                  r"\glspl{mlm}.\end{document}")
+                  r"\glspl{mlm}. \glsreset{mlm}\glspl{mlm}.\end{document}")
         result = self.parse({"main.tex": source})
         self.assertEqual(result["versions"][0]["status"], "success", result["versions"])
         content = " ".join(n["content"] for n in result["elements"])
         self.assertIn("machine learning model (ML)", content)
         self.assertIn("machine learning models (MLs)", content)
+        self.assertEqual([n["content"] for n in result["elements"] if n["kind"] == "sentence"],
+                         ["machine learning model (ML) and ML and machine learning model.", "MLs.",
+                          "machine learning models (MLs)."])
         self.assertIn("ML", content)
         self.assertIn("machine learning model", content)
 
@@ -3701,8 +3702,12 @@ class M2Tests(unittest.TestCase):
     def test_batch01_ac_without_first_use_semantics_remains_explicit_error(self):
         r = self._batch01_parse(r"\ac{TM} After.",
             preamble=r"\usepackage{acronym}\begin{acronym}\acro{TM}{Tsetlin Machine}\end{acronym}")
-        self.assertEqual(r["versions"][0]["status"],"parse_error")
-        self.assertEqual(r["versions"][0]["error"],r"Unsupported prose command: \ac")
+        # Historical test name retained: B2 now has provider-specific first-use
+        # semantics for a literal definition. Undefined/ambiguous forms stay guarded.
+        self.assertEqual(r["versions"][0]["status"], "success", r["versions"])
+        content = " ".join(node["content"] or "" for node in r["elements"])
+        self.assertIn("Tsetlin Machine (TM) After.", content)
+        self.assertNotIn(r"\ac{TM}", content)
 
     def test_batch01_new_commands_keep_versioned_hierarchy_and_shared_content(self):
         source = r"\documentclass{revtex4-2}\begin{document}\baselineskip=12pt\pagenumbering{arabic}\section{Intro}Shared.\twocolumngrid\[a=b\]After.\end{document}"
