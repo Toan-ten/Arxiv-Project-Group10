@@ -720,7 +720,12 @@ def test_s5_bbl_byte_decoding_and_source_provenance(tmp_path):
         ("3", "not_converted", "0"),
     ]
     v1_ev = res["versions_detail"][0]["bibliography_evidence"][0]
-    assert v1_ev["authors"] == ["André"]
+    # The rendered_newblock author rule is suppressed by the measured precision
+    # gate, so the cp1252-decoded name must survive as evidence, not as a value.
+    authors_proof = v1_ev["field_evidence"]["authors"]
+    assert v1_ev["authors"] is None
+    assert authors_proof["rejected_value"] == ["André"]
+    assert authors_proof["suppressed"] == "holdout_precision_below_0.95"
     assert v1_ev["source_provenance"] == {"encoding": "cp1252", "sha256": _sha256(cp1252_bbl)}
     assert res["versions_detail"][0]["encodings"]["main.bbl"] == "cp1252"
     v2_ev = res["versions_detail"][1]["bibliography_evidence"][0]
