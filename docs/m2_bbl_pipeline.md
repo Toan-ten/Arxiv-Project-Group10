@@ -150,3 +150,22 @@ Phiên bản thuộc **Nhóm A** khi có tệp `.bbl` (ở layout `corpus` trong
 - **Không đủ điều kiện / mơ hồ / lỗi**: nhiều `.bbl` không khớp duy nhất stem root, thiếu bằng chứng artifact, lỗi toàn vẹn hoặc `parse_bbl` từ chối đều giữ `parse_error` / `input_error` và ghi `not_converted`, không phỏng đoán.
 
 Mỗi lượt `runner.run` ghi nguyên tử tệp `bbl_conversion_notes.csv` (mỗi phiên bản Nhóm A đúng một dòng, không nhân đôi khi resume) với các cột `arxiv_id, version, bbl_path, bbl_sha256, source_layout, status, entries, reason`, trong đó `source_layout` là `corpus|artifact` và `status` là `converted|bbl_fallback|not_converted`.
+
+### Điều phối Nhóm A theo cohort cho cả 4 thành viên
+
+Module `src/m2/bbl_qa.py` và CLI `scripts/run_m2_bbl_qa.py` (cùng notebook Colab mỏng `notebooks/m2/m2_bbl_qa_convert.ipynb`) điều phối quy trình cho cả 200 cohort theo `config/group10_id_ranges.json`:
+
+```bash
+python -m scripts.run_m2_bbl_qa \
+  --source 24120010=/duong/dan/24120010/archives \
+  --source 24120035=/duong/dan/24120035/archives \
+  --source 24120232=/duong/dan/24120232/archives \
+  --source 24120260=/duong/dan/24120260/input \
+  --output /duong/dan/ket-qua-bbl-qa \
+  --scratch /duong/dan/scratch
+```
+
+- Có thể lọc phạm vi bằng `--cohorts` (ví dụ `1,51,101-102`) và `--limit-cohorts`.
+- Với mỗi cohort, pipeline bỏ qua tệp `.lock`, kiểm tra triplet và SHA-256 trước khi giải nén vào `scratch`, xóa sạch `scratch` của cohort ngay sau khi xong, xác định các phiên bản Nhóm A bằng quét nguồn nhẹ rồi chỉ chạy `runner.run(..., selected_versions=...)` trên nhóm này. Cohort lỗi hoặc thiếu tệp/SHA bị đánh dấu `blocked` và chạy tiếp cohort khác.
+- Checkpoint `qa_checkpoint.json` theo `(MSSV, cohort)` lưu fingerprint đầu vào, mã `src/m2/*.py` và checksum đầu ra để lượt chạy lại bỏ qua cohort đã xong.
+- Tổng hợp nhóm được ghi nguyên tử tại `<output>/<MSSV>/summary.json`, `<output>/group/bbl_conversion_notes.csv` (bổ sung cột `mssv`), `<output>/group/group_summary.json` và `<output>/group/jupyter_book_note_vi.md`.
