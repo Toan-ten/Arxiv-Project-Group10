@@ -96,6 +96,14 @@ def parse_harvard(text: str) -> list[dict]:
         fields = {"author": " and ".join(author_parts), "year": year}
         if title:
             fields["title"] = title[1].strip(" .")
+        else:
+            blocks = re.split(r"\\newblock\b", raw)
+            second = blocks[1].strip() if len(blocks) > 1 else ""
+            if second.startswith("{"):
+                content, stop = group(second, 0)
+                if (not second[stop:].strip(" .\n")
+                        and re.match(r"\\(?:em|it)\s+", content)):
+                    fields["title"] = content
         entry = _entry(key, "misc", fields, body[begin:stop] + raw, "harvard_bbl")
         entry["field_methods"] = {"author": "harvarditem", "year": "harvarditem",
                                   "title": "rendered_quote" if title else "missing"}
@@ -233,7 +241,7 @@ def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
             methods[field] = method
             source_values[field] = original
 
-    title = _command_values(raw, "showarticletitle") or _command_values(raw, "batitle")
+    title = _command_values(raw, "showarticletitle") or _command_values(raw, "batitle") or _command_values(raw, "bctitle") or _command_values(raw, "btitle")
     if title:
         assign("title", title[0], "publisher_macro" if r"\batitle" in raw else "labelled_macro")
     for source, target in (("bjtitle", "journal"), ("byear", "year"),

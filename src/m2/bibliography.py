@@ -365,7 +365,7 @@ def _rendered_year(raw: str, title: str = "") -> str | None:
     return unique(terminal)
 
 
-def parse_bibitems(body: str) -> list[dict]:
+def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
     """Read top-level bibitems from an already selected bibliography body."""
     matches = _top_level_bibitems(body)
     entries = []
@@ -374,9 +374,14 @@ def parse_bibitems(body: str) -> list[dict]:
         # newblock và cặp nháy có venue là hai ranh giới trường độc lập.
         blocks = re.split(r"\\newblock\b", raw)
         fields = {}
+        terminal_disambiguation = None
         if len(blocks) >= 2:
             first, second = blocks[0].strip(), blocks[1].strip()
             year_in_first = re.search(r"(?<!\d)(?:18|19|20)\d{2}(?!\d)", first)
+            terminal_disambiguation = re.fullmatch(
+                r"(.+?)\s+\((?:18|19|20)\d{2}\{?\\natexlab\{[A-Za-z]\}\}?\)\.?", first, re.S)
+            if terminal_disambiguation:
+                fields["author"] = terminal_disambiguation[1].strip(" .\n")
             if first and (not year_in_first or re.search(r"(?:18|19|20)\d{2}[a-z]?\)?(?:\s*(?:\\natexlab\{[A-Za-z]?\}|\{\\natexlab\{[A-Za-z]?\}\}))?\.?\s*$", first)):
                 fields["author"] = first.strip(" .\n")
             if second.startswith(r"\href"):
@@ -394,7 +399,51 @@ def parse_bibitems(body: str) -> list[dict]:
             if second and not re.match(r"\\(?:url|href|path|doi)\b|In\s+\\?emph\b", second):
                 fields["title"] = re.sub(
                     r",\s*(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+)?"
-                    r"(?:18|19|20)\d{2}\.?\s*$", "", second).strip(" .\n")
+                    r"(?:18|19|20)\d{2}(?:[a-z]|\{?\\natexlab\{[A-Za-z]\}\}?)?\.?\s*$", "", second).strip(" .\n")
+        # Kiểu author (year) title dùng newblock đầu tiên cho venue.
+        # Ranh giới năm có ngoặc chứng minh vị trí title, không suy từ S2.
+        dated_title = re.fullmatch(
+            r"(.+?)\s+\(((?:18|19|20)\d{2})(?:[a-z]|\{?\\natexlab\{[A-Za-z]\}\}?)?\)\s+(.+)",
+            blocks[0].strip(), re.S)
+        if dated_title:
+            person = r"[A-ZÀ-ÖØ-Þ][\w'’.-]*(?:[ -][A-ZÀ-ÖØ-Þ][\w'’.-]*)*,\s*(?:[A-Z]\.\s*){1,4}"
+            people = person + r"(?:(?:,\s*(?:and\s+)?|\s+(?:and|&)\s+)" + person + r")*"
+            try:
+                rendered_people = title_plain(dated_title[1]) or ""
+            except ParseError:
+                rendered_people = ""  # Một đoạn venue có năm không phải vùng tên người.
+            if not re.fullmatch(people, rendered_people):
+                dated_title = None
+        if dated_title:
+            fields["author"] = dated_title[1].strip(" .\n")
+            fields["title"] = dated_title[3].strip(" .\n")
+        elif len(blocks) >= 2 and "author" not in fields:
+            fields.pop("title", None)
+        if "title" in fields:
+            rendered_title = title_plain(fields["title"]) or ""
+            metadata_only = (re.match(r"(?i)^(?:arxiv\s*:|doi\s*:|https?://|www\.|URL\s*:|available\s+(?:at|online)\b)", rendered_title)
+                             or re.match(r"\\(?:doarXiv|doi|urlprefix|url|pathdoi)\b", rendered_title)
+                             or re.fullmatch(r"[\d\W]+", rendered_title))
+            if metadata_only:
+                fields.pop("title", None)
+        # Trường đã có nhãn nhưng thiếu title không biến container/volume thành title.
+        if re.search(r"\\bibinfo\s*\{", raw) and not re.search(r"\\bibinfo\s*\{title\}", raw):
+            fields.pop("title", None)
+        # Chỉ đọc vùng tên trước năm có ngoặc; phần title/venue chưa có ranh giới vẫn trống.
+        if "author" not in fields:
+            prefix_year = re.match(r"^(.+?)\s+\((?:18|19|20)\d{2}(?:[a-z]|\{?\\natexlab\{[A-Za-z]\}\}?)?\)", blocks[0].strip(), re.S)
+            if prefix_year:
+                try:
+                    candidate_people = title_plain(prefix_year[1]) or ""
+                except ParseError:
+                    candidate_people = ""
+                truncated = bool(re.search(r",?\s*et\s*al\.?\s*$", candidate_people, re.I))
+                candidate_people = re.sub(r",?\s*et\s*al\.?\s*$", "", candidate_people, flags=re.I)
+                people = [v.strip() for v in re.split(r",\s*(?:and\s+)?|\s+(?:and|&)\s+", candidate_people)]
+                surname_initials = r"[A-ZÀ-ÖØ-Þ][\w'’.-]+(?:[ -][A-ZÀ-ÖØ-Þ][\w'’.-]+)*\s+(?:[A-Z]{1,4}|(?:[A-Z]\.\s*){1,4})"
+                if (people and all(re.fullmatch(surname_initials, v) for v in people)
+                        and (len(people) > 1 or "." in people[0])):
+                    fields["author"] = " and ".join(people)
         quoted = _quoted_bibitem_fields(raw)
         fields.update(quoted)
         doi = re.search(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", raw)
@@ -410,6 +459,10 @@ def parse_bibitems(body: str) -> list[dict]:
             fields.pop("title", None)
             fields.pop("author", None)
         entry = _entry(key, "misc", fields, raw, "bibitem_conservative")
+        if terminal_disambiguation:
+            entry["field_methods"] = {"authors": "rendered_author_year_suffix"}
+        if dated_title:
+            entry["field_methods"] = {"title": "rendered_author_year_title", "authors": "rendered_author_year_title"}
         if quoted:
             entry["field_methods"] = {"title": "rendered_quote", "authors": "rendered_quote_prefix"}
         if year:
@@ -418,6 +471,9 @@ def parse_bibitems(body: str) -> list[dict]:
             # Inline thebibliography can contain the exact same labelled BBL
             # records as a separate file. Reuse its field reader, not a guess.
             _explicit_bibinfo(entry)
+            from .bbl_formats import enrich_entry
+            entry = enrich_entry(entry)
+        if enriched and re.search(r"\\(?:batitle|bctitle|btitle|bauthor|byear|APAC[A-Za-z]+)\b", raw):
             from .bbl_formats import enrich_entry
             entry = enrich_entry(entry)
         entries.append(entry)

@@ -370,9 +370,9 @@ def bibliography(gatherer, body):
             raw = "".join(rewritten)
         raw = bibliography_groups(raw, gatherer)
         if re.search(r"\\(?:if[a-zA-Z]*|expandafter|else|fi)\b", raw):
-            entries.extend(parse_bbl(r"\begin{thebibliography}{99}" + raw + r"\end{thebibliography}"))
+            entries.extend(parse_bbl(r"\begin{thebibliography}{99}" + raw + r"\end{thebibliography}", enriched=True))
         else:
-            entries.extend(parse_bibitems(raw))
+            entries.extend(parse_bibitems(raw, enriched=True))
         body = body[:match.start()] + "\n" + body[end:]
     if ("natbib" in gatherer.packages or (gatherer.document_class or "").startswith("revtex")
             or gatherer.document_class == "aa"):
