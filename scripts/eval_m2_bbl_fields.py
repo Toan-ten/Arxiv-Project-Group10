@@ -58,48 +58,146 @@ def style(raw):
 
 
 def norm_text(value):
+    """Chuẩn hóa văn bản TeX; giữ nguyên lệnh và nhóm mang nghĩa trong math."""
     if value is None:
         return None
+    value = str(value)
+    maths = []
+    def protect(match):
+        content = match[0]
+        if content.startswith(r'\('):
+            content = '$' + content[2:-2] + '$'
+        token = 'BBLEVALMATHPLACEHOLDER' + str(len(maths)) + 'END'
+        maths.append(content)
+        return token
+    # Không đưa math qua title_plain: nhóm/lệnh/font/case toán giữ nguyên.
+    value = re.sub(r'(?<!\\)\$(?:\\.|[^$])*\$|\\\((?:\\.|[^\\])*?\\\)', protect, value)
     try:
-        value = title_plain(str(value)) or ''
-    except Exception:
-        value = str(value)
-    value = unicodedata.normalize('NFC', value).replace('{', '').replace('}', '')
-    value = re.sub(r'\\(?:[A-Za-z@]+|.)', '', value)
-    return re.sub(r'\s+', ' ', value).strip(' \t\n.,').casefold() or None
+        value = title_plain(value) or ''
+    except ValueError:
+        pass
+    for index, content in enumerate(maths):
+        value = value.replace('BBLEVALMATHPLACEHOLDER' + str(index) + 'END', content)
+    value = unicodedata.normalize('NFC', value).strip()
+    for left, right in (("``", "''"), ('“', '”')):
+        unpunctuated = value.rstrip('.,;:!?')
+        if unpunctuated.startswith(left) and unpunctuated.endswith(right):
+            value = unpunctuated[len(left):-len(right)]
+            break
+    value = re.sub(r'\s+', ' ', value).strip().rstrip('.,;:!?').strip()
+    pieces = re.split(r'(\$(?:\\.|[^$])*\$)', value)
+    return ''.join(piece if index % 2 else piece.casefold() for index, piece in enumerate(pieces)) or None
 
 
 def norm_name(value):
-    """Đổi thứ tự tên BibTeX, so chữ đầu tên và giữ token họ."""
-    value = norm_text(value) or ''
-    chunks = [v.strip() for v in value.split(',')]
+    try:
+        display = unicodedata.normalize('NFC', title_plain(str(value)) or '')
+    except ValueError:
+        display = str(value)
+    if (norm_text(display) or '').replace('.', '') in {'et al', 'others'}:
+        return ('others', '')
+    chunks = [v.strip() for v in display.split(',')]
     if len(chunks) >= 2:
         family, given = chunks[0], chunks[-1]
     else:
-        words = value.split()
+        words = display.split()
         if len(words) < 2:
-            return value
-        # Giữ thành tố họ trong cả hai cách in tên.
+            return (norm_text(display) or '', '')
         split = len(words) - 1
-        while split > 0 and words[split - 1] in {'de', 'van', 'von', 'der', 'den', 'del', 'da', 'di', 'la', 'le'}:
+        while split > 0 and words[split - 1].casefold() in {'de', 'van', 'von', 'der', 'den', 'del', 'da', 'di', 'la', 'le'}:
             split -= 1
         family, given = ' '.join(words[split:]), ' '.join(words[:split])
-    initials = ''.join(p[0] for p in re.findall(r'[^\W\d_]+', given))
-    return (family, initials)
+    # JW là hai chữ viết tắt; Ng là một tên riêng. Giữ case đến bước này.
+    initials = ''.join(word if word.isupper() and len(word) <= 4 and not re.search(r'[AEIOU]', word)
+                       else word[0] for word in re.findall(r'[^\W\d_]+', given))
+    return ((norm_text(family) or '').strip(' .'), initials.casefold())
 
 
 def normalized(field, value):
     if field == 'entry_type' and value in (None, 'misc'):
-        return None  # misc biểu thị chưa đủ bằng chứng suy loại.
+        return None
     if field == 'authors':
         return [norm_name(v) for v in value] if value else None
-    return norm_text(value)
+    text = norm_text(value)
+    if field == 'doi' and text:
+        text = re.sub(r'^(?:https?://(?:dx\.)?doi\.org/+|doi:\s*|/+(?=10\.))', '', text)
+    return text
 
 
-def freeze(inputs, gold_dir):
+def compare(field, expected, actual, *, truncated=False):
+    """So họ theo thứ tự và chữ đầu tên; báo riêng danh sách khớp tiền tố."""
+    if field == 'authors':
+        def expand(values):
+            expanded = []
+            for value in values or []:
+                display = norm_text(value) or ''
+                marker = re.search(r'(?i)(?:,?\s+)?\bet\s+al\.?\s*$', display)
+                if marker:
+                    if display[:marker.start()].strip(' ,'):
+                        expanded.append(display[:marker.start()].strip(' ,'))
+                    expanded.append('others')
+                else:
+                    expanded.append(value)
+            return expanded or None
+        expected, actual = expand(expected), expand(actual)
+    raw_actual = actual
+    expected, actual = normalized(field, expected), normalized(field, actual)
+    if expected is None or actual is None:
+        return False, False
+    if field != 'authors':
+        return expected == actual, False
+    sentinel = lambda name: name[0].replace('.', '').strip() in {'others', 'et al'}
+    exp_cut, act_cut = any(map(sentinel, expected)), any(map(sentinel, actual))
+    expected = [name for name in expected if not sentinel(name)]
+    actual_displays = [norm_text(value) or '' for value, name in zip(raw_actual, actual) if not sentinel(name)]
+    actual = [name for name in actual if not sentinel(name)]
+    prefix = exp_cut or act_cut or truncated
+    length_ok = bool(expected and actual) and (len(expected) == len(actual)
+        or len(actual) < len(expected) and (act_cut or truncated)
+        or len(expected) < len(actual) and exp_cut)
+    def person_matches(exp, act, display):
+        ef, ei = exp
+        af, ai = act
+        if af != ef and ',' not in display and display.endswith(' ' + ef):
+            af, ai = norm_name(ef + ', ' + display[:-len(ef)].strip())
+        initials = lambda v: ''.join(c for c in unicodedata.normalize('NFD', v) if not unicodedata.combining(c)).translate(str.maketrans({'ł': 'l', 'ø': 'o'}))
+        ei, ai = initials(ei), initials(ai)
+        return ef == af and (not ei or not ai or ei.startswith(ai) or ai.startswith(ei))
+    same = length_ok and all(person_matches(exp, act, display) for exp, act, display in zip(expected, actual, actual_displays))
+    return same, same and (prefix or len(expected) != len(actual))
+
+
+def source_gold(entry):
+    """Đọc giá trị .bib trước phép chuẩn hóa legacy làm mất accent/math."""
+    from src.m2.latex import group, command
+    result = {field: entry.get(field) for field in FIELDS}
+    fields = entry.get('fields', {})
+    if fields.get('title'):
+        result['title'] = fields['title']
+    if fields.get('author'):
+        text, names, start, cursor = fields['author'], [], 0, 0
+        while cursor < len(text):
+            if text[cursor] == '{':
+                _, cursor = group(text, cursor)
+            elif text[cursor] == "\\":
+                _, cursor = command(text, cursor)
+            elif (match := re.match(r'\s+and\s+', text[cursor:], re.I)):
+                names.append(text[start:cursor].strip())
+                cursor += match.end()
+                start = cursor
+            else:
+                cursor += 1
+        names.append(text[start:].strip())
+        result['authors'] = names
+    return result
+
+
+def freeze(inputs, gold_dir, *, retain=None, workers=1, scratch_dir=None):
     if (gold_dir / 'manifest.json').exists():
         raise ValueError('Gold already frozen; use evaluate, never overwrite it')
     gold_dir.mkdir(parents=True, exist_ok=True)
+    if workers > 1:
+        return freeze_parallel(inputs, gold_dir, retain=retain, workers=workers, scratch_dir=scratch_dir)
     records, audits = [], []
     bundles = defaultdict(list)
     for path in inputs:
@@ -161,7 +259,7 @@ def freeze(inputs, gold_dir):
                     bib_path, bib_data, entry = candidates[0]
                     raw = body[end:markers[i+1][0] if i+1 < len(markers) else len(body)]
                     paired.append(dict(key=key, bib_path=bib_path, bib_sha256=sha(bib_data),
-                                       gold={f: entry.get(f) for f in FIELDS}, style=style(raw), raw=raw))
+                                       gold=source_gold(entry), style=style(raw), raw=raw))
                 if len(paired) != len(keys):
                     counts['conflicting_gold'] += 1
                     continue
@@ -171,6 +269,14 @@ def freeze(inputs, gold_dir):
                 counts['entries'] += len(paired)
         audits[-1]['counts'] = dict(counts)
         print(json.dumps(audits[-1]), flush=True)
+    _write_gold(records, audits, gold_dir, retain=retain)
+
+
+def _write_gold(records, audits, gold_dir, *, retain=None):
+    if retain:
+        old = [json.loads(line) for line in (retain / 'entries.jsonl').open()]
+        identities = {(r['arxiv_id'], r['version'], r['bbl_sha256'], r['bbl_path']) for r in records}
+        records.extend(r for r in old if (r['arxiv_id'], r['version'], r['bbl_sha256'], r['bbl_path']) not in identities)
     papers = sorted({r['arxiv_id'] for r in records})
     random.Random(SEED).shuffle(papers)
     dev = set(papers[:round(len(papers) * .7)])
@@ -189,6 +295,28 @@ def freeze(inputs, gold_dir):
     (gold_dir / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
 
 
+def freeze_parallel(inputs, gold_dir, *, retain=None, workers=3, scratch_dir=None):
+    """Đọc các cohort độc lập song song; dọn bộ tạm sau khi ghép manifest."""
+    from concurrent.futures import ThreadPoolExecutor
+    import tempfile
+    bundles = defaultdict(list)
+    for path in inputs:
+        bundles[(str(path.parent), path.name.split('_corpus')[0].split('_bbl_artifacts')[0])].append(path)
+    with tempfile.TemporaryDirectory(prefix='gold-r5-', dir=scratch_dir) as temporary:
+        jobs = [(bundle, Path(temporary) / str(index)) for index, bundle in enumerate(bundles.values())]
+        def collect(job):
+            bundle, target = job
+            freeze(bundle, target)
+            return target
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            targets = list(pool.map(collect, jobs))
+        records, audits = [], []
+        for target in targets:
+            records.extend(json.loads(line) for line in (target / 'entries.jsonl').open())
+            audits.extend(json.loads((target / 'manifest.json').read_text())['archives'])
+        _write_gold(records, audits, gold_dir, retain=retain)
+
+
 def metrics(counts):
     return {field: dict(c, precision=c['correct']/c['predicted'] if c['predicted'] else None,
                         recall=c['correct']/c['gold'] if c['gold'] else None,
@@ -196,47 +324,175 @@ def metrics(counts):
             for field, c in counts.items()}
 
 
-def evaluate(gold_dir, output):
+def stale_evidence(target):
+    """Chỉ loại khi ít nhất hai nhãn nguồn độc lập mâu thuẫn với .bib.
+
+    Không dùng kết quả parser để loại mẫu: lỗi trích nhiều trường vẫn là lỗi.
+    """
+    from src.m2.latex import group, skip_space
+    raw, gold, conflicts = target['raw'], target['gold'], []
+    labelled = {}
+    for match in re.finditer(r'\\bibinfo\s*\{(title|year|doi)\}', raw):
+        try:
+            value, _ = group(raw, skip_space(raw, match.end()))
+            labelled.setdefault(match[1], []).append(value)
+        except ValueError:
+            pass
+    quotes = re.search(r'\\enquote\s*\{', raw)
+    if quotes:
+        try:
+            value, _ = group(raw, quotes.end() - 1)
+            labelled.setdefault('title', []).append(value)
+        except ValueError:
+            pass
+    # DOI là định danh tường minh; năm chỉ dùng khi toàn entry có duy nhất
+    # một năm ngoài URL/DOI. Không suy stale từ venue viết tắt.
+    dois = re.findall(r'10\.\d{4,9}/[-._;()/:A-Za-z0-9]+', raw)
+    if dois:
+        labelled.setdefault('doi', []).extend(v.rstrip('.,') for v in dois)
+    years = set(re.findall(r'(?<![\d.])(?:18|19|20)\d{2}(?![\d.])',
+                           re.sub(r'https?://\S+|10\.\d{4,9}/\S+', '', raw)))
+    if len(years) == 1:
+        labelled.setdefault('year', []).extend(years)
+    for field, values in labelled.items():
+        expected = normalized(field, gold.get(field))
+        actual = {normalized(field, v) for v in values} - {None}
+        if expected and len(actual) == 1 and expected not in actual:
+            conflicts.append(field)
+    return conflicts if len(conflicts) >= 2 else []
+
+
+def evaluate(gold_dir, output, *, reader=None, mismatch_csv=None):
     manifest = json.loads((gold_dir / 'manifest.json').read_text())
     for path, digest in manifest['files'].items():
         if sha((gold_dir / path).read_bytes()) != digest:
             raise ValueError('Frozen gold checksum mismatch: ' + path)
-    groups = defaultdict(lambda: {f: Counter(total=0, gold=0, predicted=0, correct=0) for f in FIELDS})
-    errors, mismatches = [], []
+    reader = reader or parse_bbl
+    factory = lambda: {f: Counter(total=0, gold=0, predicted=0, correct=0, prefix_match=0) for f in FIELDS}
+    groups, unfiltered = defaultdict(factory), defaultdict(factory)
+    errors, mismatches, classifications, stale = [], [], defaultdict(Counter), Counter()
     for line in (gold_dir / 'entries.jsonl').open():
         record = json.loads(line)
         data = base64.b64decode(record['bbl_base64'])
         assert sha(data) == record['bbl_sha256']
         try:
-            parsed = {e['key']: e for e in parse_bbl(decode(data), enriched=True)}
+            parsed = {e['key']: e for e in reader(decode(data), enriched=True)}
         except Exception as exc:
             errors.append({k: record[k] for k in ('arxiv_id', 'version', 'bbl_path', 'split')} | dict(error=str(exc)))
             parsed = {}
         for target in record['entries']:
             prediction = parsed.get(target['key'], {})
+            stale_fields = stale_evidence(target)
+            if stale_fields:
+                stale[record['split']] += 1
             for field in FIELDS:
-                expected, actual = normalized(field, target['gold'][field]), normalized(field, prediction.get(field))
-                correct = expected is not None and expected == actual
-                method = prediction.get('field_evidence', {}).get(field, {}).get('method', 'missing')
-                for key in (record['split'], record['split'] + '/' + target['style'], record['split'] + '/method/' + field + '/' + method):
-                    c = groups[key][field]
-                    c.update(total=1, gold=int(expected is not None), predicted=int(actual is not None), correct=int(correct))
-                if actual is not None and not correct:
-                    mismatches.append(dict(arxiv_id=record['arxiv_id'], version=record['version'], key=target['key'],
-                                           split=record['split'], style=target['style'], field=field, method=method,
-                                           expected=target['gold'][field], actual=prediction.get(field), raw=target['raw']))
+                actual_value, expected_value = prediction.get(field), target['gold'][field]
+                expected, actual = normalized(field, expected_value), normalized(field, actual_value)
+                correct, prefix = compare(field, expected_value, actual_value,
+                                          truncated=prediction.get('authors_truncated', False))
+                evidence = prediction.get('field_evidence', {}).get(field, {})
+                method = evidence.get('method', 'missing')
+                keys = (record['split'], record['split'] + '/' + target['style'],
+                        record['split'] + '/method/' + field + '/' + method)
+                values = dict(total=1, gold=int(expected is not None), predicted=int(actual is not None),
+                              correct=int(correct), prefix_match=int(prefix))
+                unfiltered[record['split']][field].update(values)
+                if not stale_fields:
+                    for key in keys:
+                        groups[key][field].update(values)
+                category = None
+                if stale_fields:
+                    category = 'stale_bbl'
+                elif actual is not None and not correct:
+                    category = 'extraction_error'
+                    # Mất accent/khoảng trắng do chuẩn hóa legacy vẫn tính sai
+                    # trong precision; phân loại chỉ giúp tìm nguyên nhân.
+                    if field != 'authors' and expected:
+                        loose = lambda s: ''.join(c for c in unicodedata.normalize('NFKD', s)
+                                                  if c.isalnum()).casefold()
+                        if loose(expected) == loose(actual):
+                            category = 'normalization'
+                elif correct and (expected != actual or prefix or expected_value != actual_value):
+                    category = 'normalization'
+                elif expected is not None and actual is None:
+                    category = 'extraction_error'
+                if category:
+                    classifications[record['split'] + '/' + field + '/' + method][category] += 1
+                    mismatches.append(dict(arxiv_id=record['arxiv_id'], version=record['version'],
+                        key=target['key'], split=record['split'], style=target['style'], field=field,
+                        method=method, classification=category, scored_correct=correct,
+                        prefix_match=prefix, stale_fields=stale_fields, expected=expected_value,
+                        actual=actual_value, raw=target['raw']))
     for split in ('dev', 'holdout'):
         groups[split]
-    implementation = {name: sha((Path(__file__).resolve().parents[1] / name).read_bytes())
+    implementation_root = getattr(reader, '_implementation_root', Path(__file__).resolve().parents[1])
+    implementation = {name: sha((implementation_root / name).read_bytes()) if (implementation_root / name).is_file() else None
                       for name in ('src/m2/bibliography.py', 'src/m2/bbl_formats.py',
                                    'src/m2/biblatex.py', 'src/m2/bbl_static.py',
                                    'scripts/eval_m2_bbl_fields.py')}
-    result = dict(implementation_sha256=implementation, gold_manifest_sha256=sha((gold_dir / 'manifest.json').read_bytes()),
-                  normalization='TeX presentation/braces, whitespace, casefold, terminal punctuation; author given initials and BibTeX name order; misc abstains',
-                  groups={key: metrics(value) for key, value in sorted(groups.items())}, parse_errors=errors,
-                  mismatches=mismatches)
+    # Mẫu phân tầng theo split/field/method/category; thống kê luôn dùng toàn bộ.
+    buckets = defaultdict(list)
+    for row in mismatches:
+        buckets[(row['split'], row['field'], row['method'], row['classification'])].append(row)
+    sample = []
+    rng = random.Random(SEED)
+    for rows in buckets.values():
+        rng.shuffle(rows)
+    while buckets and len(sample) < 300:
+        for key in sorted(list(buckets)):
+            sample.append(buckets[key].pop())
+            if not buckets[key]:
+                del buckets[key]
+            if len(sample) == 300:
+                break
+    result = dict(evaluator_sha256=sha(Path(__file__).read_bytes()), implementation_sha256=implementation, gold_manifest_sha256=sha((gold_dir / 'manifest.json').read_bytes()),
+                  normalization='R5: ordered family + given initial prefix; explicit truncation reported; TeX accents/wrappers, math retained including case, casefold prose, terminal punctuation',
+                  stale_policy='two independent explicit BBL fields contradict source BibTeX, independent of parser output',
+                  stale_bbl=dict(stale), classifications=dict(classifications),
+                  groups={key: metrics(value) for key, value in sorted(groups.items())},
+                  unfiltered={key: metrics(value) for key, value in sorted(unfiltered.items())},
+                  parse_errors=errors, mismatch_count=len(mismatches), mismatches=sample)
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
+    if mismatch_csv and sample:
+        with mismatch_csv.open('w', newline='') as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(sample[0]))
+            writer.writeheader()
+            writer.writerows({key: (json.dumps(value, ensure_ascii=False) if isinstance(value, (list, dict))
+                                     else value.replace('\n', r'\n').replace('\r', r'\r') if isinstance(value, str) else value)
+                              for key, value in row.items()} for row in sample)
     print(json.dumps({s: result['groups'][s] for s in ('dev', 'holdout')}, indent=2))
+    return result
+
+
+def candidate_reader(reader):
+    """Đo riêng ứng viên, trường không kích hoạt ứng viên được tính abstention."""
+    from src.m2.bbl_formats import _r6_repaired_fields
+    def read(text, **kwargs):
+        entries = reader(text, **kwargs)
+        for entry in entries:
+            candidates = _r6_repaired_fields(entry)
+            for field in ('title', 'authors', 'entry_type'):
+                entry[field] = 'misc' if field == 'entry_type' else None
+                entry.setdefault('field_evidence', {})[field] = {'method': 'missing'}
+            for field, (value, method, source) in candidates.items():
+                entry[field] = value
+                entry['field_evidence'][field] = dict(method=method, source=source)
+        return entries
+    return read
+
+
+def reference_reader(root):
+    """Nạp bản lịch sử dưới namespace riêng; cùng một evaluator cho mọi mốc."""
+    import importlib
+    import sys
+    import types
+    name = '_bbl_eval_' + sha(str(root.resolve()).encode())[:12]
+    package = types.ModuleType(name)
+    package.__path__ = [str(root / 'src' / 'm2')]
+    sys.modules[name] = package
+    reader = importlib.import_module(name + '.bibliography').parse_bbl
+    reader._implementation_root = root
+    return reader
 
 
 def recheck_failures(csv_path, sources_path, output):
@@ -289,9 +545,15 @@ def recheck_failures(csv_path, sources_path, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gold-dir', type=Path)
+    parser.add_argument('--retain-gold', type=Path)
+    parser.add_argument('--implementation-root', type=Path)
+    parser.add_argument('--mismatch-csv', type=Path)
+    parser.add_argument('--candidates', action='store_true')
     parser.add_argument('--corpus-dir', type=Path)
     parser.add_argument('--archive', type=Path, action='append', default=[])
     parser.add_argument('--freeze', action='store_true')
+    parser.add_argument('--workers', type=int, default=1)
+    parser.add_argument('--scratch-dir', type=Path)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--recheck-csv', type=Path)
     parser.add_argument('--r4-sources', type=Path)
@@ -307,9 +569,10 @@ def main():
         inputs = args.archive + (sorted(args.corpus_dir.glob('cohort_*_corpus.tar.gz')) if args.corpus_dir else [])
         if not inputs:
             parser.error('freeze requires --corpus-dir or --archive')
-        freeze(inputs, args.gold_dir)
+        freeze(inputs, args.gold_dir, retain=args.retain_gold, workers=args.workers, scratch_dir=args.scratch_dir)
     if args.output:
-        evaluate(args.gold_dir, args.output)
+        reader = reference_reader(args.implementation_root) if args.implementation_root else parse_bbl
+        evaluate(args.gold_dir, args.output, reader=candidate_reader(reader) if args.candidates else reader, mismatch_csv=args.mismatch_csv)
 
 
 if __name__ == '__main__':
