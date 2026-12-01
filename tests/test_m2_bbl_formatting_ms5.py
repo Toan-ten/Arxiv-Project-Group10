@@ -49,3 +49,8 @@ def test_literal_title_spacing_preserves_word_boundary_and_math():
     assert title_plain(r'200\hspace{0.167em}$\mu$s')==r'200 $\mu$s'
     assert title_plain(r'A\hspace{0pt}B')=='AB'
     assert title_plain(r'A\hspace{\unknown}B')==r'A\hspace{\unknown}B'
+
+
+@pytest.mark.parametrize('glyph,expected',[(r'\textasciitilde','~'),(r'\textdegree','°'),(r'\textless','<')])
+def test_raisebox_single_known_glyph_is_not_reparsed_as_layout(glyph,expected):
+    assert title_plain(r'A \raisebox{-0.5ex}'+glyph+' B')=='A '+expected+'B'

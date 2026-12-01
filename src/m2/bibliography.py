@@ -113,6 +113,14 @@ def title_plain(value: str) -> str | None:
                         elif text[cursor:cursor + 1] == "~":
                             out.append(" ")
                             pos = cursor + 1
+                        elif text[cursor:cursor + 1] == "\\":
+                            token, stop = command(text, cursor)
+                            if token in {"textasciitilde", "textdegree", "textless", "textgreater"}:
+                                out.append(clean(text[cursor:stop], math))
+                                pos = skip_space(text, stop)
+                            else:
+                                out.append(text[start:cursor])
+                                pos = cursor
                         else:
                             out.append(text[start:cursor])
                             pos = cursor
