@@ -402,6 +402,7 @@ def _rendered_year(raw: str, title: str = "") -> str | None:
     # Đọc trên chuỗi gốc: dải trang phải được che trước tiền tố trang đơn.
     # Giữ vị trí để số bị che không trở thành ứng viên sau khi nối văn bản.
     patterns = (
+        r"\b(?:accessed|retrieved|visited|access\s+date)\b[^\n]*",
         r"\b(?:pp?\.|pages?)\s*\d+\s*(?:--|–|-)\s*\d+",
         r"\b(?:pp?\.|pages?)\s*\d+",
         r"\b\d+\s*(?:--|–|-)\s*\d+\b",
@@ -412,6 +413,8 @@ def _rendered_year(raw: str, title: str = "") -> str | None:
         r"\b(?:ISBN(?:-1[03])?|ISSN)\s*:?\s*[\dX][\dX\s-]*[\dX]",
         r"\b(?:vol(?:ume)?\.?|no\.|number|issue)\s*\d+",
         r"\\penalty\s*-?\d+",
+        r"\\(?:aj|apj|apjl|apjs|aap|mnras)\b\s*,\s*\d+(?:\s*,\s*\d+)?",
+        r"\b(?:18|19|20)\d{2}\s*/\s*(?:18|19|20)\d{2}\b",
     )
     for pattern in patterns:
         for match in re.finditer(pattern, raw, re.I):

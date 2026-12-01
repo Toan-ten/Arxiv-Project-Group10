@@ -132,3 +132,5 @@ nhận alias; schema ba bảng M2 không đổi.
 Tên tác giả có nhãn REVTeX được giải mã dấu TeX đã biết và cặp marker họ tên tĩnh; raw và trường nguồn vẫn được giữ. Nhãn rỗng hoặc macro chưa hiểu làm bằng chứng tác giả không đầy đủ. Điều kiện trong tên không được diễn giải. Bộ đọc `.bib` gốc giữ nguyên.
 
 Title BBL bỏ wrapper ngôn ngữ/font/trích dẫn và màu literal đã biết, giữ display của liên kết, chuyển chỉ số và ký hiệu hóa học sang vùng toán. Chỉ tính `raisebox` literal và mẫu số La Mã literal có giới hạn; cấu trúc động chưa hiểu vẫn giữ bằng chứng để rà soát.
+
+Bộ đọc năm che thêm volume/page sau macro journal AAS và ngày truy cập; năm học dạng `2023/2024` để trống vì không phải một năm xuất bản xác định. Không dùng số trang hoặc năm truy cập thay năm xuất bản.
