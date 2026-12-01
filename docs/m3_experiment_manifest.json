@@ -1,0 +1,76 @@
+{
+  "schema": "m3-experiment-manifest-v1",
+  "experiment_id": "run-20261130-221916",
+  "member_id": "24120035",
+  "status": "complete",
+  "release_mode": true,
+  "seed": 24120035,
+  "assigned_publications": 5000,
+  "eligible_publications": 2083,
+  "manual_publications": 5,
+  "manual_entries": 126,
+  "automatic_publications": 500,
+  "minimum_automatic_publications": 500,
+  "reserved_manual_publications": [
+    "2507.20532",
+    "2507.20815",
+    "2507.19041",
+    "2507.17179",
+    "2507.18058"
+  ],
+  "prediction_rows": 24664,
+  "pair_rows": 864429,
+  "training_pair_rows": 861772,
+  "training_positive_pairs": 9018,
+  "selected_C": 0.1,
+  "mrr_at_5": {
+    "test": 0.6,
+    "valid": 0.5053763440860215,
+    "train": 0.3646301660478969
+  },
+  "baseline_mrr_at_5": {
+    "test": 0.6,
+    "valid": 0.5053763440860215,
+    "train": 0.3643901377612772
+  },
+  "partition_publications": {
+    "test": 2,
+    "valid": 2,
+    "train": 501
+  },
+  "partition_entries": {
+    "test": 60,
+    "valid": 93,
+    "train": 24511
+  },
+  "validation_passed": true,
+  "input_fingerprint": "0a5300009f75ec4e7030d16deac523ca5142cbf7901634250b5d2f2e1a87cc7e",
+  "shards": [
+    {
+      "path": "data/predictions/part-00000.parquet",
+      "rows": 24511,
+      "sha256": "ad515c95571750bfc5cb2896bf0f10810877ec32962acf570019cf78f873e519"
+    },
+    {
+      "path": "data/predictions/part-00001.parquet",
+      "rows": 93,
+      "sha256": "38682f68132d3e3d5e602df86543241a256fc08ee460449c495d3795b35dc4b8"
+    },
+    {
+      "path": "data/predictions/part-00002.parquet",
+      "rows": 60,
+      "sha256": "a7f6722b2c49161c8030b704ac498367962e2e7f5c14ffeb1b26226a5ddb54d3"
+    }
+  ],
+  "environment": {
+    "python": "3.14.4",
+    "numpy": "2.5.5",
+    "scikit_learn": "1.9.1",
+    "pyarrow": "26.0.1"
+  },
+  "wall_seconds": 115.5024232529995,
+  "model_config": "model_config.json",
+  "audit": "audit.json",
+  "validation_report": "validation_report.json",
+  "ablation": "ablation.json"
+}

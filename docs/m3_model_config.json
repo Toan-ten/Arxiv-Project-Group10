@@ -1,0 +1,50 @@
+{
+  "schema": "m3-model-config-v1",
+  "features": [
+    "title_exact",
+    "title_jaccard",
+    "title_ratio",
+    "author_jaccard",
+    "year_exact",
+    "year_near",
+    "title_missing",
+    "authors_missing",
+    "year_missing"
+  ],
+  "scaler": "StandardScaler (sklearn.preprocessing.StandardScaler)",
+  "model": "LogisticRegression",
+  "params": {
+    "C": 0.1,
+    "class_weight": "balanced",
+    "max_iter": 1000,
+    "random_state": 24120035,
+    "solver": "lbfgs (default)"
+  },
+  "tie_break": "Sort candidates by descending model score, then ascending ref_arxiv_id. Take top 5 distinct ref_arxiv_id; pad with null if fewer than 5 candidates.",
+  "top_k": 5,
+  "normalization": "StandardScaler fit on train pairs only (no test leakage)",
+  "label_rules": {
+    "unique_title_exact": 8421,
+    "no_rule_match": 15492,
+    "arxiv_url": 501,
+    "title_author_rule": 124,
+    "human_review": 126
+  },
+  "validation_search": [
+    {
+      "C": 0.1,
+      "mrr_at_5": 0.5053763440860215
+    },
+    {
+      "C": 1.0,
+      "mrr_at_5": 0.5053763440860215
+    },
+    {
+      "C": 10.0,
+      "mrr_at_5": 0.5053763440860215
+    }
+  ],
+  "selected_by": "MRR@5 on valid set; tie broken by smallest C",
+  "ablation": "scripts/m3_ablation.py — single feature drop: no change (redundant title features); group drop: title group -0.1532 MRR; author/year/missing groups: no change",
+  "note": "Dev snapshot config. Lock before final data run (M3-V2-12). Re-train with same config on final data."
+}

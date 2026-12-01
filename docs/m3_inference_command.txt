@@ -1,0 +1,16 @@
+# Inference command (M3-V2-08)
+# Re-train with locked config on final data:
+python scripts/run_m3_supervised.py \
+  --references <references.parquet or dir> \
+  --bibtex <bibtex.parquet or dir> \
+  --pools pools_m3-dev-2026-11-30.json \
+  --output <output_dir> \
+  --member <MSSV> \
+  --manual-labels labels_<MSSV>.csv \
+  --release \
+  --experiment-id final-<MSSV>
+
+# Model config: model_config.json (C=0.1, StandardScaler, class_weight=balanced, max_iter=1000)
+# Scaler and model are fit on train pairs only; no test leakage.
+# Top-5: sort by descending model score, then ascending ref_arxiv_id; take 5 distinct IDs.
+# Baseline: weighted sum (0.6*title_jaccard + 0.25*author_jaccard + 0.15*year_exact), same tie-break.

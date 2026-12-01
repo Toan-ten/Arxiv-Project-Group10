@@ -1,0 +1,75 @@
+{
+  "baseline_mrr_at_5": 0.5161290322580645,
+  "results": [
+    {
+      "dropped": "(none - all features)",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    },
+    {
+      "dropped": "title_exact",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    },
+    {
+      "dropped": "title_jaccard",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    },
+    {
+      "dropped": "title_ratio",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    },
+    {
+      "dropped": "author_jaccard",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    },
+    {
+      "dropped": "year_exact",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    },
+    {
+      "dropped": "year_near",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    },
+    {
+      "dropped": "title_missing",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    },
+    {
+      "dropped": "authors_missing",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    },
+    {
+      "dropped": "year_missing",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    },
+    {
+      "dropped": "group: title (exact+jaccard+ratio)",
+      "mrr_at_5": 0.3629032258064516,
+      "delta": -0.15322580645161288
+    },
+    {
+      "dropped": "group: author (jaccard)",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    },
+    {
+      "dropped": "group: year (exact+near)",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    },
+    {
+      "dropped": "group: missing flags",
+      "mrr_at_5": 0.5161290322580645,
+      "delta": 0.0
+    }
+  ]
+}
