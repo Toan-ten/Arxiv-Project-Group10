@@ -135,6 +135,7 @@ PYTHONPATH="$PWD" .venv/bin/python -m scripts.run_m2_bbl \
 
   Cả `<MSSV>/summary.json` và `group/group_summary.json` đều kiểm SHA-256 đầu ra trước khi tổng hợp `bibtex_quality` (tỷ lệ thiếu trường, phân tách `bibitem`/`biblatex` và theo `field_evidence.method`).
 - **Notebook Colab**: [notebooks/m2/m2_bbl_convert.ipynb](../notebooks/m2/m2_bbl_convert.ipynb) cấu hình `--source`/`--output` và gọi trực tiếp `src.m2.bbl_cohort.run_bbl_qa`.
+  Notebook ghim `BBL_RUNTIME_COMMIT`: nếu `REPO_DIR` chưa có thì clone đúng commit đó, rồi từ chối chạy khi `HEAD` khác commit ghim hoặc `src/m2` bị sửa. Khi đổi `src/m2`, cập nhật pin sau khi commit mới đã có trên remote (test `tests/m2_bbl/test_notebook_pin.py` chặn pin lệch).
 
 ## Đánh giá trường và kiểm chứng
 
