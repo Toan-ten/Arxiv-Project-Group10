@@ -645,7 +645,18 @@ def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
     return entries
 
 
-def _bbl_setup(text):
+def _declared_key(text, pos):
+    marker = re.match(r"\s*\\bibitem\b", text[pos:])
+    if not marker:
+        return None
+    pos = skip_space(text, pos + marker.end())
+    if text[pos:pos + 1] == "[":
+        _, pos = group(text, pos, "[", "]")
+    key, _ = group(text, skip_space(text, pos))
+    return key
+
+
+def _bbl_setup(text, *, entry_text=None):
     """Accept bounded style setup without executing it or dropping prose."""
     pos = 0
     noops = set()
@@ -653,6 +664,14 @@ def _bbl_setup(text):
         if text[pos] != "\\":
             raise ParseError("Unsupported .bbl text outside bibliography items")
         name, pos = command(text, pos)
+        if name in {"normalsize", "small", "footnotesize"}:
+            continue
+        if name == "parskip":
+            value = re.match(r"\s*(?:=\s*)?0(?:pt|em|ex)\b", text[pos:])
+            if not value:
+                raise ParseError("Unsupported .bbl paragraph spacing")
+            pos += value.end()
+            continue
         if name == "hyphenation":
             value, pos = group(text, pos)
             if not re.fullmatch(r"[A-Za-z\s-]*", value):
@@ -677,8 +696,7 @@ def _bbl_setup(text):
         if name == "bibitemdeclare":
             typ, pos = group(text, pos)
             key, pos = group(text, pos)
-            marker = re.match(r"\s*\\bibitem\s*\{([^{}]+)\}", text[pos:])
-            if not re.fullmatch(r"[A-Za-z]+", typ) or not marker or key != marker[1]:
+            if not re.fullmatch(r"[A-Za-z]*", typ) or key != _declared_key(text, pos):
                 raise ParseError("Unsupported .bbl item declaration")
             continue
         if name == "@ifundefined":
@@ -720,7 +738,10 @@ def _bbl_setup(text):
                 arguments.append(argument)
             allowed = {
                 "mciteSetBstSublistMode": {("f",)},
-                "mciteSetBstMaxWidthForm": {("subitem", r"(\alph{mcitesubitemcount})")},
+                "mciteSetBstMaxWidthForm": {
+                    ("subitem", r"(\alph{mcitesubitemcount})"),
+                    ("subitem", r"(\emph{\alph{mcitesubitemcount}})"),
+                },
                 "mciteSetBstSublistLabelBeginEnd": {
                     (r"\mcitemaxwidthsubitemform\space", r"\relax", r"\relax")
                 },
@@ -757,6 +778,41 @@ def _bbl_setup(text):
             continue
         if name == "def":
             target, pos = command(text, skip_space(text, pos))
+            if target in {"lfhook", "soft", "dbar", "No", "removefirstdot"} and entry_text is not None:
+                parameters = re.match(r"\s*(?:#[1-9]\s*)*", text[pos:])
+                replacement, cursor = group(text, pos + parameters.end())
+                presentation(replacement)
+                used = re.search(r"\\" + re.escape(target) + r"(?![A-Za-z@])",
+                                 text[cursor:] + entry_text)
+                if not used and not re.search(r"\\(?:def|gdef|edef|xdef|let|newcommand|renewcommand)\b", replacement):
+                    pos = cursor
+                    continue
+            if target == "endbibitem":
+                replacement, pos = group(text, skip_space(text, pos))
+                if replacement.strip():
+                    raise ParseError("Unsupported .bbl endbibitem definition")
+                continue
+            if target == "removefirstdot":
+                parameters = re.match(r"\s*#1\s*", text[pos:])
+                if not parameters:
+                    raise ParseError("Unsupported .bbl dot helper parameters")
+                replacement, pos = group(text, pos + parameters.end())
+                if compact(replacement) != r"\if.#1{}\else#1\fi":
+                    raise ParseError("Unsupported .bbl dot helper definition")
+                continue
+            if target == "No":
+                replacement, pos = group(text, pos)
+                if compact(replacement) != r"\kern-.25em\lower.2ex\hbox{\char'27}":
+                    raise ParseError("Unsupported .bbl number glyph")
+                continue
+            if target == "safeHref":
+                parameters = re.match(r"\s*#1\s*#2\s*#3\s*", text[pos:])
+                if not parameters:
+                    raise ParseError("Unsupported .bbl safe link parameters")
+                replacement, pos = group(text, pos + parameters.end())
+                if compact(replacement) != r"\in@{http}{#2}\ifin@\href{#2}{#3}\else\href{#1#2}{#3}\fi":
+                    raise ParseError("Unsupported .bbl safe link display")
+                continue
             if target == "cprime":
                 replacement, pos = group(text, pos)
                 if compact(replacement) not in {"$'$", r"\mbox{'}"}:
@@ -830,7 +886,11 @@ def _bbl_setup(text):
                 "mciteSetBstMidEndSepPunct": "3",
             }
             target_name = target.lstrip("\\")
-            if target_name == "bibitemdeclare":
+            if target_name == "nbbststyle":
+                if arguments or compact(replacement) != r"\raggedright\small\parskip0pt":
+                    raise ParseError("Unsupported .bbl layout style definition")
+                noops.add(target_name)
+            elif target_name == "bibitemdeclare":
                 if arguments != ["2"] or replacement.strip():
                     raise ParseError("Unsupported .bbl item declaration definition")
             elif (not arguments or arguments == ["0"]) and replacement.strip() in ("", r"\relax"):
@@ -860,13 +920,42 @@ def _bbl_setup(text):
                 pos = skip_space(text, pos + 1)
             _, pos = command(text, pos)
         elif name == "ifx":
-            bysame = re.match(r"\s*\\undefined\s*\\bysame\s*\\newcommand\s*\{\\bysame\}\s*", text[pos:])
+            # Hai nhánh chỉ khai báo display của liên kết, không mang entry.
+            link = re.match(
+                r"\s*\\(?P<target>href|arxivref|doiref)\s*\\[A-Za-z@]+\s*"
+                r"\\newcommand\s*\{\\(?P=target)\}\s*\[2\]\s*", text[pos:])
+            if link:
+                replacement, cursor = group(text, pos + link.end())
+                ending, cursor = command(text, skip_space(text, cursor))
+                expected = {"href": "#2",
+                            "arxivref": r"\href{http://arxiv.org/abs/#1}{#2}",
+                            "doiref": r"\href{http://dx.doi.org/#1}{#2}"}
+                if ending != "fi" or compact(replacement) != expected[link["target"]]:
+                    raise ParseError("Unsupported .bbl link fallback")
+                pos = cursor
+                continue
+            bysame = re.match(r"\s*\\undefined\s*\\(?P<same>bysame|BySame)\s*\\newcommand\s*\{\\(?P=same)\}\s*", text[pos:])
             if bysame:
                 replacement, cursor = group(text, pos + bysame.end())
                 ending, cursor = command(text, skip_space(text, cursor))
-                if compact(replacement) != r"\leavevmode\hboxto\leftmargin{\hrulefill\,\,}" or ending != "fi":
+                if compact(replacement) not in {
+                        r"\leavevmode\hboxto\leftmargin{\hrulefill\,\,}",
+                        r"\hskip.3em\leavevmode\rule[.5ex]{3em}{.3pt}\hskip0.5em",
+                        "\\leavevmode\\rule[.5ex]{3em}{.5pt}\\",
+                        r"\leavevmode\hboxto3em{\hrulefill}",
+                        r"\leavevmode\hboxto3em{\hrulefill}\,",
+                } or ending != "fi":
                     raise ParseError("Unsupported .bbl bysame fallback")
                 pos = cursor
+                continue
+            typography = re.match(
+                r"\s*\\undefined\s*\\textsc\s*"
+                r"\\newcommand\s*\{\\textsc\}\s*\[1\]\s*\{\{\\sc\s+#1\}\}\s*"
+                r"\\newcommand\s*\{\\emph\}\s*\[1\]\s*\{\{\\em\s+#1\\/\}\}\s*"
+                r"\\let\\tmpsmall\\small\s*"
+                r"\\renewcommand\s*\{\\small\}\s*\{\\tmpsmall\\sc\}\s*\\fi\b", text[pos:])
+            if typography:
+                pos += typography.end()
                 continue
             # ACM/BMC style defaults: only a known presentation helper may be
             # defined if undefined. Neither branch adds/removes bibliography
@@ -883,13 +972,32 @@ def _bbl_setup(text):
                     raise ParseError("Unsupported .bbl xfnm definition")
                 pos = cursor + match.end()
                 continue
-            allowed = {"showCODEN", "showDOI", "showISBNx", "showISBNxiii", "showISSN", "showLCCN", "shownote", "showarticletitle", "showURL", "bisbn", "binits", "bauthor", "batitle", "bjtitle", "bvolume", "byear", "bissue", "bfpage", "blpage", "burl", "doiurl", "betal", "binstitute", "binstitutionaled", "bctitle", "beditor", "bpublisher", "bbtitle", "bedition", "bseriesno", "blocation", "bsertitle", "bsnm", "bsuffix", "bparticle", "barticle", "bconfdate", "botherref", "url", "bchapter", "bbook", "bcomment", "oauthor", "citeauthoryear", "endbibitem", "bconflocation", "arxivurl"}
+            link = re.match(
+                r"\s*\\(?P<target>burl|href|doiurl)\s*\\undefined\s*"
+                r"\\def\s*\\(?P=target)\s*(?P<args>#1(?:#2)?)\s*", text[pos:])
+            if link:
+                replacement, stop = group(text, pos + link.end())
+                ending, stop = command(text, skip_space(text, stop))
+                expected = {"burl": ("#1", r"\href{#1}{\textsf{URL}}"),
+                            "href": ("#1#2", "#2"),
+                            "doiurl": ("#1", r"\href{#1}{DOI}")}
+                if ending == "fi" and (link["args"], compact(replacement)) == expected[link["target"]]:
+                    pos = stop
+                    continue
+            allowed = {"showCODEN", "showDOI", "showISBNx", "showISBNxiii", "showISSN", "showLCCN", "shownote", "showarticletitle", "showURL", "bisbn", "binits", "bauthor", "batitle", "bjtitle", "bvolume", "byear", "bissue", "bfpage", "blpage", "burl", "doiurl", "betal", "binstitute", "binstitutionaled", "bctitle", "beditor", "bpublisher", "bbtitle", "bedition", "bseriesno", "blocation", "bsertitle", "bsnm", "bsuffix", "bparticle", "barticle", "bconfdate", "botherref", "url", "bchapter", "bbook", "bcomment", "oauthor", "citeauthoryear", "endbibitem", "bconflocation", "arxivurl", "adsurl"}
             if comparator != "undefined" or definition != "def" or target != defined or target not in allowed:
                 raise ParseError("Unsupported .bbl setup ifx target/definition: " + target)
             brace = text.find("{", cursor)
             if brace < 0 or text[cursor:brace].strip() not in {"", "#1"}:
                 raise ParseError("Unsupported .bbl setup ifx parameters: " + target)
             replacement, cursor = group(text, brace)
+            safe_link = re.fullmatch(r"\\safeHref\{https?://[^{}\s]+/\}\{#1\}\{(?:ADS|arXiv)\}", compact(replacement))
+            if target in {"adsurl", "arxivurl"} and safe_link:
+                ending, cursor = command(text, skip_space(text, cursor))
+                if ending != "fi":
+                    raise ParseError("Unsupported .bbl safe link branch")
+                pos = cursor
+                continue
             commands = set(re.findall(r"\\([A-Za-z@]+)", replacement))
             if not commands <= {"relax", "unskip", "textbf", "textit", "textsf", "url", "burl"} or re.search(r"#(?!1)|[{}]", re.sub(r"\{[^{}]*\}", "", replacement)):
                 raise ParseError("Unsupported .bbl setup ifx replacement: " + target)
@@ -976,7 +1084,7 @@ def _bbl_setup(text):
                         r"\\def\s*\\urlprefix\s*\{(?:URL: |URL |Available at |)\}\s*\\fi\b", text[pos:])
                 doi_prefix = re.match(
                     r"\s*\\ifx\s*\\csname\s+doiprefix\\endcsname\s*\\relax\s*"
-                    r"\\def\s*\\doiprefix\s*\{(?:DOI: | )\}\s*\\fi\b", text[pos:])
+                    r"\\def\s*\\doiprefix\s*\{(?:DOI: |DOI | )\}\s*\\fi\b", text[pos:])
                 href = re.match(
                     r"\s*\\ifx\s*\\csname\s+href\\endcsname\s*\\relax\s*"
                     r"\\def\s*\\href\s*#1\s*#2\s*\{#2\}\s*"
@@ -1093,7 +1201,7 @@ def _normalize_mcite_wrapper(text: str) -> str:
     """Normalize the exact static mcite alias used for thebibliography."""
     text = _bbl_comments(text)
     start_alias = re.compile(
-        r"\\providecommand\s*\*?\s*\\mcitethebibliography\s*\{\s*\\thebibliography\s*\}"
+        r"\\providecommand\s*\*?\s*(?:\{\s*\\mcitethebibliography\s*\}|\\mcitethebibliography)\s*\{\s*\\thebibliography\s*\}"
     )
     end_alias = re.compile(
         r"\\csname\s*@ifundefined\s*\\endcsname\s*"
@@ -1123,6 +1231,10 @@ def _bbl_format(text: str) -> str | None:
     commented producer markers are not evidence of another format.
     """
     text = _bbl_comments(text, biber_verbatim=True)
+    if re.match(r"\s*@[A-Za-z]+\s*[{(]", text):
+        return "bibtex_data"
+    if re.match(r"\s*\\bib\s*\{", text):
+        return "amsrefs"
     if re.search(r"\\begin\s*\{bibdiv\}", text):
         return "amsrefs"
     if re.search(r"\\harvarditem\b", text):
@@ -1137,11 +1249,72 @@ def _bbl_format(text: str) -> str | None:
     return None
 
 
-def parse_bbl(text: str, *, enriched: bool = False) -> list[dict]:
+def parse_bbl(text: str | bytes, *, enriched: bool = False,
+              allow_missing_global: bool = False) -> list[dict]:
+    """Đọc BBL; đầu vào bytes giữ encoding và hash trong provenance từng mục."""
+    from .bbl_static import decode_bbl
+
+    if isinstance(text, bytes):
+        source, encoding = decode_bbl(text)
+        entries = _parse_bbl_text(source, enriched=enriched, allow_missing_global=allow_missing_global)
+        for entry in entries:
+            entry["source_provenance"] = {
+                "encoding": encoding, "sha256": hashlib.sha256(text).hexdigest()}
+        return _resolve_bysame(entries, enriched=enriched)
+    return _resolve_bysame(_parse_bbl_text(text, enriched=enriched, allow_missing_global=allow_missing_global), enriched=enriched)
+
+
+def _resolve_bysame(entries, *, enriched):
+    """Chỉ tái dùng tác giả hoàn chỉnh của mục liền trước trong cùng danh sách."""
+    from .bbl_formats import enrich_entry
+
+    previous = None
+    for entry in entries:
+        repeated = re.match(r"\s*\\(?:bysame|BySame)\b", entry["raw"])
+        if repeated and entry["provider"] == "bibitem_conservative":
+            entry.setdefault("_identity_fields", {field: entry.get(field) for field in FIELDS})
+            entry["authors"] = None
+            proof = (enrich_entry(dict(previous, fields=dict(previous["fields"])))
+                     if previous is not None else None)
+            names = proof.get("authors") if proof else None
+            if (names and proof["field_evidence"]["authors"]["complete"]
+                    and all(not re.search(r"\\|\d|\bet\s*al\b", name, re.I) for name in names)):
+                entry["authors"] = list(names)
+                entry.setdefault("field_methods", {})["authors"] = "bysame_previous_entry"
+                if enriched:
+                    entry["field_evidence"]["authors"] = dict(
+                        value=list(names), method="bysame_previous_entry", complete=True,
+                        source={"previous_key": previous["key"], "raw": previous["raw"]})
+            elif enriched:
+                entry["field_evidence"]["authors"] = dict(
+                    value=None, method="missing", complete=False, source="bysame without complete predecessor")
+        previous = entry
+    return entries
+
+
+def _parse_bbl_text(text: str, *, enriched: bool = False,
+                    allow_missing_global: bool = False) -> list[dict]:
     """Read one static thebibliography list; never execute .bbl control code."""
     from .bbl_formats import enrich_entry, parse_amsrefs, parse_harvard
 
     format_name = _bbl_format(text)
+    if format_name == "bibtex_data":
+        # BBL có phần mở rộng khác nhưng toàn nội dung là dữ liệu BibTeX.
+        cursor = 0
+        while (cursor := skip_space(text, cursor)) < len(text):
+            if text[cursor] == "%":
+                stop = text.find("\n", cursor)
+                cursor = len(text) if stop < 0 else stop + 1
+                continue
+            header = re.match(r"@[A-Za-z]+\s*([{(])", text[cursor:])
+            if not header:
+                raise ParseError("Unsupported content after BibTeX BBL data")
+            opening = cursor + header.end() - 1
+            value, cursor = group(text, opening, header[1], "}" if header[1] == "{" else ")")
+            if re.match(r"@preamble\b", text[opening - header.end() + 1:], re.I):
+                presentation(value)
+        entries = parse_bibtex(text)
+        return [enrich_entry(entry) for entry in entries] if enriched else entries
     if format_name == "amsrefs":
         entries = parse_amsrefs(text)
         return [enrich_entry(entry) for entry in entries] if enriched else entries
@@ -1153,7 +1326,7 @@ def parse_bbl(text: str, *, enriched: bool = False) -> list[dict]:
         format_name = _bbl_format(text)
     if format_name == "biblatex":
         from .biblatex import parse_biblatex
-        entries = parse_biblatex(text)
+        entries = parse_biblatex(text, allow_missing_global=allow_missing_global)
         return [enrich_entry(entry) for entry in entries] if enriched else entries
     if format_name != "thebibliography":
         raise ParseError("Unsupported .bbl format: expected one thebibliography; BibLaTeX entry format is not supported")
@@ -1168,22 +1341,21 @@ def parse_bbl(text: str, *, enriched: bool = False) -> list[dict]:
     # JHEP's static wrapper scopes raggedright around the whole bibliography.
     # Match BOTH boundaries and this exact layout payload; do not erase an
     # arbitrary group or allow setup definitions to leak outside their scope.
-    wrapper = re.search(r"\\begingroup\s*\\raggedright\s*$", prefix)
+    wrapper = re.search(r"\\begingroup\s*(?:\\raggedright|\\makeatletter\s*\\NAT@force@numbers\s*\\makeatother)\s*$", prefix)
     if wrapper:
         if not re.fullmatch(r"\s*\\endgroup\s*(?:\\endinput\s*)?", suffix):
             raise ParseError("Unbalanced/unsupported .bbl bibliography layout group")
         prefix, suffix = prefix[:wrapper.start()], ""
-    _bbl_setup(prefix)
+    _bbl_setup(prefix, entry_text=raw)
     if suffix.strip() not in ("", r"\endinput"):
         raise ParseError("Unsupported .bbl content after thebibliography")
-    for declaration in re.finditer(r"\\bibitemdeclare\s*\{([A-Za-z]+)\}\s*\{([^{}]+)\}", raw):
-        following = re.match(r"\s*\\bibitem\s*\{([^{}]+)\}", raw[declaration.end():])
-        if not following or following[1] != declaration[2]:
+    for declaration in re.finditer(r"\\bibitemdeclare\s*\{([A-Za-z]*)\}\s*\{([^{}]+)\}", raw):
+        if _declared_key(raw, declaration.end()) != declaration[2]:
             raise ParseError("Mismatched .bbl item declaration")
     markers = _top_level_bibitems(raw)
     setup = raw[:markers[0][0]] if markers else raw
-    setup = re.sub(r"\\bibitemdeclare\s*\{[A-Za-z]+\}\s*\{[^{}]+\}\s*$", "", setup)
-    _bbl_setup(setup)
+    setup = re.sub(r"\\bibitemdeclare\s*\{[A-Za-z]*\}\s*\{[^{}]+\}\s*$", "", setup)
+    _bbl_setup(setup, entry_text=raw[len(setup):])
     entries = parse_bibitems(raw)
     if len(markers) != len(entries):
         raise ParseError("Unsupported or malformed .bbl bibitem label/key")
@@ -1228,12 +1400,15 @@ def _norm(value):
 
 
 def _same(left, right):
-    ld, rd = _norm(left["doi"]), _norm(right["doi"])
+    left_fields = left.get("_identity_fields", left)
+    right_fields = right.get("_identity_fields", right)
+    ld, rd = _norm(left_fields["doi"]), _norm(right_fields["doi"])
     if ld and rd:
         return ld == rd
-    if left["title"] and right["title"] and left["authors"] and right["authors"]:
-        return (_norm(left["title"]) == _norm(right["title"])
-                and _norm(" ".join(left["authors"])) == _norm(" ".join(right["authors"])))
+    if (left_fields["title"] and right_fields["title"]
+            and left_fields["authors"] and right_fields["authors"]):
+        return (_norm(left_fields["title"]) == _norm(right_fields["title"])
+                and _norm(" ".join(left_fields["authors"])) == _norm(" ".join(right_fields["authors"])))
     return left["provider"] == right["provider"] and normalize(left["raw"]) == normalize(right["raw"])
 
 
@@ -1251,6 +1426,16 @@ def unify(arxiv_id, per_version):
                     found["key"] += "__" + hashlib.sha256(e["raw"].encode()).hexdigest()[:10]
                 canonical.append(found)
             else:
+                # Trường bổ sung không được đổi identity/alias của bản success.
+                # Vẫn union bằng chứng cũ để các lần ghép tiếp theo giữ hành vi nền.
+                if "_identity_fields" in found or "_identity_fields" in e:
+                    identity = dict(found.get("_identity_fields", {
+                        field: found[field] for field in FIELDS}))
+                    observed = e.get("_identity_fields", e)
+                    for field in FIELDS:
+                        if identity[field] is None:
+                            identity[field] = observed[field]
+                    found["_identity_fields"] = identity
                 for field in FIELDS:
                     if found[field] is None:
                         found[field] = e[field]

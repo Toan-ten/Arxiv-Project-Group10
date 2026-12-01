@@ -33,7 +33,8 @@ def _names(raw, count):
         fields = parse_bibtex("@misc{name," + parts + "}")[0]["fields"]
         family = _name_text(fields.get("family", ""))
         if not family:
-            raise ParseError("BibLaTeX author has no recoverable family/corporate name")
+            names.append(None)  # Toàn danh sách để null; bản ghi gốc còn trong auxiliary.
+            continue
         name = " ".join(v for v in [_name_text(fields.get("given", "")),
                                     _name_text(fields.get("prefix", "")), family] if v)
         suffix = _name_text(fields.get("suffix", ""))
@@ -80,11 +81,20 @@ def _prefix(text):
     if target != "ver@biblatex.sty" or success.strip() or re.sub(r"\s+", "", failure) != re.sub(r"\s+", "", expected):
         raise ParseError("Unsupported BibLaTeX package-presence guard")
     name, cursor = command(text, skip_space(text, cursor))
-    if name != "endgroup" or text[cursor:].strip():
+    if name != "endgroup":
         raise ParseError("Unsupported BibLaTeX header tail")
+    from .bibliography import _bbl_setup
+    while (cursor := skip_space(text, cursor)) < len(text):
+        name, cursor = command(text, cursor)
+        if name != "preamble":
+            raise ParseError("Unsupported BibLaTeX header tail")
+        setup, cursor = group(text, cursor)
+        from .bbl_static import presentation
+        presentation(setup)
+        _bbl_setup(setup)
 
 
-def parse_biblatex(text):
+def parse_biblatex(text, *, allow_missing_global=False):
     from .bibliography import _entry, _bbl_setup
     text = _comments(text)
     has_refsection = bool(re.search(r"\\refsection\b", text))
@@ -98,6 +108,20 @@ def parse_biblatex(text):
     implicit_global_section = not has_refsection
     current_section_id = None
     datalist_keys = set()
+    aliases = {}
+
+    def attach_aliases():
+        for alias, target in aliases.items():
+            visited = {alias}
+            while target in aliases:
+                if target in visited:
+                    raise ParseError("Cyclic BibLaTeX keyalias")
+                visited.add(target)
+                target = aliases[target]
+            if target not in section_entries or alias in section_entries:
+                raise ParseError("Unresolved/conflicting BibLaTeX keyalias: " + alias)
+            section_entries[target]["biblatex_metadata"].setdefault("key_aliases", []).append(alias)
+
     while (cursor := skip_space(text, cursor)) < len(text):
         name, cursor = command(text, cursor)
         if name == "refsection" and not section and not finished:
@@ -106,7 +130,7 @@ def parse_biblatex(text):
             number, cursor = group(text, cursor)
             if not number.isdigit() or number in sections:
                 raise ParseError("Invalid/duplicate BibLaTeX refsection identifier")
-            if not sections and number != "0":
+            if not sections and number != "0" and not allow_missing_global:
                 raise ParseError("BibLaTeX data lacks the global refsection")
             current_section_id = number
             sections.add(number)
@@ -133,7 +157,7 @@ def parse_biblatex(text):
                 extra, cursor = group(text, cursor)
                 if extra.strip():
                     raise ParseError("Unsupported BibLaTeX fourth entry argument")
-            if not re.fullmatch(r"[^\s{}\\,*]+", key) or key in datalist_keys or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", typ):
+            if not re.fullmatch(r"[^\s{}\\,*]+(?:\*\d*)?", key) or key in datalist_keys or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", typ):
                 raise ParseError("Unsafe/duplicate BibLaTeX entry identity: " + key)
             fields, names, flags, auxiliary = {}, {}, {}, []
             def put(k, value):
@@ -185,6 +209,12 @@ def parse_biblatex(text):
                         raise ParseError("Empty BibLaTeX verb field: " + field)
                     put(field, "".join(chunks))
                     cursor += ending.end()
+                elif token == "annotation":
+                    arguments = []
+                    for _ in range(7):
+                        value, cursor = group(text, cursor)
+                        arguments.append(value)
+                    auxiliary.append(dict(kind=token, arguments=arguments))
                 elif token in {"true", "false"}:
                     flag, cursor = group(text, cursor)
                     flags[flag] = token == "true"
@@ -202,7 +232,8 @@ def parse_biblatex(text):
             if "url" not in mapped and "urlraw" in fields:
                 mapped["url"] = fields["urlraw"]
             entry = _entry(key, typ, mapped, text[start:cursor], "biblatex_bbl")
-            entry["authors"] = names.get("author")
+            author_names = names.get("author")
+            entry["authors"] = author_names if author_names and all(author_names) else None
             public_signature = tuple(entry.get(field) for field in
                                      ("entry_type", "title", "authors", "year", "doi", "journal", "url"))
             entry["biblatex_metadata"] = dict(options=opts, flags=flags,
@@ -238,8 +269,18 @@ def parse_biblatex(text):
                 previous_metadata["source_occurrences"] += 1
                 previous_metadata["datalist_evidence"].extend(
                     entry["biblatex_metadata"]["datalist_evidence"])
+        elif name == "keyalias" and section and not listing:
+            alias, cursor = group(text, cursor)
+            target, cursor = group(text, cursor)
+            if (not re.fullmatch(r"[^\s{}\\,*]+(?:\*\d*)?", alias)
+                    or not re.fullmatch(r"[^\s{}\\,*]+(?:\*\d*)?", target)
+                    or alias in aliases and aliases[alias] != target):
+                raise ParseError("Unsafe/conflicting BibLaTeX keyalias")
+            aliases[alias] = target
         elif name == "preamble" and section and listing:
             setup, cursor = group(text, cursor)
+            from .bbl_static import presentation
+            presentation(setup)
             _bbl_setup(setup)
         elif name == "missing" and section and not listing:
             key, cursor = group(text, cursor)
@@ -248,12 +289,16 @@ def parse_biblatex(text):
         elif name == "enddatalist" and listing:
             listing = False
         elif name == "endrefsection" and section and not listing and not implicit_global_section:
+            attach_aliases()
+            aliases = {}
             section = False
             current_section_id = None
             section_entries = {}
         elif (name == "endinput" and not text[cursor:].strip()
               and not listing
               and (implicit_global_section and section or not implicit_global_section and not section)):
+            if implicit_global_section:
+                attach_aliases()
             finished = True
             break
         else:

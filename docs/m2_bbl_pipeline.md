@@ -169,3 +169,93 @@ python -m scripts.run_m2_bbl_qa \
 - Với mỗi cohort, pipeline bỏ qua tệp `.lock`, kiểm tra triplet và SHA-256 trước khi giải nén vào `scratch`, xóa sạch `scratch` của cohort ngay sau khi xong, xác định các phiên bản Nhóm A bằng quét nguồn nhẹ rồi chỉ chạy `runner.run(..., selected_versions=...)` trên nhóm này. Cohort lỗi hoặc thiếu tệp/SHA bị đánh dấu `blocked` và chạy tiếp cohort khác.
 - Checkpoint `qa_checkpoint.json` theo `(MSSV, cohort)` lưu fingerprint đầu vào, mã `src/m2/*.py` và checksum đầu ra để lượt chạy lại bỏ qua cohort đã xong.
 - Tổng hợp nhóm được ghi nguyên tử tại `<output>/<MSSV>/summary.json`, `<output>/group/bbl_conversion_notes.csv` (bổ sung cột `mssv`), `<output>/group/group_summary.json` và `<output>/group/jupyter_book_note_vi.md`.
+
+## Đánh giá trường và chế độ đọc bằng chứng
+
+`scripts/eval_m2_bbl_fields.py` dựng tập đối chiếu ngoại tuyến từ `.bib` và
+`.bbl` có cùng bài, phiên bản và citation key. Công cụ quét tar trực tiếp,
+không giải nén hoặc chạy TeX. Có thể truyền nhiều `--archive`; corpus và
+artifact cùng cohort, cùng thư mục được ghép trước khi lập chỉ mục. Mỗi BBL
+phải có toàn bộ khóa trong BibTeX; khóa nguồn có trường xung đột bị loại.
+Việc cùng tồn tại và khớp khóa không tự chứng minh BBL còn đồng bộ với lần
+chạy BibTeX cuối; cần giữ giới hạn này khi diễn giải precision.
+
+```bash
+PYTHONPATH="$PWD" .venv/bin/python scripts/eval_m2_bbl_fields.py \
+  --freeze --corpus-dir /duong/dan/corpus-archives \
+  --gold-dir /duong/dan/gold --output /duong/dan/eval_baseline.json
+# Nếu BBL đã chuyển ra artifact, truyền cả hai archive tương ứng:
+PYTHONPATH="$PWD" .venv/bin/python scripts/eval_m2_bbl_fields.py \
+  --freeze --archive /duong/dan/cohort_0001_corpus.tar.gz \
+  --archive /duong/dan/cohort_0001_bbl_artifacts.tar.gz \
+  --gold-dir /duong/dan/gold-artifact
+PYTHONPATH="$PWD" .venv/bin/python scripts/eval_m2_bbl_fields.py \
+  --gold-dir /duong/dan/gold-artifact --output /duong/dan/eval_after.json
+```
+
+`manifest.json` giữ hash archive, seed và hash hai JSONL. `identities.jsonl`
+giữ bài/phiên bản/key và SHA-256 của BibTeX/BBL; `entries.jsonl` giữ bytes BBL,
+trường đối chiếu và partition. Tập vàng đã có manifest không được ghi đè.
+Partition theo bài với seed `20261201`, khoảng 70% dev và 30% holdout; mọi
+phiên bản của cùng bài cùng partition. Cả lỗi đọc BBL cũng góp vào mẫu số
+recall/coverage. Precision = số trường đúng / số trường được điền; recall =
+số trường đúng / số trường nguồn có giá trị; coverage = số trường được điền /
+tổng số entry. Với `entry_type`, `misc` là abstention. Chuẩn hóa bỏ định dạng
+TeX/ngoặc, gộp khoảng trắng, casefold và dấu câu cuối; tác giả so theo thứ tự
+BibTeX, họ và chữ đầu tên. Công cụ ghi số đếm, kết quả theo style/phương pháp,
+lỗi parse và các trường không khớp để kiểm tra giới hạn phép đo.
+
+Các quy tắc mới đã qua cổng precision được ghi `title_ams_emph`,
+`authors_ams_prefix` và `type_bibinfo_journal`. Title `emph` chỉ được nhận sau
+một vùng tên có initials khớp toàn bộ và trước dấu phẩy; `et al.` trong emphasis
+không phải title. Dấu hiệu journal có nhãn cho `article`; loại khác thiếu
+bằng chứng vẫn là `misc`. Quy tắc `enquote` và tách tên surname/initials mới
+chưa đạt ngưỡng nên không bật. Kết quả từng đợt và số mẫu kiểm định được lưu
+ngoài repo; đặc biệt cần đọc số mẫu trước khi suy rộng kết quả holdout nhỏ.
+
+`parse_bbl` nhận thêm bytes. Bộ giải mã thử UTF-8, cp1252 rồi Latin-1 theo
+thứ tự, chỉ nhận toàn văn không có ký tự điều khiển ngoài tab/xuống dòng.
+Không dùng ký tự thay thế; provenance từng entry giữ encoding và SHA-256
+bytes gốc. Đây là API của bộ đọc: `Gatherer` và converter standalone hiện
+vẫn có lớp giải mã riêng, cần tích hợp ở các lớp gọi trước khi coi lỗi
+encoding trong runner đã được sửa. Bản ghi BibLaTeX thiếu family giữ nguyên
+auxiliary nhưng để toàn danh sách authors null. `annotation` và `keyalias`
+được giữ làm bằng chứng; alias phải có đích trong cùng refsection, không
+xung đột hoặc tạo vòng. Lớp gọi cần dùng `key_aliases` trong metadata để giải
+citation bằng alias; bộ đọc không sinh thêm entry giả.
+
+`parse_bbl(..., allow_missing_global=True)` đọc BBL chỉ có refsection khác 0
+và giữ số phạm vi gốc. Mặc định vẫn từ chối; tùy chọn này phục vụ kiểm định
+và xuất bằng chứng có phạm vi, không cho phép hợp nhất citation qua section.
+Setup chỉ được bỏ qua với mẫu layout/link đã kiểm tra hoặc helper không được
+tham chiếu ở phần còn lại. `bysame` ở đầu bibitem chỉ tái dùng danh sách tác
+giả hoàn chỉnh của entry ngay trước trong cùng BBL; thiếu bằng chứng để null.
+Không áp dụng suy đoán tác giả cho các nguồn khác hoặc phiên bản khác.
+
+Có thể chạy lại các ca lỗi với snapshot bytes đã đối chiếu từ tar:
+
+```bash
+PYTHONPATH="$PWD" .venv/bin/python scripts/eval_m2_bbl_fields.py \
+  --recheck-csv /duong/dan/not_converted.csv \
+  --r4-sources /duong/dan/r4_sources.json \
+  --recheck-output /duong/dan/r4_recheck.csv
+```
+
+Snapshot là danh sách các dòng CSV gốc, thêm `files` gồm `path`, `sha256`,
+`base64` và nguồn archive/member. Script kiểm lại hash bytes và hash trong
+CSV trước khi đọc. `reader_ok` chỉ xác nhận API đọc được; cột
+`integration_required` chỉ phần việc còn ở lớp gọi. Các ca chọn nhiều BBL
+hoặc thiếu bibliography request luôn giữ `out_of_scope`, kể cả khi từng tệp
+đọc được riêng lẻ.
+
+BBL chỉ chứa các record BibTeX hoặc các record AMSRefs `\bib` không có wrapper
+được chuyển sang bộ đọc dữ liệu có nhãn tương ứng. Toàn văn phải khớp grammar;
+văn bản/lệnh thừa sau record vẫn bị từ chối. Wrapper mcite chỉ được chuẩn hóa
+khi có alias tĩnh hợp lệ (target có hoặc không có ngoặc); guard hay conditional
+chưa hiểu tiếp tục là lỗi, không tự bỏ chúng để tăng tỷ lệ đọc.
+
+Các trường title/authors mới giữ riêng giá trị trước khi bổ sung trong metadata
+nội bộ để đối chiếu identity. `unify` tiếp tục dùng bằng chứng cũ khi quyết định
+ghép khóa, đồng thời union trường mới vào kết quả. Nhờ vậy việc tăng độ phủ
+trường không tự làm gộp key/đổi alias hoặc thay cách chọn `nocite` của bản success;
+metadata nội bộ này không thêm cột vào bảng `bibtex`.
