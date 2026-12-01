@@ -6,7 +6,7 @@ Phạm vi: 4 thành viên, mỗi người 5.000 vị trí ID theo `config/group1
 
 ## 1. Schema chuẩn của năm bảng đầu vào
 
-Kiểu Arrow viết tường minh và giống nhau ở mọi shard của mọi thành viên. Nguồn trong mã: `canonical_schemas()` trong `scripts/check_m3_input_contract.py`; `papers`/`references` trùng `src/m1_tables.py` của hợp đồng `m1-tables-v3`, ba bảng M2 trùng writer `src/m2/runner.py`.
+Kiểu Arrow viết tường minh và giống nhau ở mọi shard của mọi thành viên. Nguồn trong mã: `canonical_schemas()` trong `src/m3/schemas.py` (script kiểm hợp đồng dùng chung schema này); `papers`/`references` trùng `src/m1_tables.py` của hợp đồng `m1-tables-v3`, ba bảng M2 trùng writer `src/m2/runner.py`.
 
 | Bảng | Cột (kiểu, `NOT NULL` khi ghi rõ) | Khóa |
 |---|---|---|
@@ -67,13 +67,13 @@ Nhãn gắn với `(arxiv_id, citation_key)` và fingerprint snapshot đã dùng
 | Trường hợp (so với snapshot dev) | Xử lý |
 |---|---|
 | Entry không đổi | Giữ nhãn. |
-| Đổi tên, alias không mơ hồ (`renamed`) | Chuyển nhãn sang `new_key` (`labels.migrate_by_alias`). |
+| Đổi tên, alias không mơ hồ (`renamed`) | Chuyển nhãn sang `new_key` (dựa vào báo cáo alias của công cụ kiểm hợp đồng, rồi rà lại CSV và fingerprint). |
 | Một `old_key` ứng với nhiều `new_key` (`split`/alias mơ hồ) | Đưa vào hàng đợi rà lại; không chép nhãn sang nhiều entry. |
 | Nội dung đổi (`content_changed`) hoặc entry bị xóa (`removed`) | Đưa vào hàng đợi rà lại; nhãn thủ công do Tuấn Anh quyết định. |
 | Entry mới (`added`) trong bài đã gán nhãn thủ công | Gán nhãn bổ sung trước khi chốt; bài tự động chạy lại matcher cùng `rule_version`. |
 | Tập references của bài đổi | Rà lại mọi nhãn dương của bài; ứng viên có thể đã mất hoặc mới xuất hiện. |
 
-Không chuyển nhãn test sang entry khác khi chưa có quyết định của người giữ đáp án test. Split giữ nguyên theo `arxiv_id`; bài mất dữ liệu phải có quyết định được ghi lại.
+Không chuyển nhãn test sang entry khác khi chưa có quyết định của người giữ đáp án test. Tệp `pools.json` v2 giữ pool theo `arxiv_id`; bài thủ công mất dữ liệu làm dừng lượt chạy, bài tự động mất dữ liệu được thay bằng reserve theo thứ tự đã khóa. Split của lượt chạy mới loại các bài TEST đã xem trong `test_history.json`; xem [giao thức M3](m3.md).
 
 ## 5. Cổng dữ liệu cuối
 

@@ -89,4 +89,4 @@ Quy trình phát triển nằm trong [`CONTRIBUTING.md`](CONTRIBUTING.md). Kho m
 
 ## M3: so khớp tham chiếu có giám sát
 
-Xem [kế hoạch và hướng dẫn chạy M3](docs/m3_execution_plan_vi.md) để biết cách tạo nhãn, đặc trưng, chia tập theo bài, huấn luyện và xuất predictions. Lệnh mới: `python scripts/run_m3_supervised.py --help`. Các kết quả chưa có nhãn do người kiểm tra được ghi nhận là thực nghiệm chưa hoàn tất giao thức đánh giá của đề.
+M3 gộp dữ liệu các thành viên, chia tập theo bài và huấn luyện một mô hình chung, rồi tách predictions về từng dải ID. Xem [hướng dẫn M3](docs/m3.md) để tạo pool, gán nhãn, chạy pipeline, phân tích đặc trưng và đóng gói sáu bảng cho từng thành viên. Lệnh: `python -m scripts.m3 --help`. Lượt chạy dev chưa đủ quota nhãn thủ công được ghi là tạm thời; kết quả cuối phải qua kiểm nhãn và kiểm dữ liệu.

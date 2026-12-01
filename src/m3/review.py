@@ -1,6 +1,6 @@
 """Dựng trang HTML ngoại tuyến để gán nhãn thủ công một gói ``manual_review/``.
 
-Trang đọc ``labels.csv`` và ``source.json`` do ``run_m3_supervised.py --step review`` tạo,
+Trang đọc ``labels.csv`` và ``source.json`` do ``python -m scripts.m3 review`` tạo,
 hiện mỗi BibTeX entry cùng toàn bộ reference có arXiv ID của chính bài đó, và xuất lại
 CSV cùng cột (``groundtruth_arxiv_id`` = arXiv ID, ``NO_MATCH`` hoặc ``UNRESOLVED``).
 
@@ -9,11 +9,17 @@ Tiến độ lưu trong ``localStorage`` của trình duyệt và có thể nạ
 """
 from __future__ import annotations
 
-import argparse
+import html
+import hashlib
 import csv
 import json
 from difflib import SequenceMatcher
 from pathlib import Path
+
+from src.m3.rules import match_entry
+from src.m3.labels import write_manual_template
+from src.m3.data import Publication
+from src.m3.artifacts import write_json
 
 
 def _norm(value) -> str:
@@ -45,6 +51,8 @@ def build_payload(review_dir: Path) -> dict:
                 "authors": entry.get("authors") or [], "year": entry.get("year"),
                 "journal": entry.get("journal"), "doi": entry.get("doi"), "url": entry.get("url"),
                 "candidates": ranked,
+                "suggestion": {"ref_arxiv_id": match_entry(entry, refs).ref_arxiv_id,
+                               "rule": match_entry(entry, refs).rule},
                 "prefill": {k: row.get(k, "") for k in ("groundtruth_arxiv_id", "reviewer", "evidence")},
             })
         papers.append({"arxiv_id": aid, "entries": entries, "references": len(refs)})
@@ -134,7 +142,8 @@ for (const paper of DATA.papers) {
       el('label', {}, radio('UNRESOLVED'), ' UNRESOLVED (chưa quyết)'));
     const ev = el('textarea', {rows: 2, placeholder: 'Bằng chứng'}); ev.value = s.evidence || '';
     ev.addEventListener('input', () => { s.evidence = ev.value.trim(); save(); });
-    const node = el('article', {class: 'entry'}, bib, table, more, choices, ev);
+    const hint = el('p', {class: 'muted'}, `Gợi ý quy tắc: ${e.suggestion.ref_arxiv_id || 'chưa xác định'} (${e.suggestion.rule}). Hãy tự kiểm tra trước khi chọn.`);
+    const node = el('article', {class: 'entry'}, bib, hint, table, more, choices, ev);
     box.append(node); all.push({id: key, aid: paper.arxiv_id, entry: e, node});
   }
   document.getElementById('papers').append(box);
@@ -170,21 +179,23 @@ document.getElementById('import').addEventListener('change', async (ev) => {
 """
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("review_dir", type=Path, help="Thư mục manual_review/ của một lượt chạy")
-    parser.add_argument("--title", required=True, help="Nhãn hiển thị, ví dụ MSSV")
-    parser.add_argument("--output", type=Path, help="Mặc định: <review_dir>/review.html")
-    args = parser.parse_args()
-    payload = build_payload(args.review_dir)
+
+def write_review(publications: list[Publication], directory: str | Path, *,
+                 title: str = "M3") -> Path:
+    """Create a complete offline review package without replacing human work."""
+    directory = Path(directory)
+    if directory.exists() and any(directory.iterdir()):
+        raise FileExistsError(f"Review directory is not empty: {directory}")
+    directory.mkdir(parents=True, exist_ok=True)
+    write_manual_template(directory / "labels.csv", publications)
+    source = {p.arxiv_id: {"entries": p.entries, "references": p.references}
+              for p in sorted(publications, key=lambda p: p.arxiv_id)}
+    write_json(directory / "source.json", source)
+    payload = build_payload(directory)
     data = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
-    store = "".join(ch for ch in args.title if ch.isalnum() or ch in "-_") or "m3"
-    html = PAGE.replace("__TITLE__", args.title).replace("__STORE__", store).replace("__DATA__", data)
-    out = args.output or args.review_dir / "review.html"
-    out.write_text(html, encoding="utf-8")
-    entries = sum(len(p["entries"]) for p in payload["papers"])
-    print(f"{out}: {len(payload['papers'])} bài, {entries} entry")
-
-
-if __name__ == "__main__":
-    main()
+    store = hashlib.sha256(json.dumps(source, sort_keys=True).encode()).hexdigest()[:20]
+    page = PAGE.replace("__TITLE__", html.escape(title)).replace(
+        "__STORE__", store).replace("__DATA__", data)
+    path = directory / "review.html"
+    path.write_text(page, encoding="utf-8")
+    return path
