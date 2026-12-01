@@ -63,9 +63,11 @@ def test_publisher_titles_share_normalization(source):
     assert entry["field_evidence"]["title"]["source"] == r"\emph{A $\mathrm{Li}$ title}"
 
 
-def test_bibtex_reader_retains_existing_normalization():
+def test_bibtex_reader_repairs_glued_font_control_word_from_source():
     entry = parse_bibtex(r"@article{k,title={\emph{A title} with $\mathrm{Li}_{2}$},"
                          r"author={Author, A.},year={2021}} ")[0]
-    assert entry["title"] == r"A title with $\mathrmLi_2$"
+    assert entry["title"] == r"A title with ${Li}_{2}$"
+    assert entry["authors"] == ["Author, A."]
+    assert entry["year"] == 2021
     assert entry["provider"] == "bibtex"
     assert entry["fields"]["title"] == r"\emph{A title} with $\mathrm{Li}_{2}$"
