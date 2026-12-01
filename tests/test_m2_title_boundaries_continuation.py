@@ -33,3 +33,22 @@ def test_hyphenated_initials_and_explicit_repeated_author_boundary(prefix,title)
         assert e['authors'] is None
     else:
         assert e['authors']
+
+
+@pytest.mark.parametrize('field,title', [
+    ('title', 'The asymptotic theory of extreme order statistics'),
+    ('title', 'Quantum Information Meets Quantum Matter'),
+    ('booktitle', None),
+])
+def test_revtex_href_noop_is_a_complete_distinct_control_word(tmp_path,field,title):
+    from src.m2.parser import parse_versions
+    label = title or 'Solid State Physics'
+    body = r'\bibitem{k}\bibinfo{author}{A. Author}\href@noop {} {\emph{\bibinfo{' + field + '}{' + label + r'}}} (\bibinfo{year}{2020})'
+    (tmp_path/'main.tex').write_text(r'\documentclass{article}\begin{document}See \cite{k}.\bibliography{missing}\end{document}')
+    (tmp_path/'main.bbl').write_text(r'\begin{thebibliography}{1}' + body + r'\end{thebibliography}')
+    e = parse_bibitems(body,enriched=True)[0]
+    assert e['title'] == title
+    result = parse_versions('2501.00001',[(1,tmp_path)])
+    assert result['versions'][0]['status'] == 'success'
+    assert result['bibtex'][0]['year'] == 2020
+    assert result['bibtex'][0]['title'] == title

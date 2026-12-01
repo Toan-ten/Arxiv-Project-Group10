@@ -577,7 +577,7 @@ def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
         first_block = blocks[0]
         projected, cursor = [], 0
         while cursor < len(first_block):
-            match = re.search(r"\\href\b", first_block[cursor:])
+            match = re.search(r"\\href(?![A-Za-z@])", first_block[cursor:])
             if not match:
                 projected.append(first_block[cursor:])
                 break
