@@ -1,5 +1,7 @@
 -r requirements-m2.txt
-numpy==2.5.5
+# numpy 2.5 has no Python 3.11 wheels; CI also runs 3.11.
+numpy==2.5.5; python_version >= "3.12"
+numpy==2.4.6; python_version < "3.12"
 scikit-learn==1.9.1
 rapidfuzz==3.14.6
 joblib==1.6.0
