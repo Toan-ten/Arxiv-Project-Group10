@@ -211,12 +211,40 @@ def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
         # blocks are not author/title fields in the ordinary BibTeX style.
         entry["title"] = None
         entry["authors"] = None
-        titles = _command_values(raw, "APACrefatitle")
+        titles = _command_values(raw, "APACrefatitle") or _command_values(raw, "APACrefbtitle")
         if titles:
             entry["title"] = title_plain(titles[0])
             methods["title"] = "labelled_macro"
             source_values["title"] = titles[0]
-        years = _command_values(raw, "APACrefYearMonthDay")
+        author_blocks = list(re.finditer(r"\\begin\s*\{APACrefauthors\}([\s\S]*?)\\end\s*\{APACrefauthors\}", raw))
+        if len(author_blocks) == 1:
+            display = author_blocks[0][1]
+            truncated = bool(re.search(r"\\BDBL\b", display))
+            display = re.sub(r"\\BPBI\b\s*(?:\{\})?", ".", display)
+            display = re.sub(r"\\BHBI\b\s*(?:\{\})?", ".-", display)
+            display = re.sub(r"\\(?:BCBL|BCBT|BBA|BDBL)\b\s*(?:\{\})?", ", ", display)
+            corporate = display.strip()
+            corporate_name = None
+            if corporate.startswith("{"):
+                content, stop = group(corporate, 0)
+                if not corporate[stop:].strip(" ."):
+                    rendered = title_plain(content)
+                    if rendered and "\\" not in rendered:
+                        corporate_name = rendered
+            display = title_plain(display) or ""
+            # Dấu phẩy trong cặp surname/initials là một phần của tên. Chỉ
+            # tách khi toàn vùng khớp danh sách, không nhận macro chưa biết.
+            person = r"[^,\\\d]+?,\s*(?:[A-ZÀ-ÖØ-Þ](?:\.-[A-ZÀ-ÖØ-Þ])?\.\s*){1,6}"
+            names = [m[0].strip() for m in re.finditer(person, display)]
+            residue = re.sub(person, "", display)
+            if corporate_name:
+                names, residue = [corporate_name], ""
+            if names and not residue.strip(" ,"):
+                entry["authors"] = names
+                methods["authors"] = "apa_author_environment"
+                source_values["authors"] = author_blocks[0][1]
+                entry["apa_authors_truncated"] = truncated
+        years = _command_values(raw, "APACrefYearMonthDay") or _command_values(raw, "APACrefYear")
         if years and re.fullmatch(r"\d{4}", years[0].strip()):
             entry["year"] = int(years[0].strip())
             methods["year"] = "labelled_macro"
@@ -345,7 +373,7 @@ def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
                     methods[field] = "rendered_comma_pattern"
                 source_values.update(authors=author_parts, title=title_raw)
     entry["field_methods"] = methods
-    entry["authors_truncated"] = entry["provider"] == "bibitem_conservative" and bool(re.search(
+    entry["authors_truncated"] = bool(entry.get("apa_authors_truncated")) or entry["provider"] == "bibitem_conservative" and bool(re.search(
         r"\\(?:emph|textit)\s*\{et\s*~?\s*al\.?\}|\bet\s*~?\s*al\.?,?",
         raw[:raw.find(r"\newblock") if r"\newblock" in raw else len(raw)], re.I))
     entry["field_evidence"] = {

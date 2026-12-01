@@ -568,7 +568,7 @@ def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
                 people = [v.strip() for v in re.split(r",\s*(?:and\s+)?|\s+(?:and|&)\s+", candidate_people)]
                 surname_initials = r"[A-ZÀ-ÖØ-Þ][\w'’.-]+(?:[ -][A-ZÀ-ÖØ-Þ][\w'’.-]+)*\s+(?:[A-Z]{1,4}|(?:[A-Z]\.\s*){1,4})"
                 if (people and all(re.fullmatch(surname_initials, v) for v in people)
-                        and (len(people) > 1 or "." in people[0])):
+                        ):
                     fields["author"] = " and ".join(people)
         # Liên kết quanh chính title không đổi ranh giới author/title/venue.
         first_block = blocks[0]
