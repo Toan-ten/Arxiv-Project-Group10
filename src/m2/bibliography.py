@@ -16,6 +16,34 @@ def plain(value):
     return normalize(value).replace("{", "").replace("}", "").strip() or None
 
 
+def _bbl_character(name: str, text: str, pos: int) -> tuple[str, int] | None:
+    """Đọc ký tự/dấu TeX đã biết; không diễn giải macro tên người."""
+    symbols = {"i": "ı", "j": "ȷ", "l": "ł", "L": "Ł", "o": "ø", "O": "Ø",
+               "ae": "æ", "AE": "Æ", "aa": "å", "AA": "Å", "ss": "ß",
+               "&": "&", "%": "%", "_": "_", "#": "#"}
+    if name in symbols:
+        return symbols[name], skip_space(text, pos) if name.isalpha() else pos
+    accents = {"'": "\u0301", '"': "\u0308", "`": "\u0300", "^": "\u0302",
+               "~": "\u0303", "=": "\u0304", ".": "\u0307", "u": "\u0306",
+               "v": "\u030c", "H": "\u030b", "c": "\u0327", "k": "\u0328",
+               "r": "\u030a", "d": "\u0323", "b": "\u0331"}
+    if name not in accents:
+        return None
+    start = skip_space(text, pos)
+    if text[start:start + 1] == "{":
+        value, end = group(text, start)
+        value = value.strip()
+    elif text[start:start + 1] == "\\":
+        token, end = command(text, start)
+        value = {"i": "i", "j": "j"}.get(token, "")
+    else:
+        value, end = text[start:start + 1], start + 1
+    value = {r"\i": "i", r"\j": "j", "ı": "i", "ȷ": "j"}.get(value, value)
+    if len(value) != 1 or not value.isalpha():
+        return None
+    return unicodedata.normalize("NFC", value + accents[name]), end
+
+
 def title_plain(value: str) -> str | None:
     """Bỏ định dạng title BBL, giữ nhóm và lệnh mang nội dung trong math."""
     wrappers = {"emph", "textit", "textbf", "textrm", "textsf", "texttt",
@@ -45,7 +73,11 @@ def title_plain(value: str) -> str | None:
                 start = pos
                 name, pos = command(text, pos)
                 arg = skip_space(text, pos)
-                if name == "ifmmode":
+                character = _bbl_character(name, text, pos) if not math else None
+                if character is not None:
+                    value, pos = character
+                    out.append(value)
+                elif name == "ifmmode":
                     left, right, pos = mode_branches(text, pos)
                     out.append(clean(left if math else right, math))
                 elif name in {"textemdash", "textendash"}:
@@ -762,10 +794,21 @@ def _explicit_bibinfo(entry):
     if "author" in values:
         names = []
         for value in values["author"]:
+            if re.search(r"\\(?:if[A-Za-z]*|else|fi)\b", value):
+                names.append(None)
+                continue
+            if (len(re.findall(r"\\surnamestart\b", value)) == 1
+                    and len(re.findall(r"\\surnameend\b", value)) == 1
+                    and value.find(r"\surnamestart") < value.find(r"\surnameend")):
+                value = re.sub(r"\\(?:surnamestart|surnameend)\b", "", value)
             value = re.sub(r"\\(?:bibfnamefont|bibnamefont|citenamefont)\b", "", value)
             value = re.sub(r"\\\s", " ", value)
-            names.append(plain(value) if "\\" not in value else None)
-        entry["authors"] = names if names and all(names) else None
+            rendered = title_plain(value)
+            prose = re.sub(r"\$[^$]*\$", "", rendered or "")
+            names.append(rendered if rendered and "\\" not in prose else None)
+        entry["authors"] = [name for name in names if name] or None
+        if not all(names):
+            entry["empty_author_labels"] = sum(name is None for name in names)
         entry["fields"]["author"] = " and ".join(values["author"])
 
 

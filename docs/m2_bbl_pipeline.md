@@ -128,3 +128,5 @@ Audit nhận tùy chọn `--alias-checkpoint <result.json>` (có thể lặp) đ
 alias theo phiên bản từ checkpoint khi coverage cũ đã lược mapping. Công cụ
 kiểm checksum, trạng thái, key nguồn và toàn bộ dòng bảng đích trước khi
 nhận alias; schema ba bảng M2 không đổi.
+
+Tên tác giả có nhãn REVTeX được giải mã dấu TeX đã biết và cặp marker họ tên tĩnh; raw và trường nguồn vẫn được giữ. Nhãn rỗng hoặc macro chưa hiểu làm bằng chứng tác giả không đầy đủ. Điều kiện trong tên không được diễn giải. Bộ đọc `.bib` gốc giữ nguyên.
