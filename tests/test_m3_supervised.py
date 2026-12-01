@@ -3,12 +3,16 @@
 
 import pyarrow as pa
 import pytest
+import unittest
 
 pytest.importorskip("sklearn")
 pytest.importorskip("rapidfuzz")
 
 from src.m3.supervised import (
+    _authors,
     _group,
+    _jaccard,
+    _year,
     automatic_label,
     features,
     normalize,
@@ -191,3 +195,64 @@ def test_audit_auto_vs_manual_reports_per_rule_agreement():
     k1 = [e for e in report["entries_detail"] if e["citation_key"] == "k1"][0]
     assert k1["agree"] is True
     assert k1["label_status"] == "matched"
+
+
+class TestM3FeatureNormalization(unittest.TestCase):
+    """Verify feature inputs are normalized and missing data is handled."""
+
+    def test_tex_command_normalization(self):
+        # TeX formatting commands are stripped during normalization
+        assert normalize(r"\textbf{Graph Neural Networks}") == "graph neural networks"
+        assert normalize(r"\emph{Hello} \textit{World}") == "hello world"
+
+    def test_punctuation_and_empty_title(self):
+        assert normalize("A Title: with Punct!") == "a title with punct"
+        assert normalize("") == ""
+        assert normalize(None) == ""
+        # Empty title produces title_missing flag
+        entry = {"title": "", "authors": ["Smith"], "year": 2020}
+        ref = {"ref_title": "Some Title", "ref_authors": ["Smith"], "ref_submission_date": "2020-01-01"}
+        f = features(entry, ref)
+        assert f[6] == 1.0  # title_missing
+
+    def test_missing_authors_and_year(self):
+        entry = {"title": "Title", "authors": [], "year": None}
+        ref = {"ref_title": "Title", "ref_authors": [], "ref_submission_date": None}
+        f = features(entry, ref)
+        assert f[7] == 1.0  # authors_missing
+        assert f[8] == 1.0  # year_missing
+
+    def test_compound_names_and_abbreviations(self):
+        # _authors extracts last token (surname) from "First Last" names
+        assert _authors(["John Smith", "Anna Van der Berg"]) == {"smith", "berg"}
+        assert _authors(["J. Smith", "A. Jones"]) == {"smith", "jones"}
+        # Jaccard overlap
+        assert _jaccard({"smith", "jones"}, {"smith"}) == 0.5
+
+    def test_year_extraction_iso_and_bibtex(self):
+        assert _year("2020-06-01") == 2020
+        assert _year(2020) == 2020
+        assert _year("2020") == 2020
+        assert _year(None) is None
+        assert _year("") is None
+        # year_exact and year_near features
+        entry = {"title": "T", "authors": ["A"], "year": 2020}
+        ref = {"ref_title": "T", "ref_authors": ["A"], "ref_submission_date": "2021-01-01"}
+        f = features(entry, ref)
+        assert f[4] == 0.0  # year_exact (2020 != 2021)
+        assert f[5] == 1.0  # year_near (diff <= 1)
+
+    def test_features_ignore_identifiers(self):
+        entry = {"title": "T", "authors": ["A"], "year": 2020, "arxiv_id": "x", "citation_key": "secret"}
+        ref = {"ref_title": "T", "ref_authors": ["A"], "ref_submission_date": "2020-01-01", "ref_arxiv_id": "secret"}
+        f = features(entry, ref)
+        assert f == [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]
+
+    def test_title_jaccard_and_ratio(self):
+        entry = {"title": "Graph Neural Networks", "authors": ["Smith"], "year": 2021}
+        ref = {"ref_title": "Graph Neural Networks", "ref_authors": ["Smith"], "ref_submission_date": "2021-01-01"}
+        f = features(entry, ref)
+        assert f[0] == 1.0  # title_exact
+        assert f[1] == 1.0  # title_jaccard
+        assert f[2] > 0.9   # title_ratio
+        assert f[3] == 1.0  # author_jaccard
