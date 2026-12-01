@@ -724,7 +724,7 @@ def test_inline_author_parenthesized_year_does_not_break_duplicate_key_matching(
     assert len(result["bibtex"]) == 1
     entry = result["bibtex"][0]
     assert entry["citation_key"] == "same"
-    assert entry["authors"] == ["Dou, B., Parrella, M. L.,", "Yao, Q. (2016)"]
+    assert entry["authors"] == ["Dou, B.", "Parrella, M. L.", "Yao, Q."]
     assert entry["year"] == 2016
     assert any(r"\cite{same}" in n["content"] for n in result["elements"])
 
@@ -764,12 +764,17 @@ def test_natbib_year_suffix_does_not_erase_author_block():
 
 
 @pytest.mark.parametrize("suffix", [r"{\natexlab{a}}", r"\natexlab{a}", r"\natexlab{}"])
-def test_natbib_year_suffix_grouping_keeps_named_authors(suffix):
+def test_natbib_year_suffix_keeps_suppressed_names_as_evidence(suffix):
     source = (r"\begin{thebibliography}{1}\bibitem{k}"
               "Alice, Bob, and Carol. 2024" + suffix +
               r".\newblock Title.\end{thebibliography}")
     entry = parse_bbl(source, enriched=True)[0]
-    assert entry["authors"] == ["Alice", "Bob", "Carol"]
+    assert entry["authors"] is None
+    proof = entry["field_evidence"]["authors"]
+    assert proof["rejected_value"] == ["Alice", "Bob", "Carol"]
+    assert proof["method"] == "rendered_list"
+    assert proof["suppressed"] == "holdout_precision_below_0.95"
+    assert proof["complete"] is False
     assert entry["title"] == "Title"
     assert entry["year"] == 2024
 

@@ -15,7 +15,10 @@ def rendered(body, setup=''):
 def test_clean_byte_decoding_keeps_source_provenance(encoding, name):
     raw = rendered(r'\bibitem{k}' + name + r'.\newblock A title.').encode(encoding)
     entry = parse_bbl(raw, enriched=True)[0]
-    assert entry['authors'] == [name]
+    assert entry['authors'] is None
+    assert entry['field_evidence']['authors']['rejected_value'] == [name]
+    assert entry['field_evidence']['authors']['suppressed'] == 'holdout_precision_below_0.95'
+    assert not entry['field_evidence']['authors']['complete']
     assert entry['source_provenance']['sha256'] == hashlib.sha256(raw).hexdigest()
     assert entry['source_provenance']['encoding'] == ('utf-8' if encoding == 'utf-8' else 'cp1252')
 

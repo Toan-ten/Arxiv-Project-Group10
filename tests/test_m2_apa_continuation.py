@@ -12,9 +12,12 @@ def test_apa_author_environment(source,names,truncated):
     raw = r'\APACinsertmetastar{k}\begin{APACrefauthors}' + source + r'\end{APACrefauthors}\newblock\APACrefYear{2017}.\newblock\APACrefbtitle{A recorded book}{A recorded book}.'
     e = parse_bibitems(r'\bibitem{k}' + raw, enriched=True)[0]
     assert e['title'] == 'A recorded book'
-    assert e['authors'] == names
+    assert e['authors'] is None
+    assert e['field_evidence']['authors']['rejected_value'] == names
+    assert e['field_evidence']['authors']['suppressed'] == 'holdout_precision_below_0.95'
     assert e['year'] == 2017
-    assert e['field_evidence']['authors']['complete'] is (not truncated)
+    assert not e['field_evidence']['authors']['complete']
+    assert e['authors_truncated'] is truncated
 
 
 def test_unknown_apa_name_command_remains_missing():
@@ -24,7 +27,9 @@ def test_unknown_apa_name_command_remains_missing():
 
 def test_single_compact_initials_before_year():
     e = parse_bibitems(r'\bibitem{k}Gringarten AC (1978) Unbounded text.', enriched=True)[0]
-    assert e['authors'] == ['Gringarten AC']
+    assert e['authors'] is None
+    assert e['field_evidence']['authors']['rejected_value'] == ['Gringarten AC']
+    assert e['field_evidence']['authors']['suppressed'] == 'holdout_precision_below_0.95'
     assert e['title'] is None
 
 
@@ -36,4 +41,6 @@ def test_single_compact_initials_before_year():
 def test_apa_joiners_hyphenated_initials_and_explicit_corporate_group(source,names):
     raw = r'\bibitem{k}\APACinsertmetastar{k}\begin{APACrefauthors}' + source + r'\end{APACrefauthors}'
     e = parse_bibitems(raw, enriched=True)[0]
-    assert e['authors'] == names
+    assert e['authors'] is None
+    assert e['field_evidence']['authors']['rejected_value'] == names
+    assert e['field_evidence']['authors']['suppressed'] == 'holdout_precision_below_0.95'

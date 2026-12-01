@@ -2251,7 +2251,12 @@ class M2Tests(unittest.TestCase):
         self.assertEqual(r["versions"][0]["status"], "success")
         self.assertEqual(r["bibtex"][0]["citation_key"], "x")
         self.assertEqual(r["bibtex"][0]["title"], "Reference title")
-        self.assertEqual(r["bibtex"][0]["authors"], ["Alice"])
+        self.assertIsNone(r["bibtex"][0]["authors"])
+        from src.m2.bibliography import parse_bbl
+        proof = parse_bbl(r"\begin{thebibliography}{1}\bibitem{x}Alice"
+                          r"\newblock Reference title\end{thebibliography}", enriched=True)[0]["field_evidence"]["authors"]
+        self.assertEqual(proof["rejected_value"], ["Alice"])
+        self.assertEqual(proof["suppressed"], "holdout_precision_below_0.95")
         self.assertEqual(r["bibtex"][0]["year"], 2021)
         self.assertTrue(any(r"\cite{x}" in n["content"] for n in r["elements"]))
         self.assertTrue(any(n["content"] == "After." for n in r["elements"]))

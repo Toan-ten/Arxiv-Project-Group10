@@ -270,3 +270,42 @@ nội bộ để đối chiếu identity. `unify` tiếp tục dùng bằng ch�
 ghép khóa, đồng thời union trường mới vào kết quả. Nhờ vậy việc tăng độ phủ
 trường không tự làm gộp key/đổi alias hoặc thay cách chọn `nocite` của bản success;
 metadata nội bộ này không thêm cột vào bảng `bibtex`.
+
+## Đánh giá trường và gate chất lượng R5/R6
+
+`scripts/eval_m2_bbl_fields.py` đóng băng cặp `.bib`/`.bbl` theo citation key,
+đọc trực tiếp tar và không thực thi TeX. `--retain-gold <bộ-cũ>` giữ các cặp cũ
+khi mở rộng; bộ mới có manifest và SHA-256 riêng. Chia dev/holdout theo bài,
+seed `20261201`, để các phiên bản của cùng bài luôn ở cùng một tập.
+Trường title và author chuẩn lấy từ `fields` gốc của `.bib`, trước phép
+chuẩn hóa legacy có thể làm mất dấu TeX hoặc nhóm toán.
+
+Phép so title giải mã accent, bỏ wrapper định dạng và dấu câu cuối, gộp
+khoảng trắng, casefold; giữ lệnh và nhóm mang nghĩa trong math. Tác giả được
+so theo thứ tự họ và chữ đầu tên riêng; danh sách có `et al.`/`others` hoặc
+cờ rút gọn được so tiền tố đúng hướng và đếm riêng trong `prefix_match`.
+Không coi danh sách thiếu người, không có dấu rút gọn, là khớp hoàn chỉnh.
+
+`stale_bbl` chỉ được loại khỏi mẫu số khi ít nhất hai trường tường minh
+trong chính BBL mâu thuẫn với `.bib`, độc lập với kết quả parser. JSON vẫn
+báo số đo `unfiltered`, số entry bị loại và mọi thống kê theo field/method.
+Sai khác còn lại được ghi `extraction_error` hoặc `normalization`; CSV lấy
+mẫu phân tầng có seed, tối đa 300 dòng, còn thống kê dùng toàn bộ tập.
+
+Dùng `--implementation-root <snapshot>` để nạp parser lịch sử dưới namespace
+riêng, cùng một evaluator và tập vàng. `--candidates` chỉ đo các ứng viên
+R6; có thể kết hợp snapshot trước R6 để các gate hiện hành không ảnh hưởng
+phép thử. Tham số `--mismatch-csv <file>` ghi mẫu phục vụ rà soát.
+
+`R6_SUPPRESSED_METHODS` ngừng xuất các cặp field/method có precision holdout
+dưới 0,95. Giá trị bị loại còn trong `field_evidence.rejected_value`, nguồn
+và raw được giữ; `complete=false`. `R6_ENABLED_METHODS` chỉ nhận quy tắc mới
+khi precision dev và holdout cùng đạt 0,97 và có ít nhất 30 dự đoán holdout.
+Các ứng viên chưa đạt gate vẫn tắt. Snapshot `_identity_fields` giữ hành vi
+định danh trước thay đổi để không đổi key/alias giữa các phiên bản.
+
+DOI resolver (`https://doi.org/`, `http://dx.doi.org/`) và DOI thuần được so
+như cùng một định danh. Nhóm `extraction_error` trong thống kê sai khác còn
+bao gồm trường chưa trích so với `.bib`; precision chỉ tính trường có dự đoán.
+Một trường có trong `.bib` nhưng không được BBL in ra vẫn phải để trống.
+Nhánh bibitem inline dùng cùng gate và giữ identity trước enrichment.

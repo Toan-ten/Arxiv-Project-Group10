@@ -231,6 +231,189 @@ def _style_title_fields(raw: str) -> dict:
     return {}
 
 
+def _rendered_people(prefix: str) -> tuple[list[str] | None, bool]:
+    """Đọc toàn vùng tên, không chấp nhận phần dư là title/năm/venue."""
+    from .bibliography import title_plain
+    text = title_plain(prefix) or ''
+    if '\\' in text or re.search(r'\d', text):
+        return None, False
+    cut = bool(re.search(r'(?i)\bet\s+al\.?|\bothers\b', text))
+    text = re.sub(r'(?i)[,;]?\s*(?:et\s+al\.?|others)\s*$', '', text).strip(' ,;')
+    initial = r'(?:[A-ZÀ-ÖØ-Þ]\.(?:\s*[-]?\s*)?){1,6}'
+    word = r"[^\W\d_]+(?:[’'\-][^\W\d_]+)*"
+    surname = word + r'(?:\s+' + word + r'){0,4}'
+    inverted = surname + r',\s*' + initial
+    matches = list(re.finditer(inverted, text))
+    if matches and re.fullmatch(r'[\s,;.]*|(?:\s|,|;|\band\b|&)*', re.sub(inverted, '', text)):
+        return [re.sub(r'^and\s+', '', m[0].strip()) for m in matches], cut
+    parts = [part.rstrip('.') for part in re.split(r'\s*(?:[,;]\s*(?:and\s+)?|\band\b|&)\s*', text)]
+    natural = r'(?:' + initial + r'|' + word + r'\s+)' + surname
+    if parts and all(re.fullmatch(natural, part) for part in parts):
+        return parts, cut
+    return None, cut
+
+
+def _r6_candidate_fields(raw: str) -> dict:
+    """Ứng viên chưa tự động bật; mỗi cặp field/method cần qua gate dev/holdout."""
+    from .bibliography import title_plain
+    result = {}
+
+    def put(field, value, method, source):
+        if value:
+            result[field] = (value, method, source)
+
+    quote = re.search(r'\\enquote\s*\{', raw)
+    if quote and r'\bibinfo' not in raw:
+        title, stop = group(raw, quote.end() - 1)
+        prefix = re.sub(r'\\newblock\b\s*$', '', raw[:quote.start()])
+        names, cut = _rendered_people(prefix)
+        suffix = raw[stop:]
+        linked = re.match(r'\s*[,\.]?\s*\\href\s*\{', suffix)
+        if linked:
+            _, cursor = group(suffix, linked.end() - 1)
+            display, cursor = group(suffix, skip_space(suffix, cursor))
+            suffix = display + suffix[cursor:]
+        if names and re.match(r'\s*[,\.]?\s*(?:\\newblock\b\s*)?(?:\\(?:emph|textit)|\{\\(?:em|it)\b|in\b)', suffix, re.I):
+            put('title', title_plain(title), 'title_enquote', title)
+            put('authors', names, 'authors_enquote_prefix', raw[:quote.start()])
+    colon = re.match(r'\s*(.+?\.):\s+(.+)', raw, re.S)
+    if colon and r'\bibinfo' not in raw:
+        names, cut = _rendered_people(colon[1])
+        remainder = re.split(r'\\newblock\b', colon[2], maxsplit=1)
+        boundary = re.search(r'\.\s+(?=[A-Z{\\])', remainder[0]) if len(remainder) == 1 else None
+        title = remainder[0][:boundary.start()] if boundary else remainder[0] if len(remainder) > 1 else None
+        if names and title:
+            put('title', title_plain(title.strip(' .')), 'title_lncs_colon', title)
+            put('authors', names, 'authors_lncs_colon', colon[1])
+    astro = re.match(r'\s*(.+?)\s+((?:18|19|20)\d{2})[a-z]?,\s+(.+)', raw, re.S)
+    if astro and r'\bibinfo' not in raw:
+        names, cut = _rendered_people(astro[1])
+        parts = _comma_parts(astro[3])
+        if names:
+            put('authors', names, 'authors_astro_year', astro[1])
+            if len(parts) >= 3 and len(parts[0].split()) >= 4 and not re.search(r'\d', parts[0]):
+                put('title', title_plain(parts[0]), 'title_astro_year', parts[0])
+    parts = _comma_parts(re.split(r'\\newblock\b', raw, maxsplit=1)[0])
+    count = 0
+    while count < len(parts) and _initial_author(parts[count]):
+        count += 1
+    if count >= 2 and count < len(parts) - 1:
+        venue = parts[-1]
+        if re.search(r'\b\d+\s*\((?:18|19|20)\d{2}\)', venue):
+            title = ', '.join(parts[count:-1])
+            if title and not re.search(r'(?i)\bet\s*~?al\b|\\newblock', title):
+                put('title', title_plain(title.strip(' .')), 'title_elsarticle_comma', title)
+                put('authors', [title_plain(v) for v in parts[:count]], 'authors_elsarticle_comma', parts[:count])
+    labelled = {}
+    for match in re.finditer(r'\\bibinfo\s*\{(booktitle|publisher|title|journal|school|type|eprint)\}', raw):
+        value, _ = group(raw, skip_space(raw, match.end()))
+        labelled.setdefault(match[1], []).append(value)
+    if labelled.get('booktitle') and labelled.get('publisher') and not labelled.get('title'):
+        if not re.search(r'(?i)\b(?:in|proc|proceedings)\b', raw):
+            put('title', title_plain(labelled['booktitle'][0]), 'title_acm_book', labelled['booktitle'][0])
+            put('entry_type', 'book', 'type_booktitle_publisher', labelled['booktitle'])
+    if labelled.get('title') and labelled.get('booktitle') and labelled.get('publisher'):
+        if re.search(r'(?i)\b(?:proc|proceedings|conference)\b', ' '.join(labelled['booktitle'])):
+            put('entry_type', 'inproceedings', 'type_booktitle_publisher', labelled['booktitle'])
+    if labelled.get('school') and re.search(r'(?i)ph\.?\s*d\.?\s*(?:thesis|dissertation)', raw):
+        put('entry_type', 'phdthesis', 'type_school_thesis', labelled['school'])
+    thesis = re.search(r'(?:^|\\newblock)\s*(Ph\.?\s*D\.?\s*(?:thesis|dissertation)|Master[’\']?s?\s+thesis)\s*[,.;]', raw, re.I)
+    if thesis:
+        typ = 'phdthesis' if re.match(r'ph', thesis[1], re.I) else 'mastersthesis'
+        put('entry_type', typ, 'type_school_thesis', thesis[0])
+    if not labelled.get('eprint'):
+        for match in re.finditer(r'\\[eE]print\s*\{', raw):
+            value, _ = group(raw, match.end() - 1)
+            labelled.setdefault('eprint', []).append(value)
+    if labelled.get('eprint') and not any(labelled.get(k) for k in ('journal', 'booktitle', 'publisher', 'school')):
+        put('entry_type', 'unpublished', 'type_eprint_only', labelled['eprint'])
+    return result
+
+
+def _r6_repaired_fields(entry: dict) -> dict:
+    """Ranh giới chặt hơn cho các method nền, vẫn phải đo trước khi bật."""
+    from .bibliography import title_plain
+    raw, result = entry['raw'], _r6_candidate_fields(entry['raw'])
+    blocks = re.split(r'\\newblock\b', raw)
+    if len(blocks) >= 2 and r'\bibinfo' not in raw and r'\APAC' not in raw:
+        prefix = re.sub(r'\s+\(?(?:18|19|20)\d{2}(?:[a-z]|\{?\\natexlab\{[A-Za-z]?\}\}?)?\)?[.,]?\s*$', '', blocks[0].strip())
+        names, cut = _rendered_people(prefix)
+        if names:
+            result['authors'] = (names, 'authors_verified_newblock', blocks[0])
+            title = entry.get('title')
+            second = title_plain(blocks[1]) or ''
+            if (len(blocks) >= 3 and title and len(title.split()) >= 4
+                    and not re.match(r'(?i)^(?:in\b|https?://|doi\b|arxiv\b)', second)
+                    and not re.search(r'(?i)\b(?:pp|pages|vol|volume)\.?\s*\d|\d+\s*\(\d{4}\)', second)):
+                result['title'] = (title, 'title_verified_newblock', blocks[1])
+    if entry.get('field_methods', {}).get('authors') == 'rendered_quote_prefix':
+        names, cut = _rendered_people(entry['fields'].get('author', ''))
+        if names:
+            result['authors'] = (names, 'authors_verified_quote', entry['fields']['author'])
+    # person có thể xuất hiện trong cả bibfield author và editor. Không lấy editor.
+    author_regions = []
+    for match in re.finditer(r'\\bibfield\s*\{author\}', raw):
+        value, _ = group(raw, skip_space(raw, match.end()))
+        author_regions.append(value)
+    if author_regions:
+        names = []
+        for region in author_regions:
+            for match in re.finditer(r'\\bibinfo\s*\{person\}', region):
+                value, _ = group(region, skip_space(region, match.end()))
+                name = title_plain(value)
+                if name:
+                    names.append(name)
+        if names:
+            result['authors'] = (names, 'authors_scoped_bibinfo', author_regions)
+    return result
+
+
+# Danh sách này được chốt bằng eval R5/R6; không tự học từ dữ liệu vận hành.
+R6_ENABLED_METHODS: frozenset[tuple[str, str]] = frozenset({
+    ('authors', 'authors_astro_year'),
+    ('authors', 'authors_lncs_colon'),
+    ('authors', 'authors_scoped_bibinfo'),
+    ('authors', 'authors_verified_newblock'),
+    ('authors', 'authors_verified_quote'),
+})
+R6_SUPPRESSED_METHODS: frozenset[tuple[str, str]] = frozenset({
+    ('authors', 'apa_author_environment'),
+    ('authors', 'rendered_list'),
+    ('authors', 'rendered_newblock'),
+    ('authors', 'rendered_quote_prefix'),
+    ('authors', 'rendered_truncated_list'),
+})
+
+
+def _apply_r6_gate(entry: dict) -> dict:
+    """Giữ danh tính cũ và bằng chứng kể cả khi trường bị ngừng xuất."""
+    if not R6_ENABLED_METHODS and not R6_SUPPRESSED_METHODS:
+        return entry
+    try:
+        candidates = _r6_repaired_fields(entry) if entry['provider'] == 'bibitem_conservative' else {}
+    except ParseError:
+        candidates = {}  # Ứng viên không đủ bằng chứng không làm hỏng mục đã đọc.
+    for field, (value, method, source) in candidates.items():
+        if (field, method) not in R6_ENABLED_METHODS:
+            continue
+        entry.setdefault('_identity_fields', {name: entry.get(name) for name in
+                         ('title', 'authors', 'year', 'doi', 'journal', 'url')})
+        entry[field] = value
+        entry['field_methods'][field] = method
+        entry['field_evidence'][field] = dict(value=value, method=method, source=source,
+            complete=field != 'authors' or (not entry.get('authors_truncated', False)
+                and not entry.get('empty_author_labels', 0)))
+    for field, evidence in entry['field_evidence'].items():
+        if (field, evidence['method']) not in R6_SUPPRESSED_METHODS or entry.get(field) is None:
+            continue
+        entry.setdefault('_identity_fields', {name: entry.get(name) for name in
+                         ('title', 'authors', 'year', 'doi', 'journal', 'url')})
+        evidence.update(rejected_value=entry[field], value=None, complete=False,
+                        suppressed='holdout_precision_below_0.95')
+        entry[field] = 'misc' if field == 'entry_type' else None
+    return entry
+
+
 def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
     """Extract explicitly labelled fields while retaining original raw evidence."""
     from .bibliography import plain, title_plain
@@ -456,4 +639,4 @@ def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
                                   and not entry.get("empty_author_labels", 0)))}
         for field in ("entry_type", "title", "authors", "year", "doi", "journal", "url")
     }
-    return entry
+    return _apply_r6_gate(entry)

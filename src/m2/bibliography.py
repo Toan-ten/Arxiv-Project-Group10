@@ -638,7 +638,11 @@ def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
             _explicit_bibinfo(entry)
             from .bbl_formats import enrich_entry
             entry = enrich_entry(entry)
-        if enriched and re.search(r"\\(?:batitle|bctitle|btitle|bauthor|byear|APAC[A-Za-z]+)\b", raw):
+        if enriched:
+            # Inline bibitem dùng cùng gate như BBL riêng; giữ identity trước
+            # enrichment vì parser thường gọi trực tiếp nhánh này.
+            if "field_evidence" not in entry:
+                entry.setdefault("_identity_fields", {field: entry.get(field) for field in FIELDS})
             from .bbl_formats import enrich_entry
             entry = enrich_entry(entry)
         entries.append(entry)

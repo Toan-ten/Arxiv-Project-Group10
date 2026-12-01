@@ -3,15 +3,23 @@ import pytest
 from src.m2.bibliography import parse_bibitems
 
 
-@pytest.mark.parametrize('source,title', [
-    (r'Barp, A., Simon-Gabriel, C.J., Girolami, M., Mackey, L.: Targeted separation and convergence with kernel discrepancies.\newblock arXiv preprint arXiv:2209.12835 (2022)', 'Targeted separation and convergence with kernel discrepancies'),
-    (r'A.~Eichhorn and A.~Held, \href{http://dx.doi.org/10.1007/test}{``Black holes in asymptotically safe gravity and beyond,\'\'} in {\em Regular Black Holes}, C. Bambi, ed., pp.~131--183.\newblock Springer Nature Singapore, Singapore, 12, 2023.'.replace(r"\'", "'"), 'Black holes in asymptotically safe gravity and beyond'),
-    (r'A.~Author and C.~Writer, {\em {Testing gravity with Inspirals}}, \href{http://dx.doi.org/10.1007/test}{pp.~275--359}.\newblock Springer Nature Singapore, Singapore, 1, 2024.', 'Testing gravity with Inspirals'),
+@pytest.mark.parametrize('source,title,has_author', [
+    (r'Barp, A., Simon-Gabriel, C.J., Girolami, M., Mackey, L.: Targeted separation and convergence with kernel discrepancies.\newblock arXiv preprint arXiv:2209.12835 (2022)', 'Targeted separation and convergence with kernel discrepancies', True),
+    (r'A.~Eichhorn and A.~Held, \href{http://dx.doi.org/10.1007/test}{``Black holes in asymptotically safe gravity and beyond,\'\'} in {\em Regular Black Holes}, C. Bambi, ed., pp.~131--183.\newblock Springer Nature Singapore, Singapore, 12, 2023.'.replace(r"\'", "'"), 'Black holes in asymptotically safe gravity and beyond', True),
+    (r'A.~Author and C.~Writer, {\em {Testing gravity with Inspirals}}, \href{http://dx.doi.org/10.1007/test}{pp.~275--359}.\newblock Springer Nature Singapore, Singapore, 1, 2024.', 'Testing gravity with Inspirals', False),
 ])
-def test_title_before_newblock_venue(source,title):
+def test_title_before_newblock_venue(source,title,has_author):
     e = parse_bibitems(r'\bibitem{k}' + source, enriched=True)[0]
     assert e['title'] == title
-    assert e['authors']
+    if has_author:
+        assert e['authors']
+    else:
+        assert e['authors'] is None
+        proof = e['field_evidence']['authors']
+        assert proof['rejected_value'] == ['A. Author', 'C. Writer']
+        assert proof['method'] == 'rendered_newblock'
+        assert proof['suppressed'] == 'holdout_precision_below_0.95'
+        assert not proof['complete']
 
 
 def test_colon_in_an_arbitrary_prefix_does_not_create_a_title():
