@@ -44,7 +44,7 @@ def _write_paper_corpus(corpus: Path, aid: str, versions_files: dict[int, dict[s
         for rel, content in files.items():
             target = vdir / rel
             target.parent.mkdir(parents=True, exist_ok=True)
-            data = content.encode("utf-8")
+            data = content if isinstance(content, bytes) else content.encode("utf-8")
             target.write_bytes(data)
             checksums[rel] = _sha256(data)
         versions_meta[f"v{ver}"] = dict(status="success", files=sorted(files), file_checksums=checksums)
@@ -574,3 +574,245 @@ def test_s1_rule4_truly_ambiguous_and_non_group_a_bib_tex(tmp_path):
     ]
     assert "bu1.bbl" in notes[0]["reason"] and "bu2.bbl" in notes[0]["reason"]
     assert "conflicting .bbl checksums" in notes[1]["reason"]
+
+
+def test_s4_bibunits_union_requires_tex_evidence_and_matching_units(tmp_path):
+    corpus = tmp_path / "corpus"
+    bu1 = (
+        r"\begin{thebibliography}{2}"
+        r"\bibitem{k1}Alice.\newblock Unit one title.\newblock J1, 2020."
+        r"\bibitem{shared}Carol.\newblock Shared paper.\newblock J0, 2021."
+        r"\end{thebibliography}"
+    )
+    bu2 = (
+        r"\begin{thebibliography}{3}"
+        r"\bibitem{k1}Bob.\newblock Unit two colliding.\newblock J2, 2022."
+        r"\bibitem{k2}Dave.\newblock Unit two only.\newblock J2, 2023."
+        r"\bibitem{shared}Carol.\newblock Shared paper.\newblock J0, 2021."
+        r"\end{thebibliography}"
+    )
+    _write_paper_corpus(corpus, "2508.10014", {
+        1: {
+            "main.tex": (
+                r"\documentclass{article}\usepackage{bibunits}\begin{document}"
+                r"\begin{bibunit}One \cite{k1,shared}.\putbib\end{bibunit}"
+                r"\begin{bibunit}Two \cite{k1,k2}.\putbib\end{bibunit}"
+                r"\end{document}"
+            ),
+            "bu1.bbl": bu1,
+            "bu2.bbl": bu2,
+        },
+        2: {
+            # Số \putbib / bibunit (1) không khớp số bu*.bbl (2) -> not_converted
+            "main.tex": (
+                r"\documentclass{article}\usepackage{bibunits}\begin{document}"
+                r"\begin{bibunit}One \cite{k1}.\putbib\end{bibunit}"
+                r"\end{document}"
+            ),
+            "bu1.bbl": bu1,
+            "bu2.bbl": bu2,
+        },
+        3: {
+            # Có tệp ngoài mẫu bu<N>.bbl -> not_converted
+            "main.tex": (
+                r"\documentclass{article}\usepackage{bibunits}\begin{document}"
+                r"\begin{bibunit}One.\putbib\end{bibunit}"
+                r"\begin{bibunit}Two.\putbib\end{bibunit}"
+                r"\end{document}"
+            ),
+            "bu1.bbl": bu1,
+            "other.bbl": bu2,
+        },
+    })
+    res = runner.run(corpus, tmp_path / "output")
+    assert res["statuses"] == {"bbl_fallback": 1, "parse_error": 2}
+    notes = _read_notes(Path(res["run_root"]))
+    assert [(n["version"], n["status"], n["bbl_path"], n["entries"]) for n in notes] == [
+        ("1", "bbl_fallback", "bu1.bbl; bu2.bbl", "4"),
+        ("2", "not_converted", "bu1.bbl; bu2.bbl", "0"),
+        ("3", "not_converted", "bu1.bbl; other.bbl", "0"),
+    ]
+    assert notes[0]["bbl_sha256"] == f"{_sha256(bu1.encode())}; {_sha256(bu2.encode())}"
+    assert "rule_s4_bibunits_union" in notes[0]["reason"]
+    v1_ev = res["versions_detail"][0]["bibliography_evidence"]
+    by_key = {e["key"]: e["source_file"] for e in v1_ev}
+    assert by_key["k1"] == "bu1.bbl"
+    assert by_key["k2"] == "bu2.bbl"
+
+
+def test_s4_multi_root_prefix_bijection_and_non_bijection(tmp_path):
+    corpus = tmp_path / "corpus"
+    main_bbl = (
+        r"\begin{thebibliography}{1}"
+        r"\bibitem{m1}Alice.\newblock Main prefix title.\newblock MainJ, 2021."
+        r"\end{thebibliography}"
+    )
+    supp_bbl = (
+        r"\begin{thebibliography}{1}"
+        r"\bibitem{s1}Bob.\newblock Supp prefix title.\newblock SuppJ, 2022."
+        r"\end{thebibliography}"
+    )
+    _write_paper_corpus(corpus, "2508.10015", {
+        1: {
+            # Song ánh tiền tố duy nhất: main -> main_arXiv, supplementary -> supplementary_arXiv
+            "main_arXiv.tex": r"\documentclass{article}\begin{document}Main \cite{m1}.\end{document}",
+            "supplementary_arXiv.tex": r"\documentclass{article}\title{Supplementary Material}\begin{document}Supp \cite{s1}.\end{document}",
+            "main.bbl": main_bbl,
+            "supplementary.bbl": supp_bbl,
+        },
+        2: {
+            # Tiền tố không duy nhất: 'main' là tiền tố của cả main_v1 và main_v2 -> not_converted
+            "main_v1.tex": r"\documentclass{article}\begin{document}One \cite{m1}.\end{document}",
+            "main_v2.tex": r"\documentclass{article}\begin{document}Two \cite{s1}.\end{document}",
+            "main.bbl": main_bbl,
+            "extra.bbl": supp_bbl,
+        },
+        3: {
+            # Số lượng không bằng số root (2 roots vs 3 .bbl) -> not_converted
+            "main_arXiv.tex": r"\documentclass{article}\begin{document}Main \cite{m1}.\end{document}",
+            "supplementary_arXiv.tex": r"\documentclass{article}\title{Supplementary Material}\begin{document}Supp \cite{s1}.\end{document}",
+            "main.bbl": main_bbl,
+            "supplementary.bbl": supp_bbl,
+            "third.bbl": supp_bbl.replace(r"\bibitem{s1}", r"\bibitem{s2}"),
+        },
+    })
+    res = runner.run(corpus, tmp_path / "output")
+    assert res["statuses"] == {"bbl_fallback": 1, "parse_error": 2}
+    notes = _read_notes(Path(res["run_root"]))
+    assert [(n["version"], n["status"], n["bbl_path"], n["entries"]) for n in notes] == [
+        ("1", "bbl_fallback", "main.bbl; supplementary.bbl", "2"),
+        ("2", "not_converted", "extra.bbl; main.bbl", "0"),
+        ("3", "not_converted", "main.bbl; supplementary.bbl; third.bbl", "0"),
+    ]
+    assert "rule_3_multi_root_prefix_union" in notes[0]["reason"]
+    bib = pq.read_table(Path(res["run_root"]) / "data/bibtex/part-00000.parquet").to_pylist()
+    assert {r["citation_key"] for r in bib} == {"m1", "s1"}
+
+
+def test_s5_bbl_byte_decoding_and_source_provenance(tmp_path):
+    corpus = tmp_path / "corpus"
+    cp1252_bbl = (
+        r"\begin{thebibliography}{1}"
+        r"\bibitem{k}André.\newblock Legacy encoded title.\newblock J, 2020."
+        r"\end{thebibliography}"
+    ).encode("cp1252")
+    bad_bbl = b"\\begin{thebibliography}{1}\\bibitem{k}Bad\x00byte.\\end{thebibliography}"
+    _write_paper_corpus(corpus, "2508.10016", {
+        1: {
+            "main.tex": r"\documentclass{article}\begin{document}See \cite{k}.\end{document}",
+            "main.bbl": cp1252_bbl,
+        },
+        2: {
+            "main.tex": r"\documentclass{article}\begin{document}\input{missing}\end{document}",
+            "other.bbl": cp1252_bbl,
+        },
+        3: {
+            "main.tex": r"\documentclass{article}\begin{document}See \cite{k}.\end{document}",
+            "main.bbl": bad_bbl,
+        },
+    })
+    res = runner.run(corpus, tmp_path / "output")
+    assert res["statuses"] == {"success": 1, "bbl_fallback": 1, "parse_error": 1}
+    notes = _read_notes(Path(res["run_root"]))
+    assert [(n["version"], n["status"], n["entries"]) for n in notes] == [
+        ("1", "converted", "1"),
+        ("2", "bbl_fallback", "1"),
+        ("3", "not_converted", "0"),
+    ]
+    v1_ev = res["versions_detail"][0]["bibliography_evidence"][0]
+    assert v1_ev["authors"] == ["André"]
+    assert v1_ev["source_provenance"] == {"encoding": "cp1252", "sha256": _sha256(cp1252_bbl)}
+    assert res["versions_detail"][0]["encodings"]["main.bbl"] == "cp1252"
+    v2_ev = res["versions_detail"][1]["bibliography_evidence"][0]
+    assert v2_ev["source_provenance"] == {"encoding": "cp1252", "sha256": _sha256(cp1252_bbl)}
+    assert "encoding" in notes[2]["reason"].lower()
+
+
+def test_s5_biblatex_keyalias_resolution_without_fake_entries(tmp_path):
+    corpus = tmp_path / "corpus"
+    bbl = (
+        r"\refsection{0}\datalist[entry]{none}"
+        r"\entry{canon_k}{article}{}\field{title}{Canonical work}\field{year}{2024}\endentry"
+        r"\enddatalist\keyalias{alias_k}{canon_k}\endrefsection"
+    )
+    _write_paper_corpus(corpus, "2508.10017", {
+        1: {
+            "main.tex": (
+                r"\documentclass{article}\usepackage{biblatex}\addbibresource{missing.bib}"
+                r"\begin{document}\section{Intro}Cite \cite{alias_k}.\printbibliography\end{document}"
+            ),
+            "main.bbl": bbl,
+        },
+    })
+    res = runner.run(corpus, tmp_path / "output")
+    assert res["statuses"] == {"success": 1}
+    v1 = res["versions_detail"][0]
+    assert v1["citation_aliases"] == {"canon_k": "canon_k"}
+    assert any("keyalias" in note for note in v1.get("normalization_notes", []))
+    bib = pq.read_table(Path(res["run_root"]) / "data/bibtex/part-00000.parquet").to_pylist()
+    assert [(r["citation_key"], r["title"]) for r in bib] == [("canon_k", "Canonical work")]
+    elems = pq.read_table(Path(res["run_root"]) / "data/elements/part-00000.parquet").to_pylist()
+    assert any(r"\cite{canon_k}" in (e["content"] or "") for e in elems)
+    assert all("alias_k" not in (e["content"] or "") for e in elems)
+
+    # Export audit chấp nhận kết quả có keyalias
+    manifest = json.loads((corpus / "2508-10017/manifest.json").read_text(encoding="utf-8"))
+    rows = [("2508.10017", "24120260", 1, corpus / "2508-10017", manifest["versions"]["v1"])]
+    attempt = dict(res, provenance=dict(res["provenance"], git_commit=export.PARSER_COMMIT))
+    assert export.audit(attempt, rows, runner)["verified"]
+
+
+def test_s5_biblatex_non_global_refsection_requires_tex_evidence(tmp_path):
+    corpus = tmp_path / "corpus"
+    bbl_non_global = (
+        r"\refsection{1}\datalist[entry]{none}"
+        r"\entry{a}{article}{}\field{title}{First scope}\field{year}{2021}\endentry"
+        r"\entry{shared}{article}{}\field{title}{Shared work}\field{year}{2022}\endentry"
+        r"\enddatalist\endrefsection"
+        r"\refsection{2}\datalist[entry]{none}"
+        r"\entry{shared}{article}{}\field{title}{Shared work}\field{year}{2022}\endentry"
+        r"\entry{b}{article}{}\field{title}{Second scope}\field{year}{2023}\endentry"
+        r"\enddatalist\endrefsection"
+    )
+    _write_paper_corpus(corpus, "2508.10018", {
+        1: {
+            # Có \begin{refsection} trong TeX (Tree không hỗ trợ refsection -> bibliography_only / bbl_fallback)
+            "main.tex": (
+                r"\documentclass{article}\usepackage{biblatex}\addbibresource{missing.bib}"
+                r"\begin{document}"
+                r"\begin{refsection}One \cite{a,shared}.\printbibliography\end{refsection}"
+                r"\begin{refsection}Two \cite{shared,b}.\printbibliography\end{refsection}"
+                r"\end{document}"
+            ),
+            "main.bbl": bbl_non_global,
+        },
+        2: {
+            # Thân TeX lỗi ở Gatherer nhưng vẫn có bằng chứng \begin{refsection}
+            "main.tex": (
+                r"\documentclass{article}\usepackage{biblatex}\addbibresource{missing.bib}"
+                r"\begin{document}\input{missing}"
+                r"\begin{refsection}One \cite{a}.\printbibliography\end{refsection}"
+                r"\end{document}"
+            ),
+            "main.bbl": bbl_non_global,
+        },
+        3: {
+            # Không có bằng chứng refsection trong TeX -> từ chối -> not_converted
+            "main.tex": (
+                r"\documentclass{article}\usepackage{biblatex}\addbibresource{missing.bib}"
+                r"\begin{document}Plain \cite{a,b}.\printbibliography\end{document}"
+            ),
+            "main.bbl": bbl_non_global,
+        },
+    })
+    res = runner.run(corpus, tmp_path / "output")
+    assert res["statuses"] == {"bibliography_only": 1, "bbl_fallback": 1, "parse_error": 1}
+    notes = _read_notes(Path(res["run_root"]))
+    assert [(n["version"], n["status"], n["entries"]) for n in notes] == [
+        ("1", "bbl_fallback", "3"),
+        ("2", "bbl_fallback", "3"),
+        ("3", "not_converted", "0"),
+    ]
+    assert "refsection" in notes[2]["reason"].lower()
+    bib = pq.read_table(Path(res["run_root"]) / "data/bibtex/part-00000.parquet").to_pylist()
+    assert {r["citation_key"] for r in bib} == {"a", "shared", "b"}

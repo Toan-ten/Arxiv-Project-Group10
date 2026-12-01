@@ -1041,6 +1041,7 @@ class Gatherer:
         self.bbl_files = []
         self.bbl_evidence = []
         self.bbl_fallback_reason = None
+        self.bbl_key_aliases = {}
         self.bibliography_requests = []
         self.missing_bib_resources = []
         self.root_selection = None
@@ -1072,7 +1073,8 @@ class Gatherer:
         self.packages = set()
         self.math_aliases_used = set()
 
-    def read(self, path, *, comments=True):
+    def read_bytes(self, path):
+        """Read bounded source bytes and verify any recorded artifact SHA-256."""
         # Bound the actual read as well as decoding: a large bibliography must
         # not be allocated in full merely to discover that it exceeds the limit.
         with path.open("rb") as stream:
@@ -1082,6 +1084,16 @@ class Gatherer:
         expected = self._artifact_hashes.get(path)
         if expected is not None and hashlib.sha256(raw).hexdigest() != expected:
             raise BblIntegrityError("BBL artifact changed after verification: " + self.source_label(path))
+        return raw
+
+    def read(self, path, *, comments=True):
+        raw = self.read_bytes(path)
+        if path.suffix.lower() == ".bbl":
+            from .bbl_static import decode_bbl
+
+            text, encoding = decode_bbl(raw)
+            self.encoding[self.source_label(path)] = encoding
+            return strip_comments(text) if comments else text
         comments_removed = False
         try:
             text = raw.decode("utf-8-sig")

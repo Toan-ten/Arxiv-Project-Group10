@@ -10,6 +10,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
 
+from .bbl_static import decode_bbl
 from .bibliography import parse_bbl, parse_bibitems, parse_bibtex, unify, _top_level_bibitems, _bbl_comments, _bbl_format
 from .latex import BblIntegrityError, Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, root_document_inputs, root_selection_probe, safe_path, sentences, skip_space, splice_tokens
 
@@ -336,16 +337,192 @@ def bibliography_citation_probe(body, gatherer):
     return probe
 
 
-def _read_bbl_entries(path, gatherer, *, use_projection=True):
+def _scan_refsection_markers(text: str) -> tuple[bool, bool, int]:
+    """Quét dấu hiệu gói biblatex và phân đoạn refsection trong văn bản TeX đã che literal."""
+    has_biblatex_pkg = bool(
+        re.search(r"\\(?:usepackage|RequirePackage)(?:\s*\[[^\]]*\])?\s*\{[^{}]*\bbiblatex\b[^{}]*\}", text)
+    )
+    has_refsection_opt = bool(
+        re.search(
+            r"\\(?:usepackage|RequirePackage)\s*\[[^\]]*\brefsection\s*=\s*(?!none\b)[A-Za-z0-9+]+[^\]]*\]"
+            r"\s*\{[^{}]*\bbiblatex\b[^{}]*\}",
+            text,
+        )
+    )
+    explicit_count = len(re.findall(r"\\begin\s*\{refsection\}|\\newrefsection\b", text))
+    return has_biblatex_pkg, has_refsection_opt, explicit_count
+
+
+def _tex_refsection_evidence(version_root: Path, gatherer, body: str | None = None) -> dict:
+    """Thu thập bằng chứng refsection hợp lệ từ TeX (khi body sạch hoặc quét rẻ nguồn khi TeX lỗi)."""
+    has_pkg = "biblatex" in getattr(gatherer, "packages", set()) if gatherer is not None else False
+    has_opt = False
+    explicit_count = 0
+
+    if body is not None and gatherer is not None and getattr(gatherer, "document_root", None) is not None:
+        chunks = [mask_literals(body)]
+        try:
+            raw_root = gatherer.read_bytes(gatherer.document_root) if hasattr(gatherer, "read_bytes") else gatherer.document_root.read_bytes()
+            chunks.append(mask_literals(_strip_tex_comments_bytes(raw_root)))
+        except (OSError, ParseError):
+            pass
+        for chunk in chunks:
+            pkg_hit, opt_hit, count = _scan_refsection_markers(chunk)
+            has_pkg = has_pkg or pkg_hit
+            has_opt = has_opt or opt_hit
+            explicit_count += count
+    else:
+        tex_paths: list[Path] = []
+        if gatherer is not None and getattr(gatherer, "document_root", None) is not None:
+            tex_paths = [gatherer.document_root]
+        elif gatherer is not None and getattr(gatherer, "candidate_roots", None):
+            tex_paths = list(gatherer.candidate_roots)
+        elif version_root.is_dir():
+            probe_gatherer = Gatherer(version_root)
+            try:
+                probe_gatherer._discover_roots()
+                tex_paths = list(probe_gatherer.candidate_roots)
+            except (ParseError, OSError):
+                tex_paths = []
+            if not tex_paths:
+                tex_paths = sorted(p for p in version_root.rglob("*.tex") if p.is_file() and not p.is_symlink())
+        visited: set[Path] = set()
+        queue = list(tex_paths)
+        total_bytes = 0
+        while queue and len(visited) < 64:
+            cur = queue.pop(0)
+            resolved = cur.resolve()
+            if resolved in visited:
+                continue
+            visited.add(resolved)
+            try:
+                raw = cur.read_bytes()
+            except OSError:
+                continue
+            total_bytes += len(raw)
+            if len(raw) > 4 * 1024 * 1024 or total_bytes > 8 * 1024 * 1024:
+                continue
+            cleaned = mask_literals(_strip_tex_comments_bytes(raw))
+            cleaned = re.sub(r"\\verb\*?([^\w\s])(?:(?!\1).)*\1", " ", cleaned)
+            pkg_hit, opt_hit, count = _scan_refsection_markers(cleaned)
+            has_pkg = has_pkg or pkg_hit
+            has_opt = has_opt or opt_hit
+            explicit_count += count
+            try:
+                edges = root_document_inputs(root_selection_probe(raw.decode("latin-1")), fragment=True, strict=False)
+            except ParseError:
+                edges = []
+            for _, target in edges:
+                if not target or re.search(r"[\\#{}$]", target) or ".." in target or target.lower().endswith(".bbl"):
+                    continue
+                names = [target] if target.lower().endswith(".tex") else [target, target + ".tex"]
+                for base in (cur.parent, version_root):
+                    found = None
+                    for cand in names:
+                        try:
+                            cand_path = safe_path(version_root, cand, base)
+                        except ParseError:
+                            continue
+                        if cand_path.is_file():
+                            found = cand_path
+                            break
+                    if found is not None and found.resolve() not in visited:
+                        queue.append(found)
+                        break
+
+    return {
+        "has_evidence": bool(has_pkg and (explicit_count > 0 or has_opt)),
+        "explicit_count": explicit_count,
+        "has_auto_option": has_opt,
+    }
+
+
+def _merge_refsection_entries(aid: str, rendered: list[dict], *, allow_conflicting: bool) -> list[dict]:
+    """Hợp nhất các refsection đã xác minh trong cùng tệp .bbl bằng cơ chế unify."""
+    by_section: dict[str | None, list[dict]] = {}
+    for entry in rendered:
+        sec_id = (entry.get("biblatex_metadata") or {}).get("refsection_id")
+        by_section.setdefault(sec_id, []).append(entry)
+    sections_list = list(by_section.values())
+    sub_map = {f"sec_{idx}": sec_entries for idx, sec_entries in enumerate(sections_list)}
+    rows, sec_aliases, _ = unify(aid or "refsection", sub_map)
+    key_to_canons: dict[str, set[str]] = {}
+    for idx, sec_entries in enumerate(sections_list):
+        amap = sec_aliases[f"sec_{idx}"]
+        for entry in sec_entries:
+            key_to_canons.setdefault(entry["key"], set()).add(amap[entry["key"]])
+    if not allow_conflicting and any(len(canons) > 1 for canons in key_to_canons.values()):
+        raise ParseError(
+            "BibLaTeX refsections have conflicting keys across scopes; "
+            "cannot merge into the M2 publication bibliography"
+        )
+    row_by_key = {row["citation_key"]: row for row in rows}
+    merged_by_key: dict[str, dict] = {}
+    merged_order: list[str] = []
+    for idx, sec_entries in enumerate(sections_list):
+        amap = sec_aliases[f"sec_{idx}"]
+        for entry in sec_entries:
+            canon_key = amap[entry["key"]]
+            if canon_key not in merged_by_key:
+                item = dict(entry)
+                item["key"] = canon_key
+                canon_row = row_by_key.get(canon_key)
+                if canon_row is not None:
+                    for field in ("title", "authors", "year", "doi", "journal", "url"):
+                        if item.get(field) is None and canon_row.get(field) is not None:
+                            item[field] = canon_row[field]
+                merged_by_key[canon_key] = item
+                merged_order.append(canon_key)
+            else:
+                existing = merged_by_key[canon_key]
+                new_aliases = (entry.get("biblatex_metadata") or {}).get("key_aliases") or []
+                if new_aliases and isinstance(existing.get("biblatex_metadata"), dict):
+                    cur_aliases = existing["biblatex_metadata"].setdefault("key_aliases", [])
+                    for alias in new_aliases:
+                        if alias not in cur_aliases:
+                            cur_aliases.append(alias)
+    return [merged_by_key[k] for k in merged_order]
+
+
+def _collect_bbl_key_aliases(entries: list[dict]) -> dict[str, str]:
+    """Thu thập ánh xạ keyalias -> canonical key từ metadata BibLaTeX mà không tạo entry giả."""
+    primary_keys = {entry["key"] for entry in entries}
+    alias_map: dict[str, str] = {}
+    for entry in entries:
+        key_aliases = (entry.get("biblatex_metadata") or {}).get("key_aliases") or ()
+        for alias in key_aliases:
+            if alias in primary_keys:
+                continue
+            if alias in alias_map and alias_map[alias] != entry["key"]:
+                raise ParseError(f"Conflicting BibLaTeX keyalias across bibliography sources: {alias}")
+            alias_map[alias] = entry["key"]
+    return alias_map
+
+
+def _read_bbl_entries(path, gatherer, *, use_projection=True, allow_missing_global=False,
+                      allow_conflicting_refsections=False, aid=""):
     """Đọc tệp .bbl qua cùng một đường parse_bbl của nhánh nền."""
-    raw_text = gatherer.read(path, comments=False)
+    raw_bytes = gatherer.read_bytes(path) if hasattr(gatherer, "read_bytes") else path.read_bytes()
+    raw_text, encoding = decode_bbl(raw_bytes)
+    if gatherer is not None:
+        gatherer.encoding[gatherer.source_label(path)] = encoding
     projected = bbl_item_group_projection(raw_text, gatherer) if use_projection else raw_text
-    rendered = parse_bbl(projected, enriched=True)
+    if projected == raw_text:
+        rendered = parse_bbl(raw_bytes, enriched=True, allow_missing_global=allow_missing_global)
+    else:
+        rendered = parse_bbl(projected, enriched=True, allow_missing_global=allow_missing_global)
+        bbl_sha = hashlib.sha256(raw_bytes).hexdigest()
+        for entry in rendered:
+            entry.setdefault("source_provenance", {"encoding": encoding, "sha256": bbl_sha})
     scopes = {entry.get("biblatex_metadata", {}).get("refsection_id")
               for entry in rendered if entry["provider"] == "biblatex_bbl"}
     if any(scope not in {None, "0"} for scope in scopes):
-        raise ParseError("BibLaTeX refsections require source-scoped citation mapping; "
-                         "cannot merge into the M2 publication bibliography")
+        if not allow_missing_global:
+            raise ParseError("BibLaTeX refsections require source-scoped citation mapping; "
+                             "cannot merge into the M2 publication bibliography")
+        rendered = _merge_refsection_entries(aid, rendered, allow_conflicting=allow_conflicting_refsections)
+        if gatherer is not None:
+            gatherer.math_aliases_used.add("BibLaTeX non-global refsections merged with TeX evidence")
     return rendered
 
 
@@ -424,9 +601,17 @@ def bibliography(gatherer, body):
         not inline_keys or "*" in citations))
     if needs_bbl and not gatherer.bbl_files:
         gatherer.fallback_bbl()
+    refsection_evidence = _tex_refsection_evidence(gatherer.root, gatherer, body=body) if gatherer.bbl_files else {"has_evidence": False}
     for path in gatherer.bbl_files:
         try:
-            rendered = _read_bbl_entries(path, gatherer, use_projection=True)
+            rendered = _read_bbl_entries(
+                path,
+                gatherer,
+                use_projection=True,
+                allow_missing_global=refsection_evidence["has_evidence"],
+                allow_conflicting_refsections=False,
+                aid=gatherer.arxiv_id or "",
+            )
         except ParseError as exc:
             raise ParseError(f"{gatherer.source_label(path)}: {exc}") from exc
         relative = gatherer.source_label(path)
@@ -439,14 +624,17 @@ def bibliography(gatherer, body):
     if needs_bbl and gatherer.missing_bib_resources and not gatherer.bbl_files:
         raise ParseError(gatherer.missing_bib_resources[0]["error"] +
                          "; no .bbl associated with document root")
+    bbl_key_aliases = _collect_bbl_key_aliases(entries)
+    gatherer.bbl_key_aliases = bbl_key_aliases
+    cited_targets = {bbl_key_aliases.get(c, c) for c in citations}
     controls = {entry["key"] for entry in entries if entry["entry_type"].lower()=="ieeetranbstctl"}
     gatherer.bst_control_keys = controls
     # Giữ ứng viên đã đọc từ đúng version đến khi biết citation thực sự được
     # gọi sau macro expansion; không xuất các entry chỉ có trong macro chưa dùng.
     gatherer.bibliography_candidates = [e for e in entries if e["key"] not in controls]
     # Manually rendered bibitems are included even without a \cite invocation.
-    entries = [e for e in entries if e["entry_type"].lower()!="ieeetranbstctl" and (e["provider"].startswith("bibitem") or e["provider"] == "harvard_bbl" or "*" in citations or e["key"] in citations)]
-    missing = sorted(set(citations) - {"*"} - {e["key"] for e in entries})
+    entries = [e for e in entries if e["entry_type"].lower()!="ieeetranbstctl" and (e["provider"].startswith("bibitem") or e["provider"] == "harvard_bbl" or "*" in citations or e["key"] in cited_targets)]
+    missing = sorted(cited_targets - {"*"} - {e["key"] for e in entries})
     return body, entries, missing
 
 
@@ -1419,7 +1607,8 @@ class Tree:
                     encoding,cursor=group(raw,0);family,cursor=group(raw,cursor)
                     if encoding!="UTF8" or not re.fullmatch(r"[A-Za-z0-9_-]+",family):
                         raise ParseError("Unsupported CJK encoding/font")
-                    if any(not enc.startswith("utf-8") for enc in self.gatherer.encoding.values()):
+                    if any(not enc.startswith("utf-8") for fname, enc in self.gatherer.encoding.items()
+                           if not fname.lower().endswith(".bbl")):
                         raise ParseError("CJK UTF8 requires verified UTF-8 source")
                     self.layout_metadata.append(dict(environment=env,encoding=encoding,family=family))
                     text=splice_tokens(text,pos,raw[cursor:],end)
@@ -3552,11 +3741,13 @@ def _note_for_used_bbl(aid, version, group_a, gatherer, entries, status, reason)
             bbl_sha = hashlib.sha256(used[0].read_bytes()).hexdigest()
     elif used:
         labels = []
+        shas = []
         for p in used:
             info = candidates_by_path.get(p.resolve())
             labels.append(info["label"] if info is not None else gatherer.source_label(p))
+            shas.append(info["sha256"] if info is not None else hashlib.sha256(p.read_bytes()).hexdigest())
         bbl_path = "; ".join(labels)
-        bbl_sha = ""
+        bbl_sha = "; ".join(shas)
     else:
         bbl_path = group_a["summary_path"]
         bbl_sha = group_a["summary_sha256"]
@@ -3580,6 +3771,9 @@ def _root_bib_info(version_root: Path, root_path: Path, probe: str) -> dict:
     visited = set()
     queue = [(root_path, probe, False)]
     has_bib_or_cite = False
+    has_bibunits_pkg = False
+    putbib_count = 0
+    bibunit_env_count = 0
     bib_targets: list[str] = []
     total_bytes = 0
 
@@ -3594,6 +3788,13 @@ def _root_bib_info(version_root: Path, root_path: Path, probe: str) -> dict:
             cur_probe,
         ):
             has_bib_or_cite = True
+        if re.search(
+            r"\\(?:usepackage|RequirePackage)(?:\s*\[[^\]]*\])?\s*\{[^{}]*\bbibunits\b[^{}]*\}",
+            cur_probe,
+        ):
+            has_bibunits_pkg = True
+        putbib_count += len(re.findall(r"\\putbib\b", cur_probe))
+        bibunit_env_count += len(re.findall(r"\\begin\s*\{bibunit\}", cur_probe))
         for match in re.finditer(r"\\(?:bibliography|addbibresource)(?:\s*\[[^\]]*\])?\s*\{([^{}]+)\}", cur_probe):
             for raw_target in match.group(1).split(","):
                 target = raw_target.strip()
@@ -3642,7 +3843,13 @@ def _root_bib_info(version_root: Path, root_path: Path, probe: str) -> dict:
                         queue.append((found, root_selection_probe(raw.decode("latin-1")), True))
                     break
 
-    return {"has_bib_or_cite": has_bib_or_cite, "bib_targets": bib_targets}
+    return {
+        "has_bib_or_cite": has_bib_or_cite,
+        "bib_targets": bib_targets,
+        "has_bibunits_pkg": has_bibunits_pkg,
+        "putbib_count": putbib_count,
+        "bibunit_env_count": bibunit_env_count,
+    }
 
 
 def _dedup_identical_bbls(candidates: list[dict], preferred_dir: Path | None = None) -> list[dict]:
@@ -3748,19 +3955,6 @@ def _select_bbl_candidates(version_root: Path, candidates: list[dict], gatherer)
             by_stem.setdefault(PurePosixPath(cand["logical_path"]).stem, []).append(cand)
         if any(len(items) != 1 for items in by_stem.values()):
             return None
-        roots_by_stem: dict[str, list[Path]] = {}
-        for r in roots:
-            roots_by_stem.setdefault(r.stem, []).append(r)
-        matched_pairs: list[tuple[Path, dict]] = []
-        for stem, items in by_stem.items():
-            stem_roots = roots_by_stem.get(stem, [])
-            if len(stem_roots) != 1:
-                return None
-            matched_pairs.append((stem_roots[0], items[0]))
-        if len(matched_pairs) < 2:
-            return None
-        if not any(bib_info.get(r, {}).get("has_bib_or_cite") for r, _ in matched_pairs):
-            return None
 
         doc_root = gatherer.document_root.resolve() if (gatherer is not None and gatherer.document_root is not None) else None
 
@@ -3770,8 +3964,71 @@ def _select_bbl_candidates(version_root: Path, candidates: list[dict], gatherer)
             rel = r.relative_to(version_root).as_posix()
             return (is_primary, len(PurePosixPath(rel).parts), rel, c["label"])
 
-        ordered = sorted(matched_pairs, key=_root_sort_key)
-        return "union", [c for _, c in ordered], "rule_3_multi_root_union"
+        roots_by_stem: dict[str, list[Path]] = {}
+        for r in roots:
+            roots_by_stem.setdefault(r.stem, []).append(r)
+        matched_pairs: list[tuple[Path, dict]] = []
+        exact_ok = True
+        for stem, items in by_stem.items():
+            stem_roots = roots_by_stem.get(stem, [])
+            if len(stem_roots) != 1:
+                exact_ok = False
+                break
+            matched_pairs.append((stem_roots[0], items[0]))
+        if exact_ok and len(matched_pairs) >= 2 and any(bib_info.get(r, {}).get("has_bib_or_cite") for r, _ in matched_pairs):
+            ordered = sorted(matched_pairs, key=_root_sort_key)
+            return "union", [c for _, c in ordered], "rule_3_multi_root_union"
+
+        # S4 cặp root-bbl theo tiền tố: số .bbl = số root (>= 2) và mỗi stem .bbl là tiền tố DUY NHẤT của đúng 1 root.
+        if len(deduped) == len(roots):
+            prefix_pairs: list[tuple[Path, dict]] = []
+            prefix_ok = True
+            for cand in deduped:
+                bbl_stem = PurePosixPath(cand["logical_path"]).stem
+                prefix_roots = [r for r in roots if bbl_stem and r.stem.startswith(bbl_stem)]
+                if len(prefix_roots) != 1:
+                    prefix_ok = False
+                    break
+                prefix_pairs.append((prefix_roots[0], cand))
+            if (
+                prefix_ok
+                and len({r for r, _ in prefix_pairs}) == len(roots)
+                and any(bib_info.get(r, {}).get("has_bib_or_cite") for r, _ in prefix_pairs)
+            ):
+                ordered = sorted(prefix_pairs, key=_root_sort_key)
+                return "union", [c for _, c in ordered], "rule_3_multi_root_prefix_union"
+        return None
+
+    def _try_bibunits_union(target_roots: list[Path]) -> tuple[str, list[dict], str] | None:
+        if len(deduped) < 2:
+            return None
+        parsed_units: list[tuple[int, dict]] = []
+        seen_nums: set[int] = set()
+        for cand in deduped:
+            stem = PurePosixPath(cand["logical_path"]).stem
+            match = re.fullmatch(r"bu([1-9]\d*)", stem)
+            if not match:
+                return None
+            unit_num = int(match.group(1))
+            if unit_num in seen_nums:
+                return None
+            seen_nums.add(unit_num)
+            parsed_units.append((unit_num, cand))
+        parsed_units.sort(key=lambda pair: pair[0])
+        if [num for num, _ in parsed_units] != list(range(1, len(deduped) + 1)):
+            return None
+
+        doc_root = gatherer.document_root.resolve() if (gatherer is not None and gatherer.document_root is not None) else None
+        gatherer_pkgs = getattr(gatherer, "packages", set()) if gatherer is not None else set()
+        for root_path in target_roots:
+            info = bib_info.get(root_path, {})
+            has_pkg = info.get("has_bibunits_pkg") or (
+                doc_root is not None and root_path.resolve() == doc_root and "bibunits" in gatherer_pkgs
+            )
+            unit_count = info.get("putbib_count", 0) or info.get("bibunit_env_count", 0)
+            if has_pkg and unit_count == len(deduped):
+                return "union", [cand for _, cand in parsed_units], "rule_s4_bibunits_union"
+        return None
 
     # Kiểm tra trước nếu Gatherer đã chọn root chính nhưng có supplement bị loại trừ mang .bbl riêng (Quy tắc 3).
     if gatherer is not None and gatherer.document_root is not None:
@@ -3793,6 +4050,9 @@ def _select_bbl_candidates(version_root: Path, candidates: list[dict], gatherer)
         res = _try_single_root(gatherer.document_root)
         if res is not None:
             return res
+        bu_res = _try_bibunits_union([gatherer.document_root])
+        if bu_res is not None:
+            return bu_res
 
     # Nếu chưa xác định được document_root duy nhất (ví dụ Gatherer báo lỗi nhiều root):
     if gatherer is None or gatherer.document_root is None:
@@ -3800,11 +4060,17 @@ def _select_bbl_candidates(version_root: Path, candidates: list[dict], gatherer)
             res = _try_single_root(roots[0])
             if res is not None:
                 return res
+            bu_res = _try_bibunits_union([roots[0]])
+            if bu_res is not None:
+                return bu_res
         elif roots and len({r.stem for r in roots}) == 1:
             # Tất cả root đều chung một stem (ví dụ bản sao khác chỉnh sửa nhỏ).
             res = _try_single_root(roots[0])
             if res is not None:
                 return res
+            bu_res = _try_bibunits_union(roots)
+            if bu_res is not None:
+                return bu_res
         elif len(roots) >= 2:
             citing_roots = [r for r in roots if bib_info.get(r, {}).get("has_bib_or_cite")]
             if len(citing_roots) == 1:
@@ -3813,6 +4079,9 @@ def _select_bbl_candidates(version_root: Path, candidates: list[dict], gatherer)
                     res = _try_single_root(citing_roots[0])
                     if res is not None:
                         return res
+                    bu_res = _try_bibunits_union([citing_roots[0]])
+                    if bu_res is not None:
+                        return bu_res
             union_res = _try_multi_root_union()
             if union_res is not None:
                 return union_res
@@ -3898,11 +4167,19 @@ def _attempt_group_a_fallback(aid, version, path, gatherer, group_a, tex_error, 
         gatherer if gather_completed and gatherer is not None
         else Gatherer(path, arxiv_id=aid, version=version, artifact_root=artifact_root)
     )
+    refsection_evidence = _tex_refsection_evidence(Path(path), reader)
     entries_per_bbl: list[list[dict]] = []
     for chosen in selected:
         reader._artifact_hashes[chosen["disk_path"]] = chosen["sha256"]
         try:
-            rendered = _read_bbl_entries(chosen["disk_path"], reader, use_projection=gather_completed)
+            rendered = _read_bbl_entries(
+                chosen["disk_path"],
+                reader,
+                use_projection=gather_completed,
+                allow_missing_global=refsection_evidence["has_evidence"],
+                allow_conflicting_refsections=True,
+                aid=aid,
+            )
         except (BblIntegrityError, ParseError, UnicodeError, OSError) as exc:
             return not_converted(
                 f"{chosen['label']}: {exc}",
@@ -3968,6 +4245,7 @@ def _attempt_group_a_fallback(aid, version, path, gatherer, group_a, tex_error, 
             "m1_bbl_artifact" if chosen["layout"] == "artifact"
             else "document_jobname" if (gatherer is not None and gatherer.document_root is not None
                                         and PurePosixPath(chosen["logical_path"]).stem == gatherer.document_root.stem)
+            else "bibunits_union" if rule_reason == "rule_s4_bibunits_union"
             else "multi_root_union" if mode == "union"
             else "bibliography_request" if rule_reason == "rule_2_bib_request_match"
             else "single_bbl_fallback"
@@ -4002,6 +4280,7 @@ def _attempt_group_a_fallback(aid, version, path, gatherer, group_a, tex_error, 
         status="bbl_fallback",
         error=tex_error,
         error_origin=tex_origin,
+        encodings=dict(reader.encoding) if reader.encoding else None,
         bibliography_status="bbl",
         bibliography_files=[c["label"] for c in selected],
         bibliography_sources=[dict(kind=".bbl", paths=[c["label"] for c in selected])],
@@ -4085,13 +4364,19 @@ def _prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None)
                 # Never certify a tree whose cited keys lack bibliography evidence.
                 expanded_citations = {key for node in tree.nodes for key in citation_keys(node["content"])}
                 used = expanded_citations - {"*"}
+                bbl_key_aliases = getattr(gatherer, "bbl_key_aliases", {})
+                used_targets = {bbl_key_aliases.get(key, key) for key in used}
                 retained_keys = {entry["key"] for entry in entries}
                 entries.extend(entry for entry in gatherer.bibliography_candidates
-                               if (entry["key"] in used or "*" in expanded_citations)
+                               if (entry["key"] in used_targets or "*" in expanded_citations)
                                and entry["key"] not in retained_keys)
-                unavailable = sorted(used - {entry["key"] for entry in entries})
+                unavailable = sorted(used_targets - {entry["key"] for entry in entries})
                 if unavailable:
                     raise ParseError("Cited bibliography entries unavailable after expansion: " + ", ".join(unavailable[:12]))
+                for cited_alias in sorted(used & set(bbl_key_aliases)):
+                    gatherer.math_aliases_used.add(
+                        f"BibLaTeX keyalias resolved: {cited_alias} -> {bbl_key_aliases[cited_alias]}"
+                    )
                 unify(aid, {version: entries})  # Reject an ambiguous key in this version only.
                 valid = True
             except ParseError as exc:
@@ -4212,9 +4497,14 @@ def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, a
         rendered, failed = {}, []
         for version in good:
             gatherer, body, entries, record = prepared[version]
+            bbl_key_aliases = getattr(gatherer, "bbl_key_aliases", {})
+            render_aliases = dict(aliases[version])
+            for alias, target in bbl_key_aliases.items():
+                if target in aliases[version] and alias not in render_aliases:
+                    render_aliases[alias] = aliases[version][target]
             try:
                 rendered[version] = execute(version, _render_version,
-                    (aid, version, gatherer, body, aliases[version]))
+                    (aid, version, gatherer, body, render_aliases))
             except TimeoutError:
                 record.update(error="Parse timeout; retryable on resume", error_origin="timeout", retryable=True)
                 failed.append(version)
