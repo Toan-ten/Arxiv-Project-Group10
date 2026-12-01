@@ -576,16 +576,22 @@ def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
         # Liên kết quanh chính title không đổi ranh giới author/title/venue.
         first_block = blocks[0]
         projected, cursor = [], 0
-        while cursor < len(first_block):
-            match = re.search(r"\\href(?![A-Za-z@])", first_block[cursor:])
-            if not match:
-                projected.append(first_block[cursor:])
-                break
-            start = cursor + match.start()
-            _, stop = group(first_block, cursor + match.end())
-            label, stop = group(first_block, stop)
-            projected.extend((first_block[cursor:start], label))
-            cursor = stop
+        # newblock có thể nằm trong đối số link. Phép thử title phải đọc trên
+        # raw cân bằng và không biến link với đối số động thành lỗi nguồn.
+        try:
+            while cursor < len(raw):
+                match = re.search(r"\\href(?![A-Za-z@])", raw[cursor:])
+                if not match:
+                    projected.append(raw[cursor:])
+                    break
+                start = cursor + match.start()
+                _, stop = group(raw, cursor + match.end())
+                label, stop = group(raw, stop)
+                display = label if label.lstrip().startswith(("``", "“")) else raw[start:stop]
+                projected.extend((raw[cursor:start], display))
+                cursor = stop
+        except ParseError:
+            projected = [raw]  # Không có bằng chứng cho phép bóc wrapper title.
         quoted = _quoted_bibitem_fields("".join(projected))
         fields.update(quoted)
         if not quoted and len(blocks) >= 2:

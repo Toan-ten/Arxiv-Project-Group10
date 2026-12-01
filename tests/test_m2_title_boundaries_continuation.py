@@ -52,3 +52,14 @@ def test_revtex_href_noop_is_a_complete_distinct_control_word(tmp_path,field,tit
     assert result['versions'][0]['status'] == 'success'
     assert result['bibtex'][0]['year'] == 2020
     assert result['bibtex'][0]['title'] == title
+
+
+@pytest.mark.parametrize('raw', [
+    r'A. Author.\newblock A title.\newblock \href{https://example.org}\@empty [\href{https://arxiv.org/abs/0909.0856}{arXiv:0909.0856}]',
+    r'A. Author.\newblock A title.\newblock \href{https://example.org}\ \Eprint{https://arxiv.org/abs/2409.11407}{arXiv:2409.11407}',
+    r'\bibinfo{author}{A. Author}\href{https://example.org}{\newblock\bibinfo{title}{A title}} (\bibinfo{year}{2020})',
+])
+def test_optional_link_title_probe_never_parses_a_truncated_or_dynamic_link(raw):
+    entry = parse_bibitems(r'\bibitem{k}' + raw,enriched=True)[0]
+    assert entry['title'] == 'A title'
+    assert entry['authors']
