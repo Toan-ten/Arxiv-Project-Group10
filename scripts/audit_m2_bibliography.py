@@ -30,6 +30,15 @@ YEAR = r"(?:18|19|20)\d{2}"
 FORMATTING = re.compile(r"\\[A-Za-z@]+")
 
 
+def formatting_outside_math(value: str | None) -> list[str]:
+    """Giữ số đo legacy riêng; ký hiệu toán hợp lệ không phải lỗi định dạng."""
+    prose = re.sub(r"(?<!\\)\$[^$]*(?<!\\)\$", "", value or "")
+    formatting = {"emph", "textit", "textbf", "textrm", "textsf", "texttt", "textsc", "underline", "mbox", "mathrm", "path", "pathdoi", "textnormal", "enquote", "hbox", "BIBforeignlanguage", "uppercase", "color", "it", "em", "rm", "bf", "sf", "tt", "sc", "normalfont", "itshape", "bfseries", "small", "footnotesize", "protect", "tiny", "scriptsize", "normalsize", "raisebox", "hspace", "ttfamily", "rmfamily", "sffamily", "slshape", "scshape", "upshape", "mdseries"}
+    tokens = [name for name in re.findall(r"\\([A-Za-z@]+)", prose) if name in formatting]
+    tokens.extend(re.findall(r"\\(?:mathrm|mathbf|mathit|mathsf|mathtt|mathnormal|mathcal|mathbb)[A-Za-z]+", value or ""))
+    return tokens
+
+
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -123,6 +132,17 @@ def command_arguments(raw: str, name: str, arity: int) -> list[list[str]]:
 def quoted_title(raw: str) -> re.Match | None:
     """Chỉ nhận title trích dẫn có tiền tố tác giả và hậu tố venue kiểu IEEE."""
     match = re.search(r"``([\s\S]+?)''|“([\s\S]+?)”", raw)
+    if match:
+        depth, cursor = 0, 0
+        while cursor < match.start():
+            if raw[cursor] == "\\":
+                token = re.match(r"\\(?:[A-Za-z@]+|.)", raw[cursor:], re.S)
+                cursor += len(token[0]) if token else 1
+                continue
+            depth += int(raw[cursor] == "{") - int(raw[cursor] == "}")
+            cursor += 1
+        if depth:
+            return None
     if not match or not raw[:match.start()].strip(" ,\n"):
         return None
     prefix, suffix = raw[:match.start()], raw[match.end():]
@@ -138,7 +158,9 @@ def source_evidence(raw: str, entry: dict | None = None) -> dict:
     evidence = {}
 
     def put(field: str, value: str, method: str) -> None:
-        if value.strip():
+        if re.sub(r"[{}\s]", "", value):
+            if field == "year" and not re.fullmatch(YEAR, value.strip()):
+                return  # Năm khoảng/n.d. không chứng minh một giá trị integer bị mất.
             evidence.setdefault(field, dict(source=value, method=method))
 
     labels = command_arguments(raw, "bibinfo", 2)
@@ -146,7 +168,7 @@ def source_evidence(raw: str, entry: dict | None = None) -> dict:
         if label in {"title", "year", "author", "person"}:
             put("authors" if label in {"author", "person"} else label, value, "bibinfo")
     for name, field in (("batitle", "title"), ("showarticletitle", "title"),
-                        ("APACrefatitle", "title"), ("bauthor", "authors"),
+                        ("APACrefatitle", "title"), ("bctitle", "title"), ("btitle", "title"), ("bauthor", "authors"),
                         ("byear", "year"), ("APACrefYearMonthDay", "year")):
         for args in command_arguments(raw, name, 1):
             put(field, args[0], name)
@@ -163,21 +185,59 @@ def source_evidence(raw: str, entry: dict | None = None) -> dict:
         prefix = raw[:quote.start()].strip(" ,\n")
         if prefix:
             put("authors", prefix, "prefix_before_quote")
+    # AMSRefs/Harvard có trường ngày tường minh; không lấy năm của hội nghị/erratum.
+    if re.match(r"\s*\\bib\s*\{", raw):
+        for match in re.finditer(r"\b(author|title|year|date)\s*=\s*(?=\{)", raw):
+            try:
+                value, _ = group(raw, match.end())
+            except ParseError:
+                continue
+            label = match[1]
+            if label == "date" and re.fullmatch(r"\d{4}(?:-\d{2}(?:-\d{2})?)?", value):
+                put("year", value[:4], "amsrefs_date")
+            else:
+                put("authors" if label == "author" else label, value, "amsrefs_label")
+    harvard = command_arguments(raw, "harvarditem", 3)
+    if harvard:
+        put("authors", harvard[0][0], "harvard_label")
+        put("year", harvard[0][1], "harvard_label")
     blocks = re.split(r"\\newblock\b", raw)
-    if len(blocks) >= 2:
-        put("authors", blocks[0].strip(" .\n"), "newblock_prefix")
+    dated = re.fullmatch(r"(.+?)\s+\(((?:18|19|20)\d{2})(?:[a-z]|\{?\\natexlab\{[A-Za-z]\}\}?)?\)\s+(.+)", blocks[0].strip(), re.S)
+    if dated and not re.search(r"\d|\\(?:href|url)\b|``|''", dated[1]):
+        put("authors", dated[1], "author_year_prefix")
+        if len(blocks) >= 2:
+            put("title", dated[3].strip(" .\n"), "author_year_title")
+    elif len(blocks) >= 2:
+        first = blocks[0].strip(" .\n")
+        if not re.search(YEAR, first):
+            put("authors", first, "newblock_prefix")
+        elif re.search(YEAR + r"(?:[a-z]|\{?\\natexlab\{[A-Za-z]\}\}?)?\)?\.?\s*$", first):
+            put("authors", first, "newblock_prefix")
         second = blocks[1].strip()
-        if second and not re.match(r"\\(?:url|href|path|doi)\b|In\s+\\?emph\b", second):
-            put("title", second.strip(" .\n"), "newblock_title")
-    # Năm trong định danh, URL, DOI và dải trang không phải bằng chứng năm xuất bản.
-    masked = re.sub(r"https?://[^\s{}]+|(?:arXiv\s*:\s*)?\b\d{4}\.\d{4,5}(?:v\d+)?|10\.\d{4,9}/[^\s{}]+",
-                    " ", raw, flags=re.I)
-    masked = re.sub(r"\b\d+\s*(?:--|–|-)\s*\d+\b", " ", masked)
-    years = list(re.finditer(r"(?<!\d)(" + YEAR + r")(?!\d)", masked))
+        metadata = re.match(r"\\(?:url|href|path|pathdoi|doi|doarXiv|urlprefix)\b|In\s+\\?emph\b|(?:arxiv|doi|URL)\s*:|available\s+(?:at|online)\b", second, re.I)
+        labelled_container = bool(re.search(r"\\bibinfo\s*\{", raw) and not re.search(r"\\bibinfo\s*\{title\}", raw))
+        if second and "authors" in evidence and not metadata and not labelled_container and not re.fullmatch(r"[\d\W]+", second):
+            title_source = re.sub(r",\s*(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+)?" + YEAR + r"(?:[a-z]|\{?\\natexlab\{[A-Za-z]\}\}?)?\.?\s*$", "", second)
+            put("title", title_source.strip(" .\n"), "newblock_title")
+    # Che trên chuỗi gốc, độc lập với giá trị do parser trả về.
+    masked = list(raw)
+    patterns = [r"\b(?:accessed|retrieved|visited|access\s+date)\b[^\n]*", r"\b(?:pp?\.|pages?)\s*\d+\s*(?:--|–|-)\s*\d+", r"\b(?:pp?\.|pages?)\s*\d+",
+                r"https?://[^\s{}]+|10\.\d{4,9}/[^\s{}]+", r"(?:arXiv\s*:\s*)?\b\d{4}\.\d{4,5}(?:v\d+)?",
+                r"\b(?:ISBN(?:-1[03])?|ISSN)\s*:?\s*[\dX][\dX\s,;-]*[\dX]",
+                r"\b(?:vol(?:ume)?\.?|no\.|number|issue)\s*\d+", r"\b\d+\s*(?:--|–|-)\s*\d+\b",
+                r"\\(?:aj|apj|apjl|apjs|aap|mnras)\b\s*,\s*\d+(?:\s*,\s*\d+)?"]
+    for pattern in patterns:
+        for match in re.finditer(pattern, raw, re.I):
+            masked[match.start():match.end()] = " " * (match.end()-match.start())
+    title = evidence.get("title", {}).get("source")
+    if title and (start := raw.find(title)) >= 0:
+        masked[start:start+len(title)] = " "*len(title)
+    masked = "".join(masked)
+    years = list(re.finditer(r"(?<![\w./])(" + YEAR + r")(?!\d|[./:]\d|-)", masked))
     credible = [m for m in years if re.search(r"[,(]\s*$", masked[:m.start()])
-                or re.match(r"\)?[.,\s]*(?:\\(?:BibitemShut|endbibitem)|$)", masked[m.end():])]
-    unique = {m[1] for m in credible}
-    if len(unique) == 1:
+                or re.match(r"(?:[a-z]|\{?\\natexlab\{[A-Za-z]\}\}?)?\)?[.,\s]*(?:\\(?:BibitemShut|endbibitem)|$)", masked[m.end():])]
+    unique = {m[1] for m in years}
+    if len(unique) == 1 and "year" not in evidence:
         put("year", unique.pop(), "publication_year_context")
     if entry:
         for field in FIELDS:
@@ -188,6 +248,10 @@ def source_evidence(raw: str, entry: dict | None = None) -> dict:
 
 def classify_missing(raw: str, field: str, evidence: dict, entry: dict | None = None) -> dict:
     """Phân biệt mất trường, nguồn vắng trường và trường cần rà soát."""
+    if field == "year" and field not in evidence:
+        labelled_years = [v for label,v in command_arguments(raw,"bibinfo",2) + command_arguments(raw,"field",2) if label=="year"]
+        if any(v.strip() and not re.fullmatch(r"(?i)n\.?d\.?|unknown",v.strip()) for v in labelled_years):
+            return dict(classification="REVIEW",method="non_integer_source_year",source=labelled_years)
     if field in evidence:
         if "\ufffd" in str(evidence[field]["source"]):
             return dict(classification="REVIEW", method="decoding_replacement", source=evidence[field]["source"])
@@ -295,7 +359,7 @@ def audit(versions: dict, documents: list[dict], rows: list[dict], outcomes: lis
         ref = {k: v for k, v in document.items() if k != "text"}
         try:
             entries = (parse_bbl(document["text"], enriched=True) if document["kind"] == "bbl"
-                       else parse_bibitems(re.sub(r"\\end\s*\{thebibliography\}\s*$", "", document["text"])))
+                       else parse_bibitems(re.sub(r"\\end\s*\{thebibliography\}\s*$", "", document["text"]), enriched=True))
             files.append(dict(ref, status="readable", entries=len(entries)))
             if document["kind"] == "bbl":
                 counts["bbl_readable"] += 1
@@ -387,6 +451,8 @@ def audit(versions: dict, documents: list[dict], rows: list[dict], outcomes: lis
                 table_rows=len(table_wrong_years), table_entries=list(table_wrong_years.values())),
             "4_title_latex_commands": dict(source_entries=len(commands), entries=commands,
                 bbl_source_entries=sum(e["kind"] == "bbl" for e in commands),
+                formatting_outside_math_source_entries=sum(bool(formatting_outside_math(e["title"])) for e in commands),
+                formatting_outside_math_table_rows=sum(bool(formatting_outside_math(r.get("title"))) for r in rows),
                 table_rows=sum(bool(r.get("title") and FORMATTING.search(r["title"])) for r in rows)),
             "5_bbl_unreadable": dict(files=counts["bbl_unreadable"], readable=counts["bbl_readable"]),
             "6_bibinfo_and_keys": dict(bibinfo_title_missing=len(bibinfo_losses),

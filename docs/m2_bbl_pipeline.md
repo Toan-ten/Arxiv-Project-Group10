@@ -134,3 +134,5 @@ Tên tác giả có nhãn REVTeX được giải mã dấu TeX đã biết và c
 Title BBL bỏ wrapper ngôn ngữ/font/trích dẫn và màu literal đã biết, giữ display của liên kết, chuyển chỉ số và ký hiệu hóa học sang vùng toán. Chỉ tính `raisebox` literal và mẫu số La Mã literal có giới hạn; cấu trúc động chưa hiểu vẫn giữ bằng chứng để rà soát.
 
 Bộ đọc năm che thêm volume/page sau macro journal AAS và ngày truy cập; năm học dạng `2023/2024` để trống vì không phải một năm xuất bản xác định. Không dùng số trang hoặc năm truy cập thay năm xuất bản.
+
+Audit giữ số đo tất cả control word để đối chiếu baseline, đồng thời ghi riêng `formatting_outside_math_*` theo quy ước sau MS1. Nhãn rỗng/n.d. không chứng minh LOST; năm dạng khoảng cần REVIEW. Năm AMSRefs/Harvard lấy từ nhãn tường minh; year context loại title, định danh, ISSN và số trang độc lập với parser. Nhận diện inline dùng cùng chế độ enriched của runner; test logic audit dùng đầu vào cố định.
