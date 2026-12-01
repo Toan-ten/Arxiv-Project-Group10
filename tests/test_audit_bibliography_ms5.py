@@ -48,3 +48,26 @@ def test_access_year_does_not_override_source_publication_year():
 def test_container_title_label_does_not_prove_work_title_is_absent(raw):
     evidence=source_evidence(raw)
     assert classify_missing(raw,'title',evidence)['classification']=='REVIEW'
+
+
+@pytest.mark.parametrize('raw', [
+    r'\field{title}{Recorded title}\field{urlyear}{2024}',
+    r'\field{year}{2016.}',
+    r'\bibinfo{year}{2024 [Online]}',
+])
+def test_nonpublication_or_noninteger_labels_do_not_prove_a_lost_integer_year(raw):
+    evidence = source_evidence(raw)
+    assert 'year' not in evidence
+
+
+@pytest.mark.parametrize('source', [r'\textit{arXiv:2411.14935} (2024)', r'{DOI}: 10.5281/zenodo.15859709', r'arXiv preprint arXiv:2209.12835 (2022)'])
+def test_metadata_display_does_not_prove_a_lost_title(source):
+    assert 'title' not in source_evidence(r'Author.\newblock ' + source)
+
+
+def test_apa_uses_explicit_roles_instead_of_ordinary_newblocks():
+    raw = r'\APACinsertmetastar{k}\APACrefbtitle{Recorded book}{Recorded book}\newblock\APACrefYear{2017}'
+    evidence = source_evidence(raw)
+    assert evidence['title']['source'] == 'Recorded book'
+    assert evidence['year']['source'] == '2017'
+    assert 'authors' not in evidence

@@ -168,10 +168,14 @@ def source_evidence(raw: str, entry: dict | None = None) -> dict:
         if label in {"title", "year", "author", "person"}:
             put("authors" if label in {"author", "person"} else label, value, "bibinfo")
     for name, field in (("batitle", "title"), ("showarticletitle", "title"),
-                        ("APACrefatitle", "title"), ("bctitle", "title"), ("btitle", "title"), ("bauthor", "authors"),
-                        ("byear", "year"), ("APACrefYearMonthDay", "year")):
+                        ("APACrefatitle", "title"), ("APACrefbtitle", "title"), ("bctitle", "title"), ("btitle", "title"), ("bauthor", "authors"),
+                        ("byear", "year"), ("APACrefYearMonthDay", "year"), ("APACrefYear", "year")):
         for args in command_arguments(raw, name, 1):
             put(field, args[0], name)
+    apa = bool(re.search(r"\\APAC[A-Za-z]+\b", raw))
+    if apa:
+        for match in re.finditer(r"\\begin\s*\{APACrefauthors\}([\s\S]*?)\\end\s*\{APACrefauthors\}", raw):
+            put("authors", match[1], "apa_author_environment")
     for label, value in command_arguments(raw, "field", 2):
         if label in {"title", "year"}:
             put(label, value, "biblatex_field")
@@ -207,14 +211,16 @@ def source_evidence(raw: str, entry: dict | None = None) -> dict:
         put("authors", dated[1], "author_year_prefix")
         if len(blocks) >= 2:
             put("title", dated[3].strip(" .\n"), "author_year_title")
-    elif len(blocks) >= 2:
+    elif len(blocks) >= 2 and not apa:
         first = blocks[0].strip(" .\n")
         if not re.search(YEAR, first):
             put("authors", first, "newblock_prefix")
         elif re.search(YEAR + r"(?:[a-z]|\{?\\natexlab\{[A-Za-z]\}\}?)?\)?\.?\s*$", first):
             put("authors", first, "newblock_prefix")
         second = blocks[1].strip()
-        metadata = re.match(r"\\(?:url|href|path|pathdoi|doi|doarXiv|urlprefix)\b|In\s+\\?emph\b|(?:arxiv|doi|URL)\s*:|available\s+(?:at|online)\b", second, re.I)
+        displayed = re.sub(r"\\(?:textit|emph)\s*\{([^{}]*)\}", r"\1", second)
+        displayed = re.sub(r"\{(DOI|doi)\}", r"\1", displayed)
+        metadata = re.match(r"\\(?:url|href|path|pathdoi|doi|doarXiv|urlprefix)\b|In\s+\\?emph\b|arxiv\s+preprint\b|(?:arxiv|doi|URL)\s*:|available\s+(?:at|online)\b", displayed, re.I)
         labelled_container = bool(re.search(r"\\bibinfo\s*\{", raw) and not re.search(r"\\bibinfo\s*\{title\}", raw))
         if second and "authors" in evidence and not metadata and not labelled_container and not re.fullmatch(r"[\d\W]+", second):
             title_source = re.sub(r",\s*(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+)?" + YEAR + r"(?:[a-z]|\{?\\natexlab\{[A-Za-z]\}\}?)?\.?\s*$", "", second)
@@ -237,7 +243,9 @@ def source_evidence(raw: str, entry: dict | None = None) -> dict:
     credible = [m for m in years if re.search(r"[,(]\s*$", masked[:m.start()])
                 or re.match(r"(?:[a-z]|\{?\\natexlab\{[A-Za-z]\}\}?)?\)?[.,\s]*(?:\\(?:BibitemShut|endbibitem)|$)", masked[m.end():])]
     unique = {m[1] for m in years}
-    if len(unique) == 1 and "year" not in evidence:
+    labelled_date = any(label == "year" for label, _ in labels)
+    structured = bool(command_arguments(raw, "field", 2))
+    if len(unique) == 1 and "year" not in evidence and not structured and not labelled_date and not apa:
         put("year", unique.pop(), "publication_year_context")
     if entry:
         for field in FIELDS:
