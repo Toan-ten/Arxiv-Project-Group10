@@ -41,3 +41,18 @@ def test_paired_surname_presentation_markers(source, expected):
 def test_unpaired_surname_marker_is_not_dropped():
     raw=r"\begin{thebibliography}{1}\bibitem{k}\bibinfo{author}{A. \surnamestart Author}\end{thebibliography}"
     assert parse_bbl(raw,enriched=True)[0]['authors'] is None
+
+
+@pytest.mark.parametrize('source', [
+    r'\ifmmode\check{Z}\else\v{Z}\fi{}nidari\ifmmode\check{c}\else\v{c}\fi{}',
+    r'\v{Z}nidari\v{c}',
+    r'\ifmmode\check{Z}\else\v{Z}\fi{}nidari\v{c}',
+])
+def test_labelled_name_selects_only_bounded_text_mode_branch(source):
+    raw = r'\begin{thebibliography}{1}\bibitem{k}\bibinfo{author}{\bibfnamefont{M.}~\bibnamefont{' + source + r'}}\end{thebibliography}'
+    assert parse_bbl(raw,enriched=True)[0]['authors'] == ['M. Žnidarič']
+
+
+def test_unknown_author_conditional_remains_missing():
+    raw = r'\begin{thebibliography}{1}\bibitem{k}\bibinfo{author}{\ifx\A\B First\else Second\fi}\end{thebibliography}'
+    assert parse_bbl(raw,enriched=True)[0]['authors'] is None

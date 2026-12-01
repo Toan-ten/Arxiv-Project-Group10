@@ -1003,9 +1003,8 @@ def _explicit_bibinfo(entry):
     if "author" in values:
         names = []
         for value in values["author"]:
-            if re.search(r"\\(?:if[A-Za-z]*|else|fi)\b", value):
-                names.append(None)
-                continue
+            # title_plain chỉ chọn nhánh ifmmode cục bộ đã cân bằng; các
+            # điều kiện khác còn token lạ và bị kiểm tra prose bên dưới chặn.
             if (len(re.findall(r"\\surnamestart\b", value)) == 1
                     and len(re.findall(r"\\surnameend\b", value)) == 1
                     and value.find(r"\surnamestart") < value.find(r"\surnameend")):

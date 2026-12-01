@@ -107,6 +107,16 @@ def parse_harvard(text: str) -> list[dict]:
                 if (not second[stop:].strip(" .\n")
                         and re.match(r"\\(?:em|it)\s+", content)):
                     fields["title"] = content
+            cursor = 0
+            while "title" not in fields and cursor < len(second):
+                if second[cursor] == "{":
+                    _, cursor = group(second, cursor)
+                elif second[cursor] == "\\":
+                    _, cursor = command(second, cursor)
+                elif re.match(r"\.\s+In\s+\{\\(?:em|it)\s+", second[cursor:]):
+                    fields["title"] = second[:cursor].strip()
+                else:
+                    cursor += 1
         entry = _entry(key, "misc", fields, body[begin:stop] + raw, "harvard_bbl")
         entry["field_methods"] = {"author": "harvarditem", "year": "harvarditem",
                                   "title": "rendered_quote" if title else "missing"}

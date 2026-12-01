@@ -32,3 +32,9 @@ def test_natexlab_inside_parenthesized_author_year_has_a_field_boundary(author):
     assert 'natexlab' not in str(entry['authors'])
     assert entry['title']=='Actual article title'
     assert entry['year']==2018
+
+
+@pytest.mark.parametrize('title', ['Algebraic and Geometric Structures in Special Relativity', '{Relative binary and ternary velocities}', 'Using Large Language Models to Simulate Multiple Humans'])
+def test_harvard_chapter_title_ends_before_explicit_container(title):
+    raw = r'\begin{thebibliography}{1}\harvarditem{Author}{2006}{k}Author. 2006.\newblock ' + title + r'. In {\em A Container}.\newblock Publisher.\end{thebibliography}'
+    assert parse_bbl(raw,enriched=True)[0]['title'] == title.strip('{}')
