@@ -7,11 +7,15 @@ Helper: `python -X utf8 -B -m scripts.m2_b2_coverage <action> --config <json>`.
 
 ## Trạng thái phát hành
 
-Đã chuẩn bị helper/profile/tests riêng; chưa commit/push trong tác vụ này. `COVERAGE_COMMIT` cố ý để trống và notebook dừng trước Mount/Setup cho tới khi có SHA mới đã review. SHA pilot `e48cdad3a03ada2a5a07e7e26ce91407a05dea2d` và publication `985089c1467c0a15cb7f59e8b92d5ef7fe46d483` **không chứa helper coverage**.
+Coverage CPU candidate đã qualification từ clean checkout. Notebook ghim runtime `e112678454000c667cfc8d9e864eddd60c20bc32`; source/helper/profile bytes được đối chiếu với Git blobs tại chính SHA đó. Candidate này dùng để đo coverage, chưa phải final performance benchmark hoặc dataset release. Colab/Drive thật chưa được chạy trong qualification.
+
+SHA pilot `e48cdad3a03ada2a5a07e7e26ce91407a05dea2d` và publication `985089c1467c0a15cb7f59e8b92d5ef7fe46d483` được giữ nguyên, không dùng làm coverage runtime.
 
 Parser B2 giữ fingerprint `bbda6403d1fa8e88b0f7c3fd768b421d099f21d9348f436beb2edfdace6fad8e`. Profile riêng `config/m2_b2_coverage_source.json` ghim source, helper coverage, các helper/policy cũ, requirements và assigned ranges. Runtime còn đối chiếu Git blob của từng file với commit được ghim; không chỉ kiểm tra HEAD hoặc fingerprint parser.
 
-Sau khi review: qualification trên clean checkout của commit chứa helper/profile → điền commit SHA đó vào `COVERAGE_COMMIT` → kiểm tra notebook pin/profile lần cuối → phát hành notebook. Không repin manifest pilot hoặc historical guards. `local_qualification=True` chỉ dành cho kiểm thử local trước commit; mọi report gắn `UNCOMMITTED_LOCAL_QUALIFICATION`, campaign identity khác runtime đã commit. Notebook không bật chế độ này.
+Runtime source được commit trước; notebook publication ghim SHA runtime trong commit riêng để tránh self-reference. Không repin manifest pilot hoặc historical guards. `local_qualification=True` chỉ dành cho kiểm thử local trước commit; mọi report gắn `UNCOMMITTED_LOCAL_QUALIFICATION`, campaign identity khác runtime đã commit. Notebook không bật chế độ này. Qualification release dùng strict committed identity, không dùng local bypass.
+
+Clean runtime qualification: 41 targeted tests PASS, Plan/Smoke/Run/Resume/Report với fixture và strict identity PASS; 0 Parquet export. Với 3 publications thật (10 versions), full payload được đối chiếu với native evidence đã verified. Đây không phải kết quả coverage một cohort đầy đủ.
 
 ## Input và cấu hình
 
@@ -25,10 +29,10 @@ Không cần đổi cấu trúc corpus hoặc copy dữ liệu trên Drive. Có 
 
 Mặc định `START_COHORT = END_COHORT = 101`. Muốn nhiều cohort, dùng range liên tiếp trong 1–200; phải có đủ input cho toàn bộ range. `STUDENT_ID` là người chạy, không giới hạn owner của cohort. Output riêng: `/content/drive/MyDrive/ArxivGroup10/<STUDENT_ID>/m2-b2-coverage/<STUDENT_ID>/coverage-<identity>/`.
 
-## Các bước Colab sau khi phát hành SHA
+## Các bước Colab
 
 1. Mở notebook coverage mới, chọn CPU trong Runtime → Change runtime type.
-2. Configuration: nhập MSSV, SHA coverage mới, mặc định range 101–101 và các input roots thực tế.
+2. Configuration: nhập MSSV, giữ COVERAGE_COMMIT đã ghim, mặc định range 101–101 và chỉnh các input roots thực tế.
 3. Mount: mount Drive. Chưa parse và chưa tạo campaign.
 4. Setup: clone đúng SHA, kiểm tra checkout sạch, profile hash, source/helper pins và CPU; cài `requirements-m2.txt` trong runtime Colab.
 5. Plan: đọc/verify tất cả triplets, in campaign và fingerprint; không ghi campaign hoặc input.
@@ -37,7 +41,7 @@ Mặc định `START_COHORT = END_COHORT = 101`. Muốn nhiều cohort, dùng ra
 8. Khi bị ngắt: mở lại đúng release, Configuration → Mount → Setup → Plan → **Resume**. Không cần chạy Run trước Resume. Scratch mất thì re-extract từ archive đã pin; receipt còn trên Drive được verify rồi skip, không parse lại publication đã audit.
 9. Report: đọc metrics receipts/markers, không gọi parser hoặc yêu cầu scratch. Output chỉ gồm bốn report files. Nếu có invariant violation, giữ dữ liệu, xem partial report và sửa nguyên nhân; không tự retry vô hạn.
 
-Run/Smoke/Resume/Report ghi output Drive; Configuration/Setup/Plan không ghi campaign lên Drive. Không có ô upload Hugging Face hoặc migration campaign cũ. Nếu hard-stop để lại `.b2-writer.lock`, không tự xóa: xác minh invocation trước đã chấm dứt, giữ snapshot và chỉ xử lý lock thủ công sau review. Không sửa receipts/markers để ép Resume.
+Run/Smoke/Resume/Report ghi output Drive; Configuration/Setup/Plan không ghi campaign lên Drive. Không có ô upload Hugging Face hoặc migration campaign cũ. Chỉ chọn Run hoặc Resume theo trạng thái; không dùng Run all để chạy cả hai ô liên tiếp. Nếu hard-stop để lại `.b2-writer.lock`, không tự xóa: xác minh invocation trước đã chấm dứt, giữ snapshot và chỉ xử lý lock thủ công sau review. Không sửa receipts/markers để ép Resume.
 
 ## Audit không Parquet và Resume
 
