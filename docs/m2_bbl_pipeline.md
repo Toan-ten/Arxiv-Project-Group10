@@ -129,10 +129,12 @@ alias theo phiên bản từ checkpoint khi coverage cũ đã lược mapping. C
 kiểm checksum, trạng thái, key nguồn và toàn bộ dòng bảng đích trước khi
 nhận alias; schema ba bảng M2 không đổi.
 
-Tên tác giả có nhãn REVTeX được giải mã dấu TeX đã biết và cặp marker họ tên tĩnh; raw và trường nguồn vẫn được giữ. Nhãn rỗng hoặc macro chưa hiểu làm bằng chứng tác giả không đầy đủ. Điều kiện trong tên không được diễn giải. Bộ đọc `.bib` gốc giữ nguyên.
+Tên tác giả có nhãn REVTeX được giải mã dấu TeX đã biết và cặp marker họ tên tĩnh; raw và trường nguồn vẫn được giữ. Nhãn rỗng hoặc macro chưa hiểu làm bằng chứng tác giả không đầy đủ. Điều kiện trong tên không được diễn giải. Tên tác giả `.bib` gốc giữ nguyên.
 
 Title BBL bỏ wrapper ngôn ngữ/font/trích dẫn và màu literal đã biết, giữ display của liên kết, chuyển chỉ số và ký hiệu hóa học sang vùng toán. Chỉ tính `raisebox` literal và mẫu số La Mã literal có giới hạn; cấu trúc động chưa hiểu vẫn giữ bằng chứng để rà soát.
 
 Bộ đọc năm che thêm volume/page sau macro journal AAS và ngày truy cập; năm học dạng `2023/2024` để trống vì không phải một năm xuất bản xác định. Không dùng số trang hoặc năm truy cập thay năm xuất bản.
 
 Audit giữ số đo tất cả control word để đối chiếu baseline, đồng thời ghi riêng `formatting_outside_math_*` theo quy ước sau MS1. Nhãn rỗng/n.d. không chứng minh LOST; năm dạng khoảng cần REVIEW. Năm AMSRefs/Harvard lấy từ nhãn tường minh; year context loại title, định danh, ISSN và số trang độc lập với parser. Nhận diện inline dùng cùng chế độ enriched của runner; test logic audit dùng đầu vào cố định.
+
+Ngoại lệ chuẩn hóa title `.bib`: chỉ giá trị legacy có lệnh định dạng ngoài math hoặc control word font dính chữ mới dùng cùng bộ đọc title BBL trên trường nguồn còn nguyên ngoặc. Các title khác và các trường `.bib` khác giữ chuẩn hóa hiện hành. Không tách token lạ trong nguồn để đoán chữ; raw/fields luôn giữ nguyên.

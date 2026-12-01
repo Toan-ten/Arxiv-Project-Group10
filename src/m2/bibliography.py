@@ -119,8 +119,10 @@ def title_plain(value: str) -> str | None:
                                 out.append(clean(text[cursor:stop], math))
                                 pos = skip_space(text, stop)
                             else:
-                                out.append(text[start:cursor])
-                                pos = cursor
+                                # Đối số box là một control sequence: bỏ vị trí
+                                # literal nhưng giữ nguyên token chưa biết.
+                                out.append(text[cursor:stop])
+                                pos = stop
                         else:
                             out.append(text[start:cursor])
                             pos = cursor
@@ -331,11 +333,33 @@ def parse_bibtex(text, strings=None):
 
 def _entry(key, typ, fields, raw, provider):
     year = plain(fields.get("year", ""))
-    title_reader = plain if provider == "bibtex" else title_plain
+    title_reader = native_title_plain if provider == "bibtex" else title_plain
     return dict(key=key, entry_type=typ, title=title_reader(fields.get("title", "")),
                 authors=authors(fields.get("author")), year=int(year) if year and re.fullmatch(r"\d{4}", year) else None,
                 doi=plain(fields.get("doi", "")), journal=plain(fields.get("journal", "")),
                 url=plain(fields.get("url", "")), fields=dict(fields), raw=raw, provider=provider)
+
+
+def native_title_plain(value: str) -> str | None:
+    """Chỉ sửa title .bib có định dạng còn sót hoặc control word mất ngoặc.
+
+    Chuẩn hóa từ giá trị nguồn, tuyệt đối không tách một control word dính chữ
+    để đoán đối số. Title không thuộc ngoại lệ giữ nguyên chuẩn hóa legacy.
+    """
+    legacy = plain(value)
+    prose = re.sub(r"(?<!\\)\$[^$]*(?<!\\)\$", "", legacy or "")
+    formatting = {
+        "emph", "textit", "textbf", "textrm", "textsf", "texttt", "textsc",
+        "underline", "mbox", "mathrm", "path", "pathdoi", "textnormal",
+        "enquote", "hbox", "BIBforeignlanguage", "uppercase", "color", "it",
+        "em", "rm", "bf", "sf", "tt", "sc", "normalfont", "itshape",
+        "bfseries", "small", "footnotesize", "protect", "tiny", "scriptsize",
+        "normalsize", "raisebox", "hspace", "ttfamily", "rmfamily",
+        "sffamily", "slshape", "scshape", "upshape", "mdseries",
+    }
+    needs_cleanup = any(name in formatting for name in re.findall(r"\\([A-Za-z@]+)", prose))
+    glued = re.search(r"\\(?:mathrm|mathbf|mathit|mathsf|mathtt|mathnormal|mathcal|mathbb)[A-Za-z]+", legacy or "")
+    return title_plain(value) if needs_cleanup or glued else legacy
 
 
 def _top_level_bibitems(body):
