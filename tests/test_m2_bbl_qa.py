@@ -362,3 +362,113 @@ def test_bbl_qa_artifact_sha_mismatch_and_path_guards(tmp_path):
         "--quiet",
     ]) == 2
 
+
+def test_bbl_qa_aggregate_only_from_checkpoints_and_quality_stats(tmp_path, monkeypatch):
+    assignments = bbl_qa.member_cohort_assignments()
+    src_260 = tmp_path / "src_24120260"
+    stage_260 = tmp_path / "_stage_260"
+    c151_ids = assignments["24120260"]["cohorts"][0][1]
+    _write_paper(stage_260, c151_ids[0], {
+        1: {"main.tex": r"\documentclass{article}\begin{document}Hi \cite{k1}.\end{document}", "main.bbl": BBL_BIBITEM},
+        2: {"main.tex": r"\documentclass{article}\begin{document}\input{missing}\end{document}",
+            "a.bbl": BBL_AMBIGUOUS, "b.bbl": BBL_AMBIGUOUS},
+    }, mssv="24120260")
+    _pack_cohort_corpus(stage_260, src_260, 151, c151_ids, [c151_ids[0]])
+
+    src_035 = tmp_path / "src_24120035"
+    stage_035 = tmp_path / "_stage_035"
+    c051_ids = assignments["24120035"]["cohorts"][0][1]
+    _write_paper(stage_035, c051_ids[0], {
+        1: {"main.tex": r"\documentclass{article}\begin{document}\input{missing}\end{document}", "only.bbl": BBL_BIBLATEX},
+    }, mssv="24120035")
+    _pack_cohort_artifacts(stage_035, src_035, 51, [(c051_ids[0], 1)], mssv="24120035")
+    _pack_cohort_corpus(stage_035, src_035, 51, c051_ids, [c051_ids[0]])
+
+    output = tmp_path / "output"
+    scratch = tmp_path / "scratch"
+    assert run_bbl_qa_cli([
+        "--source", f"24120260={src_260}",
+        "--source", f"24120035={src_035}",
+        "--output", str(output),
+        "--scratch", str(scratch),
+        "--cohorts", "51,151",
+        "--quiet",
+    ]) == 0
+
+    # --aggregate-only không chạm nguồn hay chạy lại parser
+    def _forbid(*_a, **_kw):
+        raise AssertionError("Không được đọc nguồn hoặc chạy lại parser khi --aggregate-only")
+
+    monkeypatch.setattr(bbl_qa, "_cohort_input_fingerprint", _forbid)
+    monkeypatch.setattr(bbl_qa, "_process_cohort", _forbid)
+    monkeypatch.setattr(runner, "run", _forbid)
+
+    agg_out = tmp_path / "agg_out"
+    assert run_bbl_qa_cli([
+        "--aggregate-only",
+        "--output", str(output),
+        "--aggregate-output", str(agg_out),
+        "--cohorts", "51,151",
+        "--quiet",
+    ]) == 0
+
+    gs = json.loads((agg_out / "group/group_summary.json").read_text(encoding="utf-8"))
+    assert gs["totals"]["group_a_versions"] == 3
+    assert gs["totals"]["converted"] == 1
+    assert gs["totals"]["bbl_fallback"] == 1
+    assert gs["totals"]["not_converted"] == 1
+    assert gs["totals"]["bibtex_entries"] == 2
+    q = gs["bibtex_quality"]
+    assert q["bibtex_entries"] == 2
+    assert q["version_evidence_entries"] == 2
+    assert q["by_format"]["bibitem"]["entries"] == 1
+    assert q["by_format"]["biblatex"]["entries"] == 1
+    assert "title" in q["field_methods"] and "authors" in q["field_methods"] and "year" in q["field_methods"]
+
+    s260 = json.loads((agg_out / "24120260/summary.json").read_text(encoding="utf-8"))
+    s035 = json.loads((agg_out / "24120035/summary.json").read_text(encoding="utf-8"))
+    assert s260["bibtex_quality"]["by_format"]["bibitem"]["entries"] == 1
+    assert s035["bibtex_quality"]["by_format"]["biblatex"]["entries"] == 1
+
+
+def test_bbl_qa_aggregate_only_rejects_missing_or_corrupt_checkpoint(tmp_path):
+    assignments = bbl_qa.member_cohort_assignments()
+    src_260 = tmp_path / "src_24120260"
+    stage_260 = tmp_path / "_stage_260"
+    c151_ids = assignments["24120260"]["cohorts"][0][1]
+    _write_paper(stage_260, c151_ids[0], {
+        1: {"main.tex": r"\documentclass{article}\begin{document}Hi \cite{k1}.\end{document}", "main.bbl": BBL_BIBITEM},
+    }, mssv="24120260")
+    _pack_cohort_corpus(stage_260, src_260, 151, c151_ids, [c151_ids[0]])
+
+    output = tmp_path / "output"
+    assert run_bbl_qa_cli([
+        "--source", f"24120260={src_260}",
+        "--output", str(output),
+        "--cohorts", "151",
+        "--quiet",
+    ]) == 0
+
+    # Hỏng checksum của result.json -> --aggregate-only phải báo lỗi (exit 2)
+    result_file = next((output / "24120260/cohort_0151").glob("run-*/papers/*/result.json"))
+    orig = result_file.read_text(encoding="utf-8")
+    env = json.loads(orig)
+    env["sha256"] = "0" * 64
+    result_file.write_text(json.dumps(env), encoding="utf-8")
+    assert run_bbl_qa_cli([
+        "--aggregate-only",
+        "--output", str(output),
+        "--cohorts", "151",
+        "--quiet",
+    ]) == 2
+
+    # Khôi phục result.json nhưng xóa qa_checkpoint.json -> exit 2
+    result_file.write_text(orig, encoding="utf-8")
+    (output / "24120260/cohort_0151/qa_checkpoint.json").unlink()
+    assert run_bbl_qa_cli([
+        "--aggregate-only",
+        "--output", str(output),
+        "--cohorts", "151",
+        "--quiet",
+    ]) == 2
+

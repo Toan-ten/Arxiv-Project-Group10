@@ -32,8 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--source",
         action="append",
-        required=True,
-        help="Cặp MSSV=DIR trỏ tới thư mục archives của thành viên (có thể lặp)",
+        help="Cặp MSSV=DIR trỏ tới thư mục archives của thành viên (có thể lặp; không bắt buộc khi dùng --aggregate-only)",
     )
     parser.add_argument(
         "--output",
@@ -43,6 +42,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--scratch",
         help="Thư mục giải nén tạm từng cohort (mặc định nằm cạnh --output)",
+    )
+    parser.add_argument(
+        "--aggregate-only",
+        action="store_true",
+        help="Chỉ dựng lại summary.json và group/* từ checkpoint/output cục bộ đã xác minh checksum, không chạm nguồn",
+    )
+    parser.add_argument(
+        "--aggregate-output",
+        help="Thư mục đích ghi summary/group khi dùng --aggregate-only (mặc định ghi tại --output)",
     )
     parser.add_argument(
         "--cohorts",
@@ -82,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         print(msg, file=sys.stderr, flush=True)
 
     try:
-        sources = _parse_sources(args.source)
+        sources = _parse_sources(args.source) if args.source else None
         summary = run_bbl_qa(
             sources,
             args.output,
@@ -90,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
             cohorts=args.cohorts,
             limit_cohorts=args.limit_cohorts,
             progress_callback=_log_progress,
+            aggregate_only=args.aggregate_only,
+            aggregate_output=args.aggregate_output,
         )
     except (ParseError, OSError, ValueError) as exc:
         print(f"M2 BBL QA dừng: {exc}", file=sys.stderr)

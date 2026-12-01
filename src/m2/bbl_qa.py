@@ -645,12 +645,273 @@ def _render_group_notes_csv(rows: list[dict[str, str]]) -> bytes:
     return buffer.getvalue().encode("utf-8")
 
 
+def _empty_bibtex_quality() -> dict:
+    return {
+        "bibtex_entries": 0,
+        "bibtex_missing_title": 0,
+        "bibtex_missing_authors": 0,
+        "bibtex_missing_year": 0,
+        "bibtex_entry_type_misc": 0,
+        "bibtex_entry_types": {},
+        "version_evidence_entries": 0,
+        "missing_title": 0,
+        "missing_authors": 0,
+        "missing_year": 0,
+        "entry_type_misc": 0,
+        "entry_types": {},
+        "by_format": {},
+        "by_provider": {},
+        "field_methods": {"title": {}, "authors": {}, "year": {}},
+    }
+
+
+def _classify_provider_format(provider: str | None) -> str:
+    if provider == "biblatex_bbl":
+        return "biblatex"
+    if provider in {"bibitem_conservative", "amsrefs_bbl", "harvard_bbl"}:
+        return "bibitem"
+    return provider or "unknown"
+
+
+def _add_counter_dict(target: dict[str, int], source: dict[str, int]) -> None:
+    for key, val in source.items():
+        target[key] = target.get(key, 0) + int(val)
+
+
+def _merge_bucket(target_map: dict[str, dict], key: str, src: dict) -> None:
+    bucket = target_map.setdefault(
+        key,
+        {
+            "entries": 0,
+            "missing_title": 0,
+            "missing_authors": 0,
+            "missing_year": 0,
+            "entry_type_misc": 0,
+            "field_methods": {"title": {}, "authors": {}, "year": {}},
+        },
+    )
+    for field in ("entries", "missing_title", "missing_authors", "missing_year", "entry_type_misc"):
+        bucket[field] += int(src.get(field, 0))
+    for fname in ("title", "authors", "year"):
+        _add_counter_dict(bucket["field_methods"][fname], src.get("field_methods", {}).get(fname, {}))
+
+
+def _merge_bibtex_quality(target: dict, source: dict) -> None:
+    for field in (
+        "bibtex_entries",
+        "bibtex_missing_title",
+        "bibtex_missing_authors",
+        "bibtex_missing_year",
+        "bibtex_entry_type_misc",
+        "version_evidence_entries",
+        "missing_title",
+        "missing_authors",
+        "missing_year",
+        "entry_type_misc",
+    ):
+        target[field] += int(source.get(field, 0))
+    _add_counter_dict(target["bibtex_entry_types"], source.get("bibtex_entry_types", {}))
+    _add_counter_dict(target["entry_types"], source.get("entry_types", {}))
+    for fmt, bucket in source.get("by_format", {}).items():
+        _merge_bucket(target["by_format"], fmt, bucket)
+    for prov, bucket in source.get("by_provider", {}).items():
+        _merge_bucket(target["by_provider"], prov, bucket)
+    for fname in ("title", "authors", "year"):
+        _add_counter_dict(target["field_methods"][fname], source.get("field_methods", {}).get(fname, {}))
+
+
+def _accumulate_entry_quality(quality: dict, entry: dict) -> None:
+    quality["version_evidence_entries"] += 1
+    miss_t = int(not entry.get("title"))
+    miss_a = int(not entry.get("authors"))
+    miss_y = int(entry.get("year") is None)
+    etype = entry.get("entry_type") or "unknown"
+    is_misc = int(etype == "misc")
+
+    quality["missing_title"] += miss_t
+    quality["missing_authors"] += miss_a
+    quality["missing_year"] += miss_y
+    quality["entry_type_misc"] += is_misc
+    quality["entry_types"][etype] = quality["entry_types"].get(etype, 0) + 1
+
+    provider = entry.get("provider") or "unknown"
+    fmt = _classify_provider_format(provider)
+    fe = entry.get("field_evidence") if isinstance(entry.get("field_evidence"), dict) else {}
+    methods = {
+        fname: ((fe.get(fname) or {}).get("method") if isinstance(fe.get(fname), dict) else None) or "none"
+        for fname in ("title", "authors", "year")
+    }
+    for fname, method in methods.items():
+        quality["field_methods"][fname][method] = quality["field_methods"][fname].get(method, 0) + 1
+
+    for map_name, key in (("by_format", fmt), ("by_provider", provider)):
+        _merge_bucket(
+            quality[map_name],
+            key,
+            {
+                "entries": 1,
+                "missing_title": miss_t,
+                "missing_authors": miss_a,
+                "missing_year": miss_y,
+                "entry_type_misc": is_misc,
+                "field_methods": {fname: {method: 1} for fname, method in methods.items()},
+            },
+        )
+
+
+def _collect_cohort_bibtex_quality(
+    cohort_out_dir: Path,
+    ckpt: dict,
+    *,
+    verify_outputs: bool = False,
+) -> dict:
+    """Đọc thống kê chất lượng trường BibTeX từ result.json đã xuất của cohort."""
+    quality = _empty_bibtex_quality()
+    if ckpt.get("status") != "completed" or int(ckpt.get("group_a_versions", 0)) == 0:
+        return quality
+
+    run_root_rel = ckpt.get("run_root")
+    if not isinstance(run_root_rel, str) or not run_root_rel:
+        raise ParseError(f"Thiếu run_root trong checkpoint của {ckpt.get('cohort')}")
+    run_root = safe_path(cohort_out_dir, run_root_rel)
+    if not run_root.is_dir():
+        raise ParseError(f"Thiếu thư mục run_root: {run_root}")
+
+    if verify_outputs:
+        checksums_path = run_root / "output_checksums.json"
+        if checksums_path.is_symlink() or not checksums_path.is_file():
+            raise ParseError(f"Thiếu output_checksums.json trong {run_root}")
+        try:
+            checksums = json.loads(checksums_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ParseError(f"Hỏng output_checksums.json trong {run_root}: {exc}") from exc
+        if not isinstance(checksums, dict) or not checksums:
+            raise ParseError(f"output_checksums.json không hợp lệ trong {run_root}")
+        for rel, expected_sha in checksums.items():
+            if not isinstance(rel, str) or not isinstance(expected_sha, str):
+                raise ParseError(f"Mục output_checksums.json không hợp lệ trong {run_root}")
+            target = safe_path(run_root, rel)
+            if target.is_symlink() or not target.is_file() or _sha256_file(target) != expected_sha:
+                raise ParseError(f"Sai checksum đầu ra {rel} trong {run_root}")
+
+    papers_dir = run_root / "papers"
+    if not papers_dir.is_dir():
+        raise ParseError(f"Thiếu thư mục papers trong {run_root}")
+    result_paths = sorted(papers_dir.glob("*/result.json"))
+    if not result_paths:
+        raise ParseError(f"Không có result.json nào trong {papers_dir}")
+
+    for result_path in result_paths:
+        if result_path.is_symlink():
+            raise ParseError(f"result.json là symlink không hợp lệ: {result_path}")
+        try:
+            envelope = json.loads(result_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ParseError(f"Hỏng result.json ({result_path}): {exc}") from exc
+        if (not isinstance(envelope, dict) or not isinstance(envelope.get("payload"), dict)
+                or not isinstance(envelope.get("sha256"), str)):
+            raise ParseError(f"Cấu trúc result.json không hợp lệ: {result_path}")
+        payload = envelope["payload"]
+        if verify_outputs and runner.digest(runner.encoded(payload)) != envelope["sha256"]:
+            raise ParseError(f"Sai checksum result.json: {result_path}")
+
+        for row in payload.get("bibtex") or []:
+            quality["bibtex_entries"] += 1
+            if not row.get("title"):
+                quality["bibtex_missing_title"] += 1
+            if not row.get("authors"):
+                quality["bibtex_missing_authors"] += 1
+            if row.get("year") is None:
+                quality["bibtex_missing_year"] += 1
+            etype = row.get("entry_type") or "unknown"
+            if etype == "misc":
+                quality["bibtex_entry_type_misc"] += 1
+            quality["bibtex_entry_types"][etype] = quality["bibtex_entry_types"].get(etype, 0) + 1
+
+        for ver in payload.get("versions") or []:
+            for entry in ver.get("bibliography_evidence") or []:
+                _accumulate_entry_quality(quality, entry)
+
+    if verify_outputs and quality["bibtex_entries"] != int(ckpt.get("bibtex_entries", -1)):
+        raise ParseError(
+            f"Tổng bibtex trong result.json ({quality['bibtex_entries']}) "
+            f"không khớp checkpoint ({ckpt.get('bibtex_entries')}) tại {run_root}"
+        )
+    return quality
+
+
+def _verify_local_cohort_checkpoint(
+    mssv: str,
+    cohort_num: int,
+    cohort_out_dir: Path,
+) -> tuple[dict, list[dict[str, str]], dict]:
+    """Xác minh checkpoint và toàn bộ output cục bộ của một cohort (không chạm nguồn)."""
+    cohort_label = f"cohort_{cohort_num:04d}"
+    checkpoint_path = cohort_out_dir / "qa_checkpoint.json"
+    if checkpoint_path.is_symlink() or not checkpoint_path.is_file():
+        raise ParseError(f"Thiếu checkpoint cục bộ cho {mssv} {cohort_label}: {checkpoint_path}")
+    try:
+        ckpt = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ParseError(f"Checkpoint cục bộ bị hỏng ({checkpoint_path}): {exc}") from exc
+    if not isinstance(ckpt, dict):
+        raise ParseError(f"Checkpoint cục bộ không phải JSON object: {checkpoint_path}")
+    if (ckpt.get("mssv") != mssv or ckpt.get("cohort") != cohort_label
+            or ckpt.get("cohort_number") != cohort_num):
+        raise ParseError(f"Checkpoint không khớp danh tính {mssv}/{cohort_label}: {checkpoint_path}")
+
+    status = ckpt.get("status")
+    if status == "blocked":
+        return dict(ckpt), [], _empty_bibtex_quality()
+    if status != "completed":
+        raise ParseError(f"Trạng thái checkpoint không hợp lệ ({status}) tại {checkpoint_path}")
+
+    notes_rel = ckpt.get("notes_csv_relpath")
+    notes_sha = ckpt.get("notes_csv_sha256")
+    if (not isinstance(notes_rel, str) or not isinstance(notes_sha, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", notes_sha)):
+        raise ParseError(f"Checkpoint thiếu metadata notes_csv hợp lệ: {checkpoint_path}")
+    notes_path = safe_path(cohort_out_dir, notes_rel)
+    if notes_path.is_symlink() or not notes_path.is_file() or _sha256_file(notes_path) != notes_sha:
+        raise ParseError(f"Sai checksum hoặc thiếu notes CSV cho {mssv} {cohort_label}: {notes_path}")
+
+    raw_rows = _read_notes_csv(notes_path)
+    counts = Counter(row.get("status", "") for row in raw_rows)
+    if (len(raw_rows) != int(ckpt.get("group_a_versions", -1))
+            or counts.get("converted", 0) != int(ckpt.get("converted", -1))
+            or counts.get("bbl_fallback", 0) != int(ckpt.get("bbl_fallback", -1))
+            or counts.get("not_converted", 0) != int(ckpt.get("not_converted", -1))):
+        raise ParseError(f"Số liệu notes CSV không khớp checkpoint cho {mssv} {cohort_label}")
+
+    parquet_rel = ckpt.get("bibtex_parquet_relpath")
+    parquet_sha = ckpt.get("bibtex_parquet_sha256")
+    if int(ckpt.get("group_a_versions", 0)) > 0:
+        if (not isinstance(parquet_rel, str) or not isinstance(parquet_sha, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", parquet_sha)):
+            raise ParseError(f"Checkpoint thiếu metadata bibtex parquet hợp lệ: {checkpoint_path}")
+        parquet_path = safe_path(cohort_out_dir, parquet_rel)
+        if parquet_path.is_symlink() or not parquet_path.is_file() or _sha256_file(parquet_path) != parquet_sha:
+            raise ParseError(f"Sai checksum hoặc thiếu bibtex parquet cho {mssv} {cohort_label}: {parquet_path}")
+    elif parquet_rel is not None:
+        if not isinstance(parquet_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", parquet_sha):
+            raise ParseError(f"Checkpoint có bibtex_parquet_sha256 không hợp lệ: {checkpoint_path}")
+        parquet_path = safe_path(cohort_out_dir, parquet_rel)
+        if parquet_path.is_symlink() or not parquet_path.is_file() or _sha256_file(parquet_path) != parquet_sha:
+            raise ParseError(f"Sai checksum bibtex parquet cho {mssv} {cohort_label}: {parquet_path}")
+
+    quality = _collect_cohort_bibtex_quality(cohort_out_dir, ckpt, verify_outputs=True)
+    result = dict(ckpt)
+    result["reused"] = True
+    return result, [dict(row, mssv=mssv) for row in raw_rows], quality
+
+
 def _summarize_member(
     mssv: str,
     archive_layout: str,
     cohorts: list[dict],
     rows: list[dict[str, str]],
     wall_seconds: float,
+    bibtex_quality: dict | None = None,
 ) -> dict:
     blocked = [
         {"cohort": c["cohort"], "cohort_number": c["cohort_number"], "reason": c.get("reason", "")}
@@ -680,6 +941,7 @@ def _summarize_member(
         "note_entries_total": sum(int(c.get("note_entries_total", 0)) for c in completed),
         "not_converted_reasons": dict(norm_reasons.most_common()),
         "not_converted_reasons_raw": dict(raw_reasons.most_common()),
+        "bibtex_quality": bibtex_quality if bibtex_quality is not None else _empty_bibtex_quality(),
         "wall_seconds": round(wall_seconds, 4),
         "cohorts": cohorts,
     }
@@ -707,6 +969,17 @@ def _render_jupyter_book_note_vi(group_summary: dict) -> str:
         f"| **Tổng** | **{totals['cohorts_completed']}/{totals['cohorts_requested']}** | **{totals['cohorts_blocked']}** | "
         f"**{totals['group_a_versions']}** | **{totals['converted']}** | **{totals['bbl_fallback']}** | **{totals['not_converted']}** | **{totals['bibtex_entries']}** |"
     )
+    quality = group_summary.get("bibtex_quality") or {}
+    ev_total = quality.get("version_evidence_entries", 0)
+    if ev_total:
+        lines.extend([
+            "",
+            f"**Chất lượng trường BibTeX (trên {ev_total} entry bằng chứng theo phiên bản):** "
+            f"thiếu `title` {quality.get('missing_title', 0)}, "
+            f"thiếu `authors` {quality.get('missing_authors', 0)}, "
+            f"thiếu `year` {quality.get('missing_year', 0)}, "
+            f"`entry_type=misc` {quality.get('entry_type_misc', 0)}.",
+        ])
     top_reasons = list(group_summary["not_converted_reasons"].items())[:5]
     if top_reasons:
         lines.extend(["", "**Các lý do `not_converted` phổ biến:**", ""])
@@ -718,8 +991,161 @@ def _render_jupyter_book_note_vi(group_summary: dict) -> str:
     return "\n".join(lines)
 
 
+def _write_group_outputs(
+    target_dir: Path,
+    *,
+    code_fp: str,
+    started: float,
+    member_summaries: dict[str, dict],
+    all_notes: list[dict[str, str]],
+    group_norm_reasons: Counter[str],
+    group_raw_reasons: Counter[str],
+    all_blocked: list[dict],
+    group_quality: dict,
+) -> dict:
+    group_dir = target_dir / "group"
+    group_dir.mkdir(parents=True, exist_ok=True)
+    _atomic_write(group_dir / "bbl_conversion_notes.csv", _render_group_notes_csv(all_notes))
+
+    totals = {
+        "cohorts_requested": sum(m["cohorts_requested"] for m in member_summaries.values()),
+        "cohorts_completed": sum(m["cohorts_completed"] for m in member_summaries.values()),
+        "cohorts_reused": sum(m["cohorts_reused"] for m in member_summaries.values()),
+        "cohorts_blocked": sum(m["cohorts_blocked"] for m in member_summaries.values()),
+        "group_a_versions": sum(m["group_a_versions"] for m in member_summaries.values()),
+        "converted": sum(m["converted"] for m in member_summaries.values()),
+        "bbl_fallback": sum(m["bbl_fallback"] for m in member_summaries.values()),
+        "not_converted": sum(m["not_converted"] for m in member_summaries.values()),
+        "bibtex_entries": sum(m["bibtex_entries"] for m in member_summaries.values()),
+        "note_entries_total": sum(m["note_entries_total"] for m in member_summaries.values()),
+    }
+    group_summary = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "code_fingerprint": code_fp,
+        "wall_seconds": round(time.perf_counter() - started, 4),
+        "members": member_summaries,
+        "totals": totals,
+        "bibtex_quality": group_quality,
+        "blocked_cohorts": all_blocked,
+        "not_converted_reasons": dict(group_norm_reasons.most_common()),
+        "not_converted_reasons_raw": dict(group_raw_reasons.most_common()),
+    }
+    _atomic_write(group_dir / "group_summary.json", runner.encoded(group_summary))
+    _atomic_write(
+        group_dir / "jupyter_book_note_vi.md",
+        _render_jupyter_book_note_vi(group_summary).encode("utf-8"),
+    )
+    return group_summary
+
+
+def aggregate_bbl_qa(
+    output: Path | str,
+    *,
+    aggregate_output: Path | str | None = None,
+    sources: dict[str, Path | str] | None = None,
+    cohorts: str | list[str] | None = None,
+    limit_cohorts: int | None = None,
+    config_path: Path | None = None,
+    progress_callback=None,
+) -> dict:
+    """Dựng <MSSV>/summary.json và <output>/group/* chỉ từ checkpoint/output local đã xác minh checksum."""
+    if limit_cohorts is not None and (type(limit_cohorts) is not int or limit_cohorts <= 0):
+        raise ParseError("--limit-cohorts phải là số nguyên dương")
+
+    started = time.perf_counter()
+    output_dir = Path(output).resolve()
+    target_dir = Path(aggregate_output).resolve() if aggregate_output is not None else output_dir
+    code_root = Path(__file__).resolve().parents[2]
+    if output_dir.is_relative_to(code_root) or target_dir.is_relative_to(code_root):
+        raise ParseError("Thư mục output phải nằm ngoài repository mã nguồn")
+    if output_dir.is_symlink() or not output_dir.is_dir():
+        raise ParseError(f"Thư mục output không tồn tại hoặc không hợp lệ: {output}")
+
+    assignments = member_cohort_assignments(config_path)
+    if sources:
+        for mssv in sources:
+            if mssv not in assignments:
+                raise ParseError(f"MSSV không có trong cấu hình: {mssv}")
+        selected_mssvs = list(sources.keys())
+    else:
+        selected_mssvs = [
+            mssv for mssv in assignments
+            if (output_dir / mssv).is_dir() and not (output_dir / mssv).is_symlink()
+        ]
+        if not selected_mssvs:
+            raise ParseError(f"Không tìm thấy thư mục MSSV hợp lệ trong {output_dir}")
+
+    cohort_filter = parse_cohort_spec(cohorts)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    code_fp = _code_fingerprint()
+
+    all_notes: list[dict[str, str]] = []
+    member_summaries: dict[str, dict] = {}
+    group_norm_reasons: Counter[str] = Counter()
+    group_raw_reasons: Counter[str] = Counter()
+    all_blocked: list[dict] = []
+    group_quality = _empty_bibtex_quality()
+
+    for mssv in selected_mssvs:
+        member_started = time.perf_counter()
+        member_dir = output_dir / mssv
+        if member_dir.is_symlink() or not member_dir.is_dir():
+            raise ParseError(f"Thiếu thư mục kết quả cho MSSV {mssv}: {member_dir}")
+        member_cohorts = assignments[mssv]["cohorts"]
+        if cohort_filter is not None:
+            member_cohorts = [(num, ids) for num, ids in member_cohorts if num in cohort_filter]
+        if limit_cohorts is not None:
+            member_cohorts = member_cohorts[:limit_cohorts]
+
+        cohort_records: list[dict] = []
+        member_rows: list[dict[str, str]] = []
+        member_quality = _empty_bibtex_quality()
+        archive_layout = None
+        for cohort_num, _ in member_cohorts:
+            cohort_out_dir = member_dir / f"cohort_{cohort_num:04d}"
+            ckpt, rows, cohort_quality = _verify_local_cohort_checkpoint(mssv, cohort_num, cohort_out_dir)
+            if archive_layout is None and ckpt.get("archive_layout") in {"corpus", "artifact"}:
+                archive_layout = ckpt["archive_layout"]
+            cohort_records.append(ckpt)
+            member_rows.extend(rows)
+            _merge_bibtex_quality(member_quality, cohort_quality)
+            if progress_callback is not None:
+                progress_callback(ckpt)
+
+        if archive_layout is None:
+            archive_layout = "corpus"
+        summary = _summarize_member(
+            mssv,
+            archive_layout,
+            cohort_records,
+            member_rows,
+            time.perf_counter() - member_started,
+            bibtex_quality=member_quality,
+        )
+        _atomic_write(target_dir / mssv / "summary.json", runner.encoded(summary))
+        member_summaries[mssv] = {k: v for k, v in summary.items() if k != "cohorts"}
+        all_notes.extend(member_rows)
+        _merge_bibtex_quality(group_quality, member_quality)
+        group_norm_reasons.update(summary["not_converted_reasons"])
+        group_raw_reasons.update(summary["not_converted_reasons_raw"])
+        for blk in summary["blocked_cohorts"]:
+            all_blocked.append({"mssv": mssv, **blk})
+
+    return _write_group_outputs(
+        target_dir,
+        code_fp=code_fp,
+        started=started,
+        member_summaries=member_summaries,
+        all_notes=all_notes,
+        group_norm_reasons=group_norm_reasons,
+        group_raw_reasons=group_raw_reasons,
+        all_blocked=all_blocked,
+        group_quality=group_quality,
+    )
+
+
 def run_bbl_qa(
-    sources: dict[str, Path | str],
+    sources: dict[str, Path | str] | None,
     output: Path | str,
     *,
     scratch: Path | str | None = None,
@@ -727,8 +1153,22 @@ def run_bbl_qa(
     limit_cohorts: int | None = None,
     config_path: Path | None = None,
     progress_callback=None,
+    aggregate_only: bool = False,
+    aggregate_output: Path | str | None = None,
 ) -> dict:
-    """Chạy convert BBL -> BibTeX cho Nhóm A trên các nguồn MSSV=DIR."""
+    """Chạy convert BBL -> BibTeX cho Nhóm A trên các nguồn MSSV=DIR (hoặc chỉ gộp từ checkpoint)."""
+    if aggregate_only:
+        return aggregate_bbl_qa(
+            output,
+            aggregate_output=aggregate_output,
+            sources=sources,
+            cohorts=cohorts,
+            limit_cohorts=limit_cohorts,
+            config_path=config_path,
+            progress_callback=progress_callback,
+        )
+    if aggregate_output is not None:
+        raise ParseError("--aggregate-output chỉ dùng cùng --aggregate-only")
     if not sources:
         raise ParseError("Phải cung cấp ít nhất một --source MSSV=DIR")
     if limit_cohorts is not None and (type(limit_cohorts) is not int or limit_cohorts <= 0):
@@ -770,6 +1210,7 @@ def run_bbl_qa(
     group_norm_reasons: Counter[str] = Counter()
     group_raw_reasons: Counter[str] = Counter()
     all_blocked: list[dict] = []
+    group_quality = _empty_bibtex_quality()
 
     for mssv, src_dir in resolved_sources.items():
         member_started = time.perf_counter()
@@ -783,6 +1224,7 @@ def run_bbl_qa(
 
         cohort_records: list[dict] = []
         member_rows: list[dict[str, str]] = []
+        member_quality = _empty_bibtex_quality()
         for cohort_num, expected_ids in member_cohorts:
             ckpt, rows = _process_cohort(
                 mssv=mssv,
@@ -794,6 +1236,11 @@ def run_bbl_qa(
                 scratch_dir=scratch_dir,
                 code_fp=code_fp,
             )
+            cohort_out_dir = output_dir / mssv / f"cohort_{cohort_num:04d}"
+            _merge_bibtex_quality(
+                member_quality,
+                _collect_cohort_bibtex_quality(cohort_out_dir, ckpt, verify_outputs=False),
+            )
             cohort_records.append(ckpt)
             member_rows.extend(rows)
             if progress_callback is not None:
@@ -804,45 +1251,30 @@ def run_bbl_qa(
             mssv_scratch.rmdir()
 
         summary = _summarize_member(
-            mssv, archive_layout, cohort_records, member_rows, time.perf_counter() - member_started
+            mssv,
+            archive_layout,
+            cohort_records,
+            member_rows,
+            time.perf_counter() - member_started,
+            bibtex_quality=member_quality,
         )
         _atomic_write(output_dir / mssv / "summary.json", runner.encoded(summary))
         member_summaries[mssv] = {k: v for k, v in summary.items() if k != "cohorts"}
         all_notes.extend(member_rows)
+        _merge_bibtex_quality(group_quality, member_quality)
         group_norm_reasons.update(summary["not_converted_reasons"])
         group_raw_reasons.update(summary["not_converted_reasons_raw"])
         for blk in summary["blocked_cohorts"]:
             all_blocked.append({"mssv": mssv, **blk})
 
-    group_dir = output_dir / "group"
-    group_dir.mkdir(parents=True, exist_ok=True)
-    _atomic_write(group_dir / "bbl_conversion_notes.csv", _render_group_notes_csv(all_notes))
-
-    totals = {
-        "cohorts_requested": sum(m["cohorts_requested"] for m in member_summaries.values()),
-        "cohorts_completed": sum(m["cohorts_completed"] for m in member_summaries.values()),
-        "cohorts_reused": sum(m["cohorts_reused"] for m in member_summaries.values()),
-        "cohorts_blocked": sum(m["cohorts_blocked"] for m in member_summaries.values()),
-        "group_a_versions": sum(m["group_a_versions"] for m in member_summaries.values()),
-        "converted": sum(m["converted"] for m in member_summaries.values()),
-        "bbl_fallback": sum(m["bbl_fallback"] for m in member_summaries.values()),
-        "not_converted": sum(m["not_converted"] for m in member_summaries.values()),
-        "bibtex_entries": sum(m["bibtex_entries"] for m in member_summaries.values()),
-        "note_entries_total": sum(m["note_entries_total"] for m in member_summaries.values()),
-    }
-    group_summary = {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "code_fingerprint": code_fp,
-        "wall_seconds": round(time.perf_counter() - started, 4),
-        "members": member_summaries,
-        "totals": totals,
-        "blocked_cohorts": all_blocked,
-        "not_converted_reasons": dict(group_norm_reasons.most_common()),
-        "not_converted_reasons_raw": dict(group_raw_reasons.most_common()),
-    }
-    _atomic_write(group_dir / "group_summary.json", runner.encoded(group_summary))
-    _atomic_write(
-        group_dir / "jupyter_book_note_vi.md",
-        _render_jupyter_book_note_vi(group_summary).encode("utf-8"),
+    return _write_group_outputs(
+        output_dir,
+        code_fp=code_fp,
+        started=started,
+        member_summaries=member_summaries,
+        all_notes=all_notes,
+        group_norm_reasons=group_norm_reasons,
+        group_raw_reasons=group_raw_reasons,
+        all_blocked=all_blocked,
+        group_quality=group_quality,
     )
-    return group_summary

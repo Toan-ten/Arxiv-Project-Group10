@@ -169,3 +169,14 @@ python -m scripts.run_m2_bbl_qa \
 - Với mỗi cohort, pipeline bỏ qua tệp `.lock`, kiểm tra triplet và SHA-256 trước khi giải nén vào `scratch`, xóa sạch `scratch` của cohort ngay sau khi xong, xác định các phiên bản Nhóm A bằng quét nguồn nhẹ rồi chỉ chạy `runner.run(..., selected_versions=...)` trên nhóm này. Cohort lỗi hoặc thiếu tệp/SHA bị đánh dấu `blocked` và chạy tiếp cohort khác.
 - Checkpoint `qa_checkpoint.json` theo `(MSSV, cohort)` lưu fingerprint đầu vào, mã `src/m2/*.py` và checksum đầu ra để lượt chạy lại bỏ qua cohort đã xong.
 - Tổng hợp nhóm được ghi nguyên tử tại `<output>/<MSSV>/summary.json`, `<output>/group/bbl_conversion_notes.csv` (bổ sung cột `mssv`), `<output>/group/group_summary.json` và `<output>/group/jupyter_book_note_vi.md`.
+
+### Chọn `.bbl` khi nhiều tệp, nhãn `source_layout` và gộp nhanh từ checkpoint
+
+- **Quy tắc chọn `.bbl` theo thứ tự bằng chứng**: khi một phiên bản Nhóm A có nhiều tệp `.bbl`, bộ chọn chỉ chấp nhận bước đầu tiên có bằng chứng duy nhất:
+  1. Trùng stem với root `\documentclass` đang biên dịch (kể cả khi thư mục mirror giống hệt từng byte hoặc có bản sao `.bbl` cùng stem, cùng SHA-256).
+  2. Khớp duy nhất tên tệp trong `\bibliography{...}` / `\addbibresource{...}` của root.
+  3. Có `>= 2` root `\documentclass` độc lập (bài chính + supplement) với ít nhất một root mang trích dẫn/yêu cầu thư mục và mỗi `.bbl` khớp stem đúng một root: chuyển đổi tất cả và hợp nhất bằng cơ chế union/alias của `unify` (khóa trùng khác nội dung được alias theo SHA-256 như quy tắc liên phiên bản), giữ `source_file` từng entry, không làm hỏng `elements`/`hierarchy` của root chính; `bbl_conversion_notes.csv` ghi `bbl_path` dạng `a.bbl; b.bbl` và `bbl_sha256` tương ứng.
+  4. Còn lại giữ `not_converted` kèm danh sách ứng viên và lý do cụ thể.
+  Ngoài ra, phiên bản có `\bibliography`/`\addbibresource` trỏ tới tệp BibTeX mang đuôi khác (như `bib.tex`) không bị gắn nhầm nhãn `not_converted` Nhóm A.
+- **Nhãn `source_layout`**: phản ánh nơi tệp `.bbl` thực sự được đọc (`corpus` trong `<paper>/vN/` hoặc `artifact` từ bằng chứng ngoài), kể cả khi một phiên bản chứa hỗn hợp `.bbl` ở cả hai vị trí hoặc chuyển đổi thất bại ở bước fallback.
+- **Gộp nhanh `--aggregate-only` và thống kê chất lượng trường BibTeX**: `scripts/run_m2_bbl_qa.py --aggregate-only --output <dir>` (hỗ trợ tùy chọn `--aggregate-output <out>` để đọc chỉ-đọc từ `<dir>`) dựng lại `<MSSV>/summary.json` và `group/*` hoàn toàn từ `qa_checkpoint.json`, `bbl_conversion_notes.csv`, Parquet và `papers/*/result.json` cục bộ sau khi xác minh SHA-256, không chạm nguồn gốc hay chạy lại parser. Cả `summary.json` và `group_summary.json` đều ghi `bibtex_quality` gồm số entry, tỷ lệ thiếu `title`/`authors`/`year`, `entry_type=misc`, phân tách theo định dạng (`bibitem`/`biblatex`) và theo `field_evidence.method`.

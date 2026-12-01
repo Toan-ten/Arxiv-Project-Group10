@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 import hashlib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 class ParseError(ValueError):
@@ -1044,6 +1044,9 @@ class Gatherer:
         self.bibliography_requests = []
         self.missing_bib_resources = []
         self.root_selection = None
+        self.candidate_roots = []
+        self.root_roles = {}
+        self.root_probes = {}
         self.document_root = None
         self.document_class = None
         self.listing_options = {}
@@ -1613,6 +1616,28 @@ class Gatherer:
                 recorded = matching
             if len(recorded) == 1:
                 self.register_bbl(recorded[0], "m1_bbl_artifact", self.document_root, recorded[0].name)
+                return
+            if self.bibliography_requests:
+                req_stems = {
+                    PurePosixPath(target.strip()).stem
+                    for req in self.bibliography_requests
+                    for target in req.get("target", "").split(",")
+                    if target.strip() and not re.search(r"[\\#{}$]", target) and ".." not in target
+                }
+                if req_stems:
+                    local_matches = [
+                        p for p in sorted(self.root.rglob("*.bbl"))
+                        if p.is_file() and not p.is_symlink() and p.stem in req_stems
+                    ]
+                    if len(local_matches) == 1:
+                        self.register_bbl(local_matches[0], "bibliography_request", self.document_root, local_matches[0].name)
+                        return
+                    if len(local_matches) > 1:
+                        raise ParseError("Ambiguous .bbl files for bibliography request: " + self.document_root.name)
+                    rec_matches = [path for path in recorded if path.stem in req_stems]
+                    if len(rec_matches) == 1:
+                        self.register_bbl(rec_matches[0], "m1_bbl_artifact", self.document_root, rec_matches[0].name)
+                        return
             return
         if candidates:
             self.register_bbl(candidates[0], "document_jobname", self.document_root,
@@ -1694,6 +1719,38 @@ class Gatherer:
             files[candidate.name] = hashlib.sha256(candidate.read_bytes()).hexdigest()
         return path.name, tuple(sorted(files.items()))
 
+    def _mirror_subtree_signature(self, path, probe, root_dirs):
+        """Khử trùng lặp bản sao toàn thư mục (kể cả khi dùng \\input/\\include tương đối)."""
+        if re.search(r"\\(?:jobname|IfFileExists|InputIfFileExists|openin|read|import|subimport)\b", probe):
+            return None
+        try:
+            for match in re.finditer(r"\\(?:input|include|subfile|bibliography|addbibresource|usepackage)\b", probe):
+                raw_target = match.group(0)
+                if raw_target in {r"\input", r"\include", r"\subfile"}:
+                    value, _ = literal_input_filename(probe, match.end(), allow_unbraced=True)
+                else:
+                    value, _ = group(probe, options(probe, match.end()))
+                if value.startswith("/") or re.search(r"[\\#{}$]", value) or ".." in value:
+                    return None
+        except ParseError:
+            return None
+        base = path.parent
+        excluded_subdirs = {d for d in root_dirs if d != base and d.is_relative_to(base)}
+        files, total = {}, 0
+        for candidate in sorted(base.rglob("*")):
+            if candidate.is_symlink() or not candidate.is_file():
+                continue
+            if any(candidate.is_relative_to(sub) for sub in excluded_subdirs):
+                continue
+            if candidate.suffix.lower() not in {".tex", ".bib", ".bbl", ".sty", ".cls", ".cfg"}:
+                continue
+            safe_path(self.root, candidate.relative_to(self.root).as_posix())
+            total += candidate.stat().st_size
+            if total > 16 * 1024 * 1024 or len(files) >= 256:
+                return None
+            files[candidate.relative_to(base).as_posix()] = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        return path.name, tuple(sorted(files.items()))
+
     def root_preamble_packages(self, parent, probe, root_probes):
         """Packages proven through literal preamble fragments, with all-or-nothing evidence."""
         packages, visited, total = set(), set(), 0
@@ -1772,7 +1829,7 @@ class Gatherer:
             return []
         return relations
 
-    def gather(self):
+    def _discover_roots(self):
         roots, roles, probes = [], {}, {}
         for path in sorted(self.root.rglob("*.tex")):
             # Root detection only needs ASCII syntax; do not decode/parse unused auxiliaries.
@@ -1793,7 +1850,8 @@ class Gatherer:
                     roles[path] = [dict(kind="class_role", value="osa-supplemental-document")]
         copies = []
         if len(roots) > 1:
-            signatures, unique = {}, []
+            signatures, subtree_sigs, unique = {}, {}, []
+            root_dirs = {p.parent for p in roots}
             # A shallow representative is chosen only AFTER equivalence is
             # established from bytes/resources, never from a preferred filename.
             for path in sorted(roots, key=lambda p: (len(p.relative_to(self.root).parts),
@@ -1805,9 +1863,18 @@ class Gatherer:
                         equivalent_to=signatures[signature].relative_to(self.root).as_posix(),
                         evidence="identical_jobname_source_and_local_tex_bib_resources"))
                 else:
-                    unique.append(path)
-                    if signature is not None:
-                        signatures[signature] = path
+                    sub_sig = self._mirror_subtree_signature(path, probes[path], root_dirs) if signature is None else None
+                    if sub_sig is not None and sub_sig in subtree_sigs:
+                        copies.append(dict(
+                            file=path.relative_to(self.root).as_posix(),
+                            equivalent_to=subtree_sigs[sub_sig].relative_to(self.root).as_posix(),
+                            evidence="identical_subtree_source_and_local_tex_bib_resources"))
+                    else:
+                        unique.append(path)
+                        if signature is not None:
+                            signatures[signature] = path
+                        if sub_sig is not None:
+                            subtree_sigs[sub_sig] = path
             roots = unique
         if len(roots) > 1:
             # A literal declaration in an explicitly included fragment does not
@@ -1839,10 +1906,6 @@ class Gatherer:
                         if len(chain) > 1:
                             evidence["via"] = [p.relative_to(self.root).as_posix() for p in chain]
                         roles[child] = [evidence]
-            mains = [path for path in roots if not roles[path]]
-            # A subfiles child names its parent as the class option, but that only
-            # counts when the parent provably loads subfiles: an unprovable preamble
-            # (conditional, missing include, redefined \usepackage) proves nothing.
             for path in roots:
                 if roles[path] or path in fragments:
                     continue
@@ -1861,6 +1924,18 @@ class Gatherer:
                 roles[path] = [dict(kind="included_document_body",
                                     parent=parent.relative_to(self.root).as_posix(),
                                     command="documentclass", target=declaration[1])]
+            # Included document bodies/fragments are not independent roots.
+        self.candidate_roots = [
+            path for path in roots
+            if not any(e.get("kind") in {"included_document_fragment", "included_document_body"} for e in roles[path])
+        ]
+        self.root_roles = roles
+        self.root_probes = probes
+        return roots, roles, probes, copies
+
+    def gather(self):
+        roots, roles, probes, copies = self._discover_roots()
+        if len(roots) > 1:
             mains = [path for path in roots if not roles[path]]
             if len(mains) == 1:
                 chosen = mains[0]
