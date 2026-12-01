@@ -1570,21 +1570,21 @@ class M2Tests(unittest.TestCase):
                     record = result["versions"][0]
                     self.assertEqual(record["status"], "parse_error", record)
                     self.assertEqual(record["error"],
-                                     "Unsupported prose command: " + invocation.split("{", 1)[0])
+                                     "Unresolved acronym definition: " + package + ":ny")
                     self.assertEqual(result["elements"], [])
                     self.assertEqual(result["hierarchy"], [])
 
     def test_merge_unresolved_acronym_version_does_not_corrupt_valid_sibling_version(self):
         bad = (r"\documentclass{article}\usepackage{acro}"
                r"\DeclareAcronym{ny}{short=NY,long=New York}"
-               r"\begin{document}Before \ac{ny}. Then \ac{ny}."
+               r"\begin{document}Before \ac{undefined}. Then \ac{ny}."
                r"\acreset{ny}\ac{ny}.\end{document}")
         good = tex(r"\section{Intro}Verified sibling \cite{k}.\bibliography{refs}")
         p = self.paper({1: {"main.tex": bad},
                         2: {"main.tex": good, "refs.bib": "@article{k,title={Evidence}}"}})
         result = parse_versions(AID, [(1, p / "v1"), (2, p / "v2")])
         self.assertEqual([v["status"] for v in result["versions"]], ["parse_error", "success"])
-        self.assertEqual(result["versions"][0]["error"], r"Unsupported prose command: \ac")
+        self.assertEqual(result["versions"][0]["error"], "Unresolved acronym definition: acro:undefined")
         self.assertEqual({e["version"] for e in result["hierarchy"]}, {2})
         content = " ".join(n["content"] for n in result["elements"])
         self.assertIn(r"Verified sibling \cite{k}.", content)
@@ -3916,9 +3916,10 @@ class M2Tests(unittest.TestCase):
             ("gls",r"\usepackage{glossaries}\newacronym{TM}{TM}{Tsetlin Machine}")]:
             with self.subTest(command=command):
                 r=self._batch01_parse("\\"+command+"{TM} After.",preamble=preamble)
-                self.assertEqual(r["versions"][0]["status"],"parse_error")
-                self.assertIn("Unsupported prose command",r["versions"][0]["error"])
-                self.assertEqual(r["elements"],[])
+                self.assertEqual(r["versions"][0]["status"],"success",r["versions"])
+                content=" ".join(n["content"] for n in r["elements"])
+                self.assertIn("Tsetlin Machine (TM) After.",content)
+                self.assertNotIn("\\"+command+"{TM}",content)
 
     def test_batch02_b_roman_literal_int_lowercase_and_existing_uppercase(self):
         for number,expected in [(1,"i"),(4,"iv"),(9,"ix"),(49,"xlix"),(3999,"mmmcmxcix"),(0,""),(-1,"")]:

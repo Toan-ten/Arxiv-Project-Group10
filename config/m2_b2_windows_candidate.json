@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "helper_sha256": "c65bfd5d17c193426c82fd88e64bb98eb22f96e356e4e7de05ec76cafaeaffad",
+  "parser_fingerprint": "ab4246450289cc2562078765705db27dbec7e334bd8e185078d031bdbf97061c",
+  "parser_manifest_sha256": "6268a6c445e61d7310422c15b9a000995349673d5d40e0b0775bc499833420b3",
+  "ranges_sha256": "59a4283d6d6903be3b6d0a60faab86a38d460dd3e60fc16cc0b8f67beb1413bd",
+  "status": "experimental_windows_candidate",
+  "workflow": "b2-archive-batch-report-v1"
+}

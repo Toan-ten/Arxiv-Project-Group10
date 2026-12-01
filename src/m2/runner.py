@@ -143,6 +143,8 @@ def selection(corpus, paper=None, version=None, limit_versions=None, selected_ve
         if any(key not in available for key in requested):
             raise ParseError("Requested ID/version is absent from M1 manifest")
         selected = [available[key] for key in requested]
+        # One canonical order for run identity, publication aggregation and audit.
+        selected.sort(key=lambda row: (row[0], row[2]))
     if limit_versions is not None:
         selected = selected[:limit_versions]
     identities = [(a, v) for a, _, v, _, _ in selected]

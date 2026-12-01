@@ -31,7 +31,7 @@ def authors(value):
     return [p for p in parts if p] or None
 
 
-def _value(text, pos, strings):
+def _value(text, pos, strings, unresolved_strings=None, string_dependencies=None):
     chunks = []
     while True:
         pos = skip_space(text, pos)
@@ -56,7 +56,13 @@ def _value(text, pos, strings):
             m = re.match(r"[^,#\s]+", text[pos:])
             if not m:
                 raise ParseError("Invalid BibTeX value")
-            chunk, pos = strings.get(m[0].lower(), m[0]), pos + len(m[0])
+            token = m[0].lower()
+            if (unresolved_strings is not None and token not in strings
+                    and not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", m[0])):
+                unresolved_strings.add(token)
+            if unresolved_strings is not None and string_dependencies is not None:
+                unresolved_strings.update(string_dependencies.get(token, ()))
+            chunk, pos = strings.get(token, m[0]), pos + len(m[0])
         chunks.append(chunk)
         pos = skip_space(text, pos)
         if text[pos:pos + 1] != "#":
@@ -64,9 +70,12 @@ def _value(text, pos, strings):
         pos += 1
 
 
-def parse_bibtex(text, strings=None):
+def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_state=None):
     entries, pos = [], 0
     strings = {} if strings is None else strings
+    # Working dependency evidence only; exported entries/schema stay unchanged.
+    dependencies = resolution_state.setdefault("strings", {}) if resolution_state is not None else None
+    entry_dependencies = resolution_state.setdefault("entries", {}) if resolution_state is not None else None
     while True:
         m = re.search(r"@([A-Za-z]+)\s*([{(])", text[pos:])
         if not m:
@@ -88,7 +97,12 @@ def parse_bibtex(text, strings=None):
             match = re.match(r"\s*([\w:.-]+)\s*=", body)
             if not match:
                 raise ParseError("Invalid BibTeX @string")
-            strings[match[1].lower()], _ = _value(body, match.end(), strings)
+            unknown = set() if dependencies is not None else unresolved_strings
+            strings[match[1].lower()], _ = _value(body, match.end(), strings, unknown, dependencies)
+            if dependencies is not None:
+                dependencies[match[1].lower()] = unknown
+                if unresolved_strings is not None:
+                    unresolved_strings.update(unknown)
             continue
         if "," not in body:
             raise ParseError("BibTeX entry has no citation key separator")
@@ -97,6 +111,7 @@ def parse_bibtex(text, strings=None):
         if not key or re.search(r"[\s{}\\]", key):
             raise ParseError("Unsafe/empty BibTeX citation key")
         fields, cursor = {}, 0
+        unknown = set() if entry_dependencies is not None else unresolved_strings
         while cursor < len(body):
             cursor = skip_space(body, cursor)
             if body[cursor:cursor + 1] == "%":
@@ -112,11 +127,15 @@ def parse_bibtex(text, strings=None):
             if not match:
                 raise ParseError(f"Malformed BibTeX fields for {key}: {body[cursor:cursor+40]!r}")
             field = match[1].lower()
-            value, cursor = _value(body, cursor + match.end(), strings)
+            value, cursor = _value(body, cursor + match.end(), strings, unknown, dependencies)
             if field in fields and fields[field] != value:
                 raise ParseError(f"Conflicting duplicate BibTeX field {key}.{field}")
             fields[field] = value
         entries.append(_entry(key, typ, fields, body, "bibtex"))
+        if entry_dependencies is not None:
+            entry_dependencies.setdefault(key, set()).update(unknown)
+            if unresolved_strings is not None:
+                unresolved_strings.update(unknown)
     # Resolve inherited metadata without dropping raw crossref evidence.
     by_key = {e["key"]: e for e in entries}
     for e in entries:
@@ -126,6 +145,24 @@ def parse_bibtex(text, strings=None):
                 if f != "crossref":
                     e["fields"].setdefault(f, val)
             e.update(_entry(e["key"], e["entry_type"], e["fields"], e["raw"], "bibtex"))
+    if entry_dependencies is not None:
+        # Conservative dependency propagation for inherited fields. Cross-file
+        # inheritance is not reconstructed here, so it cannot justify relaxing
+        # a missing-library guard.
+        for e in entries:
+            parent_key = e["fields"].get("crossref")
+            if parent_key and parent_key not in by_key:
+                entry_dependencies[e["key"]].add("crossref-needs-evidence:" + parent_key)
+        for _ in entries:
+            changed = False
+            for e in entries:
+                parent_key = e["fields"].get("crossref")
+                if parent_key in by_key:
+                    previous = len(entry_dependencies[e["key"]])
+                    entry_dependencies[e["key"]].update(entry_dependencies[parent_key])
+                    changed |= previous != len(entry_dependencies[e["key"]])
+            if not changed:
+                break
     return entries
 
 
@@ -654,7 +691,20 @@ def _norm(value):
     return re.sub(r"\W+", "", unicodedata.normalize("NFKC", value or "").casefold())
 
 
+def _r_package_release(entry):
+    """Recognize explicit release evidence, never infer it from a key/year."""
+    note = plain(entry.get("fields", {}).get("note") or "") or ""
+    match = re.fullmatch(r"R package version\s+([0-9]+(?:\.[0-9]+)*(?:[-+][A-Za-z0-9][A-Za-z0-9.-]*)?)",
+                         note, re.I)
+    return match[1] if match else None
+
+
 def _same(left, right):
+    left_release, right_release = _r_package_release(left), _r_package_release(right)
+    if left_release and right_release and left_release != right_release:
+        # A package family/title (or shared concept DOI) does not identify an
+        # exact release. Keep both cited artifacts and their source metadata.
+        return False
     ld, rd = _norm(left["doi"]), _norm(right["doi"])
     if ld and rd:
         return ld == rd
@@ -665,9 +715,12 @@ def _same(left, right):
 
 
 def unify(arxiv_id, per_version):
-    """Stable first key, field union, explicit conflicts and per-version aliases."""
+    """Version-ordered first key, field union, conflicts and per-version aliases."""
     canonical, aliases, conflicts = [], {}, []
-    for version, entries in per_version.items():
+    # Selection/dict insertion order must not choose a different canonical key
+    # or conflicting value. This order is deterministic, not conflict adjudication.
+    for version in sorted(per_version):
+        entries = per_version[version]
         amap = aliases[version] = {}
         for e in entries:
             found = next((c for c in canonical if _same(c, e)), None)
@@ -675,10 +728,18 @@ def unify(arxiv_id, per_version):
                 found = dict(e)
                 used = {c["key"] for c in canonical}
                 if found["key"] in used:
-                    found["key"] += "__" + hashlib.sha256(e["raw"].encode()).hexdigest()[:10]
+                    base = found["key"] + "__" + hashlib.sha256(e["raw"].encode()).hexdigest()[:10]
+                    found["key"], serial = base, 2
+                    # Equal raw evidence can have distinct parsed metadata;
+                    # never allocate a key that already belongs to another row.
+                    while found["key"] in used:
+                        found["key"] = base + "__" + str(serial)
+                        serial += 1
                 canonical.append(found)
             else:
-                for field in FIELDS:
+                # entry_type is exported too: retain its conflicting source values
+                # in working evidence, without silently adjudicating the conflict.
+                for field in ("entry_type", *FIELDS):
                     if found[field] is None:
                         found[field] = e[field]
                     elif e[field] is not None and found[field] != e[field]:

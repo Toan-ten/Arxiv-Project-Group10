@@ -307,6 +307,23 @@ def safe_path(root, relative, parent=None):
 
 
 
+def literal_proof_redefinition(argc, default, before, after, macros):
+    """Recognize source-written prose/font/spacing wrappers, never TeX state."""
+    if (argc, default) not in {(0, None), (1, "Proof")}:
+        return False
+    allowed = {"par", "smallskip", "medskip", "bigskip", "noindent", "textit",
+               "emph", "textbf", "bfseries", "bf", "it", "itshape", "hspace",
+               "hfill", "nobreak", "quad", "vspace", "goodbreak", " ",
+               "square", "blacksquare", "Box", "qed"}
+    commands = set(re.findall(r"\\([A-Za-z@]+|.)", before + "\n" + after))
+    if not commands <= allowed or commands & macros.keys():
+        return False
+    # Only the declared heading parameter can be substituted by the existing
+    # environment reader. No extra parameter tokens or declarations are guessed.
+    residual = (before + after).replace("#1", "") if argc else before + after
+    return "#" not in residual
+
+
 def constant_branch(text, pos, name, *, truth=None, known=(), declarations=False, operand_end=None, projection=None):
     """Select literal TeX true/false only; unknown predicates stay unsupported.
 
@@ -1030,6 +1047,8 @@ class Gatherer:
     """Resolve one documentclass root and only its explicit compilation path."""
 
     def __init__(self, root, *, arxiv_id=None, version=None):
+        from .acronyms import Definitions
+        self.acronyms = Definitions()
         self.root = Path(root).resolve()
         self.arxiv_id = arxiv_id
         self.version = version
@@ -1050,8 +1069,12 @@ class Gatherer:
         self.local_environments = set()
         self.layout_environment_overrides = {}
         self.environment_definitions = {}
+        self.literal_proof_environments = set()
         self.encoding = {}
         self.macros = {}
+        self.caption_macro_declarations = {}
+        self.caption_command_ordinal = 0
+        self.caption_first_uses = {}
         self.booleans = {}
         self.condition_symbols = {}
         self.document_started = False
@@ -1067,6 +1090,19 @@ class Gatherer:
         self.include_only = None
         self.packages = set()
         self.math_aliases_used = set()
+
+    def record_caption_macro(self, name, kind, definition, path, scope_depth):
+        # Evidence only: do not change the existing prose macro interpreter.
+        if name in {"glspluralsuffix", "glsacrpluralsuffix", "acrpluralsuffix"}:
+            self.acronyms.unsafe.append("local plural suffix " + name)
+        if name in {"acronymfont", "acsfont", "acffont", "acfsfont", "glsnamefont", "glsentryfmt", "glsfirst", "glsfirstplural", "glstextformat"}:
+            self.acronyms.style_override(name, definition)
+        self.caption_macro_declarations.setdefault(name, []).append(dict(
+            kind=kind, definition=definition, source=self.source_label(path),
+            global_preamble=not self.document_started and not scope_depth
+                            and not self.environment_depth,
+            unscoped=not scope_depth and not self.environment_depth,
+            ordinal=self.caption_command_ordinal))
 
     def read(self, path, *, comments=True):
         # Bound the actual read as well as decoding: a large bibliography must
@@ -1121,6 +1157,29 @@ class Gatherer:
                     return path
         raise MissingResourceError(f"Missing compilation resource: {names[-1]}")
 
+    def acronym_list_inputs(self, text, path, stack=()):
+        """Only literal list inputs; declarations and unknown tokens stay opaque."""
+        if path in stack or len(stack)>=40:raise ParseError('Acronym list include cycle/depth limit')
+        out=[];pos=0
+        while pos<len(text):
+            if text[pos]!='\\':out.append(text[pos]);pos+=1;continue
+            name,end=command(text,pos)
+            if name=='input' and name not in self.macros:
+                target,end=literal_input_filename(text,end,allow_unbraced=True)
+                resource=self.resolve(target,path,'.tex');value=self.read(resource)
+                self.expanded_bytes+=len(value)
+                if self.expanded_bytes>16*1024*1024:raise ParseError('Expanded source exceeds 16 MiB')
+                rel=self.source_label(resource)
+                if rel not in self.visited:self.visited.append(rel)
+                out.append(self.acronym_list_inputs(value,resource,(*stack,path)))
+            else:
+                # Skip complete arguments: a literal input inside a declaration is not executed.
+                cursor=options(text,end)
+                while text[skip_space(text,cursor):skip_space(text,cursor)+1]=='{':_,cursor=group(text,cursor)
+                out.append(text[pos:cursor]);end=cursor
+            pos=end
+        return ''.join(out)
+
     def expand(self, path, stack=(), scope_depth=0, *, body_mode=None):
         if path in stack or len(stack) >= 40:
             raise ParseError(f"Include cycle/depth limit: {path.name}")
@@ -1145,6 +1204,12 @@ class Gatherer:
                 pos += 1
                 continue
             name, end = command(text, pos)
+            if name in {"glssetcategoryattribute", "glslocalreset", "glslocalresetall"}:
+                self.acronyms.unsafe.append(name)
+            if (not self.document_started and name in {"ac", "Ac", "acp", "Acp", "gls", "Gls", "glspl", "Glspl"}):
+                self.acronyms.unsafe.append("preamble use/state " + name)
+            self.caption_command_ordinal += 1
+            self.caption_first_uses.setdefault(name, self.caption_command_ordinal)
             if name == "verb":
                 start = end + int(text[end:end + 1] == "*")
                 delimiter = text[start:start + 1]
@@ -1175,6 +1240,7 @@ class Gatherer:
                         default, start = group(text, start, "[", "]")
                 body, end = latex_replacement(text, start)
                 if name != "providecommand" or macro not in self.macros:
+                    self.record_caption_macro(macro, name, (argc, default, body), path, scope_depth)
                     self.macros[macro] = (argc, default, body)
                     self.condition_symbols[macro] = (not scope_depth and not self.environment_depth
                                                      and name != "providecommand")
@@ -1187,10 +1253,63 @@ class Gatherer:
                     if after_options != skip_space(text, end) and names & {"standalone", "subfiles"}:
                         raise ParseError("Unsupported included-document package options")
                     self.packages.update(names)
+                    raw_options = text[skip_space(text, end):after_options].strip()
+                    self.acronyms.provider(names, raw_options[1:-1] if raw_options else "")
                 out.append(text[pos:after])
                 end = after
+            elif (name == "loadglsentries" and name not in self.macros
+                  and self.packages & {"glossaries", "glossaries-extra"}):
+                if self.document_started or scope_depth or self.environment_depth:
+                    raise ParseError("Scoped/body glossary file loading requires execution semantics")
+                if text[skip_space(text, end):skip_space(text, end)+1] == "[":
+                    raise ParseError("Custom default glossary type in loadglsentries is unsupported")
+                target, end = group(text, end)
+                resource = self.resolve(target, path, ".tex")
+                out.append(self.expand(resource, (*stack, path), scope_depth))
+            elif (name in {"acsetup", "setacronymstyle", "setabbreviationstyle", "glsdisablehyper", "glsenablehyper", "glssetnoexpandfield"}
+                  and name not in self.macros and self.packages & {"acro", "glossaries", "glossaries-extra"}):
+                if scope_depth or self.environment_depth:
+                    raise ParseError("Scoped acronym configuration requires execution semantics")
+                if self.document_started:
+                    after = end if name in {"glsdisablehyper", "glsenablehyper"} else group(text, options(text, end) if name == "setabbreviationstyle" else end)[1]
+                    out.append(text[pos:after]);end = after
+                else:
+                    end = self.acronyms.configure(name, text, end);out.append(" ")
+            elif (name in {"acused", "acreset", "acresetall", "glsreset", "glsresetall", "glsunset", "glsunsetall", "glsadd", "glsaddall"}
+                  and not self.document_started and name not in self.macros):
+                from .acronyms import Usage
+                usage = Usage(self);value = usage.replace(name, text, end)
+                if value is None:
+                    raise ParseError("Unresolved preamble acronym state command: " + name)
+                _, end = value;self.acronyms.initial_used = usage.used;out.append(" ")
+            elif (name in {"newacro", "acrodef", "newacroplural", "acrodefplural", "newacroindefinite", "acrodefindefinite", "newacronym", "newabbreviation", "newglossaryentry", "DeclareAcronym"}
+                  and name not in self.macros and self.packages & {"acronym", "acro", "glossaries", "glossaries-extra"}):
+                if scope_depth or self.environment_depth:
+                    raise ParseError("Scoped acronym declaration requires TeX semantics")
+                if self.document_started:
+                    from .acronyms import declaration_end
+                    after = declaration_end(name, text, end)
+                    out.append(text[pos:after]);end = after
+                else:
+                    end = self.acronyms.declaration(name, text, end);out.append(" ")
             elif name == "begin":
                 env, start = group(text, end)
+                if env == "acronym" and "acronym" in self.packages:
+                    if scope_depth or self.environment_depth or env in self.local_environments:
+                        raise ParseError("Scoped/local acronym declarations require TeX semantics")
+                    end, entries = self.acronyms.acronym_list(text, start, lambda body: self.acronym_list_inputs(body, path, stack))
+                    settings = self.acronyms.providers['acronym']['options']
+                    if self.document_started and settings.get('nolist') != 'true':
+                        if any(settings.get(k) == 'true' for k in ('printonlyused', 'printonlyreused', 'withpage')):
+                            raise ParseError("Filtered/page-number acronym list requires auxiliary usage evidence")
+                        if 'aclabelfont' in self.macros:
+                            raise ParseError("Local acronym list label format requires execution semantics")
+                        out.append(r"\begin{description}" + "".join(r"\item[{" + label + "}]" + description
+                                   for label, description in entries) + r"\end{description}")
+                    else:
+                        out.append(" ")
+                    pos = end
+                    continue
                 if env == "document":
                     self.document_started = True
                 if env in {"verbatim", "verbatim*", "lstlisting"}:
@@ -1257,7 +1376,17 @@ class Gatherer:
                     self.layout_environment_overrides[env] = (before, after)
                 else:
                     self.layout_environment_overrides.pop(env, None)
-                if name == "newenvironment" and env not in self.local_environments:
+                literal_proof = (
+                    name == "renewenvironment" and env == "proof"
+                    and not self.document_started and not scope_depth and not self.environment_depth
+                    and name not in self.macros
+                    and ("amsthm" in self.packages or self.document_class in {"amsart", "amsproc", "amsbook"})
+                    and literal_proof_redefinition(argc, default, before, after, self.macros))
+                if literal_proof:
+                    self.literal_proof_environments.add(env)
+                else:
+                    self.literal_proof_environments.discard(env)
+                if (name == "newenvironment" and env not in self.local_environments) or literal_proof:
                     self.environment_definitions[env] = (argc, default, before, after)
                 else:
                     self.environment_definitions.pop(env, None)
@@ -1293,6 +1422,7 @@ class Gatherer:
                     self.macros[macro] = (0, None, body)
                 else:
                     self.macros[macro] = (None, None, body)
+                self.record_caption_macro(macro, name, self.macros[macro], path, scope_depth)
                 self.condition_symbols[macro] = (not scope_depth and not self.environment_depth
                                                   and name in {"def", "gdef"})
                 out.append(" ")
@@ -1434,6 +1564,7 @@ class Gatherer:
                 out.append(text[pos:end])
             elif name == "let":
                 target, _ = command(text, skip_space(text, end))
+                self.record_caption_macro(target, name, None, path, scope_depth)
                 self.condition_symbols[target] = False
                 if target in self.booleans or target in {flag[2:] + state for flag in self.booleans for state in ("true", "false")}:
                     raise ParseError("Aliased newif state requires TeX semantics: " + target)
@@ -1479,6 +1610,23 @@ class Gatherer:
                     try:
                         resource = self.resolve(target, path, ".tex")
                     except MissingResourceError:
+                        # These literal preamble imports load TeX-distribution
+                        # graphics definitions, just like a package declaration.
+                        # Never shadow a local file, scoped/body input, dynamic
+                        # target, prior local definitions or rejected path. Visible uses pass through
+                        # the normal parser (or remain in raw math/figure leaves).
+                        library = {"epsf": "epsf", "epsf.tex": "epsf",
+                                   "xy": "xy", "xy.tex": "xy",
+                                   "xypic": "xypic", "xypic.tex": "xypic"}.get(target)
+                        if (name == "input" and library and not self.document_started
+                                and scope_depth == 0 and not self.macros
+                                and not self.local_environments):
+                            self.packages.add(library)
+                            self.math_aliases_used.add(
+                                "TeX distribution library preamble input: " + target)
+                            out.append(" ")
+                            pos = end
+                            continue
                         # Only missing, already-safe paths may use verified evidence.
                         # A basename match cannot establish the source association.
                         resource = None
