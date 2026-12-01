@@ -451,9 +451,12 @@ def _rendered_year(raw: str, title: str = "") -> str | None:
     for pattern in patterns:
         for match in re.finditer(pattern, raw, re.I):
             cover(*match.span())
-    candidates = [m for m in re.finditer(
-        r"(?<![\w.])((?:18|19|20)\d{2})(?!\d|[./:]\d|-)", raw)
-        if not any(m.start() < right and left < m.end() for left, right in spans)]
+    context = list(raw)
+    for start, end in spans:
+        context[start:end] = " " * (end - start)
+    context = "".join(context)
+    candidates = list(re.finditer(
+        r"(?<![\w.])((?:18|19|20)\d{2})(?!\d|[./:]\d|-)", context))
 
     def unique(matches) -> str | None:
         values = {m[1] for m in matches}
@@ -461,10 +464,6 @@ def _rendered_year(raw: str, title: str = "") -> str | None:
 
     if len({m[1] for m in candidates}) <= 1:
         return unique(candidates)
-    context = list(raw)
-    for start, end in spans:
-        context[start:end] = " " * (end - start)
-    context = "".join(context)
     parenthesized = [m for m in candidates
                      if re.search(r"\(\s*$", context[:m.start()])
                      and re.match(r"\s*\)", context[m.end():])]

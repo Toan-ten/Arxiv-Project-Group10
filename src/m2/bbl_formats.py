@@ -94,6 +94,9 @@ def parse_harvard(text: str) -> list[dict]:
         title = (re.search(r"``(.*?)''", raw, re.S)
                  or re.search(r"“(.*?)”", raw, re.S))
         fields = {"author": " and ".join(author_parts), "year": year}
+        year_suffix = re.fullmatch(r"\s*((?:18|19|20)\d{2})\s*\{\\(?:em|it)\s+[a-z]\}\s*", year)
+        if year_suffix:
+            fields["year"] = year_suffix[1]
         if title:
             fields["title"] = title[1].strip(" .")
         else:
@@ -245,6 +248,10 @@ def enrich_entry(entry: dict, *, pdi_macros: bool = False) -> dict:
                 source_values["authors"] = author_blocks[0][1]
                 entry["apa_authors_truncated"] = truncated
         years = _command_values(raw, "APACrefYearMonthDay") or _command_values(raw, "APACrefYear")
+        if years:
+            suffixed = re.fullmatch(r"\s*(\d{4})\s*\{\s*\\protect\s*\\BCnt\s*\{\d+\}\s*\}\s*", years[0])
+            if suffixed:
+                years[0] = suffixed[1]
         if years and re.fullmatch(r"\d{4}", years[0].strip()):
             entry["year"] = int(years[0].strip())
             methods["year"] = "labelled_macro"
