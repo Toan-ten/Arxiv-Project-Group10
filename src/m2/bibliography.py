@@ -547,7 +547,7 @@ def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
             fields.pop("title", None)
         if "title" in fields:
             rendered_title = title_plain(fields["title"]) or ""
-            metadata_only = (re.match(r"(?i)^(?:arxiv\s*:|doi\s*:|https?://|www\.|URL\s*:|available\s+(?:at|online)\b)", rendered_title)
+            metadata_only = (re.match(r"(?i)^(?:arxiv\s*:|arxiv\s+preprint\b|doi\s*:|https?://|www\.|URL\s*:|available\s+(?:at|online)\b)", rendered_title)
                              or re.match(r"\\(?:doarXiv|doi|urlprefix|url|pathdoi)\b", rendered_title)
                              or re.fullmatch(r"[\d\W]+", rendered_title))
             if metadata_only:
@@ -570,8 +570,36 @@ def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
                 if (people and all(re.fullmatch(surname_initials, v) for v in people)
                         and (len(people) > 1 or "." in people[0])):
                     fields["author"] = " and ".join(people)
-        quoted = _quoted_bibitem_fields(raw)
+        # Liên kết quanh chính title không đổi ranh giới author/title/venue.
+        first_block = blocks[0]
+        projected, cursor = [], 0
+        while cursor < len(first_block):
+            match = re.search(r"\\href\b", first_block[cursor:])
+            if not match:
+                projected.append(first_block[cursor:])
+                break
+            start = cursor + match.start()
+            _, stop = group(first_block, cursor + match.end())
+            label, stop = group(first_block, stop)
+            projected.extend((first_block[cursor:start], label))
+            cursor = stop
+        quoted = _quoted_bibitem_fields("".join(projected))
         fields.update(quoted)
+        if not quoted and len(blocks) >= 2:
+            # Springer: Surname, I.: Title. newblock Venue. Colon nằm ngay
+            # sau vùng tên đã kiểm tra, không phải DOI/URL hoặc lời dẫn.
+            colon = re.fullmatch(r"(.+?\.):\s+(.+)", first_block.strip(), re.S)
+            if colon:
+                candidate = title_plain(colon[1]) or ""
+                person = r"[^\d,:;\\]+,\s*(?:[A-ZÀ-ÖØ-Þ]\s*\.\s*){1,5}"
+                if re.fullmatch(person + r"(?:,\s*" + person + r")*", candidate):
+                    fields["author"] = colon[1]
+                    fields["title"] = colon[2].strip(" .\n")
+            # Một title có nhóm em đứng trước liên kết số trang; newblock sau
+            # đó là publisher. Không suy từ tên publisher hay citation key.
+            emphasized = re.fullmatch(r"(.+?),\s*\{\\em\s+(.+)\},\s*\\href\s*\{[^{}]*\}\s*\{pp?\.\s*[^{}]+\}\.\s*", first_block.strip(), re.S)
+            if emphasized:
+                fields.update(author=emphasized[1], title=emphasized[2])
         doi = re.search(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", raw)
         url = re.search(r"\\(?:url|href)\{([^}]+)\}", raw)
         year = _rendered_year(raw, fields.get("title", ""))
