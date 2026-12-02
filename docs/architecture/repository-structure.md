@@ -25,6 +25,7 @@ Arxiv-Project-Group10/
 │       ├── config.py                 # M1Config: mọi tham số chạy
 │       ├── phases/                   # arxiv, s2, s2_evidence, audit, checkpoint, common, benchmark_summary
 │       ├── arxiv/                    # client Atom, discovery, lịch sử, source, Kaggle, trang version
+│       ├── http/                     # Retry-After và lịch backoff dùng chung
 │       ├── s2/                       # client, batch, integration, quality
 │       ├── runtime/                  # cohort runner, batch, paper_pipeline, đo đạc, phiên, xuất xứ
 │       ├── storage/                  # corpus, contract, layout Drive, đọc tệp an toàn
@@ -106,3 +107,8 @@ Cấu trúc này mô tả mã trong checkout đang đọc. Runtime Colab do SHA 
 - Chỉ gỡ thành phần sau khi kiểm tra tham chiếu trong mã, notebook, tài liệu và kiểm thử.
 - Không xóa dữ liệu, archive, log hoặc bằng chứng kiểm toán để dọn mã.
 - Giữ nguyên schema và cách tính chỉ số khi chỉ biên tập tài liệu. Nếu định nghĩa chỉ số thay đổi, cập nhật hợp đồng và kiểm thử tương ứng.
+
+Gói `src/m1/http/` dùng chung parser Retry-After và phép tính backoff có cấu hình.
+Các module dịch vụ truyền hàm thời gian/random để giữ hook monkeypatch.
+Limiter vẫn nằm tại dịch vụ: arXiv giữ khóa toàn cục suốt request; S2 có cửa sổ,
+cooldown và ngân sách chờ riêng. Các vòng retry giữ nguyên thứ tự log, metric và sự kiện.

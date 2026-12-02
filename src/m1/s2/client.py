@@ -21,10 +21,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 import ssl
-import sys
 
 from src.m1.arxiv.discovery import ID_PATTERN
 from src.local_config import get_semantic_scholar_api_key
+from src.m1.http.backoff import backoff_delay
+from src.m1.http.retry_after import parse_retry_after
 from src.m1.runtime import http_metrics
 
 
@@ -206,24 +207,9 @@ class _InvalidResponse(ValueError):
 
 
 def _retry_after(value):
-    if not isinstance(value, str):
-        return 0.0
-    value = value.strip()
-    try:
-        if value.isascii() and value.isdigit():
-            seconds = float(value)
-        else:
-            parsed = parsedate_to_datetime(value)
-            if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=timezone.utc)
-            seconds = parsed.timestamp() - time.time()
-        # Số nguyên dương quá lớn vẫn là thời gian chờ hợp lệ rất dài, không phải
-        # header bị thiếu; giữ giá trị này lớn hơn mọi ngân sách chờ thực tế.
-        if not math.isfinite(seconds) and value.isascii() and value.isdigit():
-            return sys.float_info.max
-        return max(0.0, seconds) if math.isfinite(seconds) else 0.0
-    except (ValueError, TypeError, OverflowError):
-        return 0.0
+    return parse_retry_after(
+        value, overflow="max", now=time.time, parse_date=parsedate_to_datetime,
+    )
 
 
 def _key_from_environment():
@@ -575,7 +561,11 @@ def _request_json(url, *, method, body, validate, timeout, max_attempts, limiter
             if status != "found":
                 payload = None
             if retry and attempt < max_attempts:
-                delay = max(delay, min(backoff_base * 2.0 ** min(attempt - 1, 30) + random.uniform(0, 1), backoff_cap))
+                delay = max(delay, backoff_delay(
+                    attempt, base=backoff_base, cap=backoff_cap, growth=2.0,
+                    exponent_cap=30, cap_after_jitter=True,
+                    uniform=random.uniform, jitter_bounds=(0, 1),
+                ))
             postpone(delay, http_status=http_status)
         finally:
             slot.__exit__(None, None, None)

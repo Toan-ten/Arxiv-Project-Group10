@@ -15,6 +15,8 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree as ET
 
+from src.m1.http.backoff import backoff_delay
+from src.m1.http.retry_after import parse_retry_after
 from src.m1.runtime import http_metrics
 from src.m1.arxiv.discovery import ID_PATTERN, parse_arxiv_response, parse_arxiv_batch_response
 
@@ -72,7 +74,10 @@ class _BackoffPolicy:
         return None if self.budget is None else max(0.0, self.budget - self.waited)
 
     def __call__(self, attempt: int) -> float:
-        return min(self.base_seconds * (PHI ** (attempt - 1)), self.cap_seconds) + random.uniform(0.0, 1.0)
+        return backoff_delay(
+            attempt, base=self.base_seconds, cap=self.cap_seconds,
+            growth=PHI, uniform=random.uniform,
+        )
 
     def next_delay(self, attempt: int, retry_after: float = 0.0) -> float | None:
         computed = self(attempt)
@@ -181,20 +186,9 @@ def _response_event(event, status, headers):
 
 
 def _retry_after(value: str | None) -> float:
-    if value is None:
-        return 0.0
-    value = value.strip()
-    try:
-        if re.fullmatch(r"[0-9]+", value):
-            delay = float(value)
-        else:
-            date = parsedate_to_datetime(value)
-            if date.tzinfo is None:
-                date = date.replace(tzinfo=timezone.utc)
-            delay = date.timestamp() - time.time()
-        return max(0.0, delay) if math.isfinite(delay) else 0.0
-    except (ValueError, TypeError, OverflowError):
-        return 0.0
+    return parse_retry_after(
+        value, overflow="zero", now=time.time, parse_date=parsedate_to_datetime,
+    )
 
 
 def _network_status(error: Exception) -> str:
@@ -339,7 +333,10 @@ def _request_arxiv(
                 else:
                     backoff = max(float(backoff_policy(attempt)), retry_after)
             else:
-                backoff = max(min(3.0 * 2 ** min(attempt - 1, 5), 60.0) + random.uniform(0.0, 1.0), retry_after)
+                backoff = max(backoff_delay(
+                    attempt, base=3.0, cap=60.0, growth=2,
+                    exponent_cap=5, uniform=random.uniform,
+                ), retry_after)
 
             if http_status == 429:
                 rem_str = f"{backoff_policy.remaining:.1f}s" if isinstance(backoff_policy, _BackoffPolicy) and backoff_policy.budget is not None else "unlimited"
@@ -481,7 +478,10 @@ def _request_arxiv_range(
             else:
                 backoff = max(float(backoff_policy(range_try)), retry_after)
         else:
-            backoff = max(min(3.0 * 2 ** min(range_try - 1, 5), 60.0) + random.uniform(0.0, 1.0), retry_after)
+            backoff = max(backoff_delay(
+                range_try, base=3.0, cap=60.0, growth=2,
+                exponent_cap=5, uniform=random.uniform,
+            ), retry_after)
 
         if http_status == 429:
             rem_str = f"{backoff_policy.remaining:.1f}s" if isinstance(backoff_policy, _BackoffPolicy) and backoff_policy.budget is not None else "unlimited"
