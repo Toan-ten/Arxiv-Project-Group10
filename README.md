@@ -26,7 +26,7 @@ thêm hai Colab Secrets `KAGGLE_API_TOKEN`, `SEMANTIC_SCHOLAR_API_KEY` và nhậ
 Chạy lần lượt `run_m1_arxiv_member()` → `run_m1_s2_member()` →
 `run_m1_validation_member()` → `run_m1_normalization_member()` →
 `run_m1_official_export_member()` (bật `RUN_OFFICIAL_EXPORT` khi đủ điều kiện).
-Bảng chính thức và manifest nằm ở `<drive_root>/exports/<fingerprint>/official/`;
+Bảng chính thức và manifest nằm ở `<drive_root>/07_tables/<phạm vi>/official/` (bố cục Drive: `docs/operations/m1_production.md`);
 bảng làm việc ở `working/` chưa chứng nhận bàn giao. Runtime chốt là `54e13ad`,
 commit ghim notebook là `014ea31`; xem [bảng chính sách](docs/operations/m1_production.md#runtime-chốt-m1).
 

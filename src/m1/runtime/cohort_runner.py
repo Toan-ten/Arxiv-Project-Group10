@@ -22,6 +22,7 @@ from src.m1.archive.restore import CohortRestoreMixin
 from src.m1.runtime.cohort import cohort_pairs
 from src.m1.runtime.progress import CohortProgressMixin
 from src.storage import CorpusStorage
+from src.m1.storage.layout import DriveLayout
 from src.m1.storage.safe_io import _inspect_path, _read_bytes_safely
 
 
@@ -40,13 +41,12 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
     ):
         self.local_root = Path(local_root).resolve()
         self.drive_root = Path(drive_root).resolve()
+        self.layout = DriveLayout(self.drive_root)
         self.corpus_dir = self.local_root / "corpus"
-        self.logs_dir = self.drive_root / "logs"
-        self.reports_dir = self.drive_root / "reports"
-        self.archives_dir = self.drive_root / "archives"
-        self.bbl_artifact_dir = (
-            self.reports_dir / "derived_bibliography" / "bbl-exception-v1"
-        )
+        self.logs_dir = self.layout.arxiv_batch_logs
+        self.experiments_dir = self.layout.arxiv_experiments
+        self.archives_dir = self.layout.archives
+        self.bbl_artifact_dir = self.layout.bbl_artifacts
 
         if scratch_root is not None:
             self.scratch_dir = Path(scratch_root).resolve()
@@ -57,7 +57,7 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
 
         self.corpus_dir.mkdir(parents=True, exist_ok=True)
         self.logs_dir.mkdir(parents=True, exist_ok=True)
-        self.reports_dir.mkdir(parents=True, exist_ok=True)
+        self.experiments_dir.mkdir(parents=True, exist_ok=True)
         self.archives_dir.mkdir(parents=True, exist_ok=True)
         self.scratch_dir.mkdir(parents=True, exist_ok=True)
 
@@ -111,7 +111,7 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
 
             return norm_saved_s2 == norm_target_s2
 
-        base_id = f"fast-arxiv-{number:04d}" if s2_config is None else f"fast-arxiv-{number:04d}-s2"
+        base_id = f"cohort_{number:04d}" if s2_config is None else f"cohort_{number:04d}_s2"
         base_dir = self.logs_dir / base_id
         batch_json_path = base_dir / "batch.json"
 
@@ -136,8 +136,10 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
             pass
 
         s2_flag = 1 if s2_config is not None else 0
-        refresh_flag = "-d1" if force_discovery_refresh else ""
-        variant_id = f"fast-arxiv-{number:04d}-a{max_attempts}-h{int(bool(revision_history))}-s{s2_flag}{refresh_flag}"
+        refresh_flag = "_refresh" if force_discovery_refresh else ""
+        variant_id = (f"cohort_{number:04d}_attempts-{max_attempts}"
+                      f"_history-{'on' if revision_history else 'off'}"
+                      f"_s2-{'on' if s2_flag else 'off'}{refresh_flag}")
         variant_dir = self.logs_dir / variant_id
         variant_json = variant_dir / "batch.json"
         try:
@@ -152,9 +154,9 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
         # Nếu variant_dir đã tồn tại nhưng không tương thích, phải trả về batch_id mới không trùng.
         if variant_dir.exists():
             counter = 1
-            while (self.logs_dir / f"{variant_id}-{counter}").exists():
+            while (self.logs_dir / f"{variant_id}_{counter}").exists():
                 counter += 1
-            return f"{variant_id}-{counter}", False
+            return f"{variant_id}_{counter}", False
 
         return variant_id, False
 
@@ -190,7 +192,7 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
             force_discovery_refresh=force_discovery_refresh,
         )
         effective_resume = can_resume if resume else False
-        experiment_id = f"exp-fast-{number:04d}-{int(time.time())}"
+        experiment_id = f"cohort_{number:04d}_{time.strftime('%Y%m%d-%H%M%S', time.gmtime(time.time()))}"
 
         already_done = self.count_completed_papers(number)
         if already_done > 0:
@@ -215,7 +217,7 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
                     batch_id=batch_id,
                     max_ids=target_limit,
                     log_root=self.logs_dir,
-                    report_root=self.reports_dir,
+                    report_root=self.experiments_dir,
                     experiment_id=experiment_id,
                     resume=effective_resume,
                     max_attempts=max_attempts,

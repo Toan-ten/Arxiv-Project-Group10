@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from test_pipeline import Response, atom, archive, TEX, BIB
 from test_semantic_scholar import Response as S2Response
 from test_s2_batch_optimization import batch_paper
-from m1_refactor_fixture import FrozenDateTime, EPOCH
+from m1_fixture_clock import FrozenDateTime, EPOCH
 
 MEMBER = '24120260'
 # Hai cohort thật; tám bài tồn tại, 192 ID còn lại có Atom rỗng.
@@ -234,7 +234,7 @@ def run():
             assert official['status'] == 'exported'
             assert official['manifest']['rows'] == {'papers': 8, 'references': 5}
             # Giữ cả loại/thông báo ngoại lệ và hành vi không ghi đè evidence hỏng.
-            evidence = next(drive.glob('reports/phase_checkpoints/*/s2/cohort_0151/papers/2501-02642/metadata.json'))
+            evidence = next(drive.glob('05_checkpoints/*/s2/cohort_0151/papers/2501-02642/metadata.json'))
             original = evidence.read_bytes()
             evidence.write_bytes(b'{}\n')
             from src.m1_phases import M1PhaseError

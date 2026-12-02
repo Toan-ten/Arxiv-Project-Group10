@@ -239,7 +239,8 @@ class CohortArchiveMixin:
         from src.storage import arxiv_id_to_folder_key
 
         destination.parent.mkdir(parents=True, exist_ok=True)
-        lock_path = destination.parent / f".{destination.name}.lock"
+        self.layout.locks.mkdir(parents=True, exist_ok=True)
+        lock_path = self.layout.lock(destination.name)
         lock_fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o644)
         try:
             fcntl.flock(lock_fd, fcntl.LOCK_EX)
@@ -452,7 +453,8 @@ class CohortArchiveMixin:
         self.archives_dir.mkdir(parents=True, exist_ok=True)
         name = f"cohort_{number:04d}_bbl_artifacts.tar.gz"
         destination = self.archives_dir / name
-        lock_path = self.archives_dir / f".{name}.lock"
+        self.layout.locks.mkdir(parents=True, exist_ok=True)
+        lock_path = self.layout.lock(name)
         lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o644)
         try:
             fcntl.flock(lock_fd, fcntl.LOCK_EX)

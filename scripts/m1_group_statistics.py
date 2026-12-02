@@ -100,7 +100,7 @@ def _read_tables(official: Path, manifest: dict) -> tuple[dict, str]:
 
 def _load_member(root: Path, mssv: str, assigned: set[str],
                  working: Path | None = None, runtime: str = RUNTIME_COMMIT) -> dict:
-    candidates = (list(working.glob("exports/*/working/normalization_report.json"))
+    candidates = (list(working.glob("07_tables/*/working/normalization_report.json"))
                   if working else list((root / mssv / "official").glob("**/official/manifest.json")))
     direct = root / mssv / "official" / "manifest.json"
     if not working and direct.is_file():
@@ -125,7 +125,7 @@ def _load_member(root: Path, mssv: str, assigned: set[str],
         if not fingerprint:
             raise ValueError("Official thiếu evidence_fingerprint hợp lệ")
         reports = []
-        for report_path in ((working or root / mssv) / "reports").glob(f"m1_validation_{mssv}_*.json"):
+        for report_path in ((working or root / mssv) / "06_validation").glob("*/validation_report.json"):
             try:
                 if _fingerprint(_json(report_path).get("evidence_fingerprint")) == fingerprint:
                     reports.append(report_path)

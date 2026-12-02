@@ -28,7 +28,7 @@ def campaign(tmp_path, monkeypatch):
     paths = {}
     for index, (mssv, ids) in enumerate(assignments.items()):
         fingerprint = str(index + 1) * 64
-        official = root / mssv / "official" / mssv / "exports" / fingerprint / "official"
+        official = root / mssv / "official" / mssv / "07_tables" / fingerprint / "official"
         papers, references, integrity, statuses, coverage = [], [], {}, {}, []
         for pos, aid in enumerate(ids):
             pdf = index == 0 and pos == 1
@@ -70,7 +70,7 @@ def campaign(tmp_path, monkeypatch):
                   "evidence_fingerprint": {"sha256": fingerprint}, "papers": statuses,
                   "cohorts": {str(index): {"integrity": {"papers": integrity}}}, "issues": [],
                   "updated_at": "2026-12-01T00:00:00Z"}
-        report_path = root / mssv / "reports" / f"m1_validation_{mssv}_test.json"
+        report_path = root / mssv / "06_validation" / "test" / "validation_report.json"
         dump(report_path, report)
         with (official / "coverage.csv").open("w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=["arxiv_id", "venue_source"])
@@ -181,7 +181,7 @@ def test_newest_export_and_matching_report_not_latest_unrelated(campaign):
     mp, rp = paths["24120010"]
     unrelated = stats._json(rp)
     unrelated.update(updated_at="2027-01-01T00:00:00Z", evidence_fingerprint={"sha256": "f" * 64})
-    dump(rp.with_name("m1_validation_24120010_unrelated.json"), unrelated)
+    dump(rp.parent.parent / "unrelated" / "validation_report.json", unrelated)
     summary, _ = stats.build_statistics(root)
     assert summary["status"] == "COMPLETE"
     # Một official mới sai runtime phải lộ lỗi, không quay về official cũ hợp lệ.
@@ -354,7 +354,7 @@ def working_campaign(campaign):
     tables, _ = stats._read_tables(mp.parent, manifest)
     runtime = 'f4e91276c0fd41942c2788cc76e93b2d90b48802'
     working_root = root / '24120010_old'
-    working = working_root / 'exports' / manifest['selection_fingerprint'] / 'working'
+    working = working_root / '07_tables' / manifest['selection_fingerprint'] / 'working'
     working.mkdir(parents=True)
     files = {}
     for name in stats.TABLES:
@@ -367,7 +367,7 @@ def working_campaign(campaign):
                          papers_count=len(tables['papers']), references_count=len(tables['references']))
     dump(working / 'normalization_report.json', normalization)
     report.update(code_commit=runtime, issues=[{'issue': 's2_checkpoint_invalid', 'cohort': 1}])
-    dump(working_root / 'reports' / rp.name, report)
+    dump(working_root / '06_validation' / 'test' / rp.name, report)
     return root, working_root, working, runtime
 
 
@@ -414,7 +414,7 @@ def test_working_invalid_evidence_rejected(working_campaign, defect):
     elif defect == 'runtime':
         d['code_commit'] = '0' * 40
     elif defect == 'scope':
-        rp = next((wr / 'reports').glob('*.json'))
+        rp = next((wr / '06_validation').glob('*/validation_report.json'))
         report = stats._json(rp)
         report['papers'].pop(next(iter(report['papers'])))
         dump(rp, report)

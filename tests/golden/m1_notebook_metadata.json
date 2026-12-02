@@ -3,18 +3,23 @@
   "source_runtime": "462c691fa9e593b7a57f3c5a338e6c999e2f0079",
   "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]",
   "pyarrow": "26.0.1",
-  "files": 1867,
+  "files": 1868,
   "atomic_json_writes": 3313,
   "http_calls": 415,
   "generation": "PYTHONHASHSEED=0 PYTHONPATH=\"$PWD/tests/offline_runtime:$PWD\" .venv/bin/python tests/m1_golden_fixture.py /tmp/m1-s0-snapshot.json",
-  "sha256_raw_snapshot": "cf758758af7ad42f0a315d5f77c6f904fc12aec7431d327c957046dd7d9eeac9",
-  "source_src_tree": "b99025ab78481f5dd7d61eb0dc105cece67472e2",
+  "sha256_raw_snapshot": "1e7109cfe509d11230c164555de94c61f62af91bcfecd4aaaa2b7162e09a9a27",
+  "source_src_tree": "d83497b66e4cb2390c0991501a6377b0594640cb",
   "fixture_environment": "Đồng hồ/UUID/PID/tên tạm/tar metadata/resource readers/Git/platform/cpu/cwd được cố định; runtime thật ghi ở các trường trên.",
   "updates": [
     {
       "previous_sha256_raw_snapshot": "95c4c4362facc7aad8de5a7c0340846ae22c19d5d15e53ed57dcf9c06ee302ca",
       "parent_head": "7d78eedb7623daa32b0797a507322d8fb207a563",
       "reason": "withdrawal-evidence-v2: trang phiên bản đọc qua export.arxiv.org thay arxiv.org; log HTTP ghi endpoint /abs; bằng chứng ghi evidence_policy. Diff đã soát: chỉ URL, endpoint/query_identifier của 1 request /abs, evidence_policy và checksum/kích thước tar kéo theo."
+    },
+    {
+      "previous_sha256_raw_snapshot": "cf758758af7ad42f0a315d5f77c6f904fc12aec7431d327c957046dd7d9eeac9",
+      "parent_head": "895c52c7869d42c97d3a0e25c5e4c53cdbe5a7f9",
+      "reason": "drive-layout-v1: bố cục Drive đánh số (00_inputs…07_tables, .locks, README.md tự sinh), tên phiên/batch/phạm vi đọc được. Diff đã soát: corpus tex/bib/metadata/references, bảng working/official (rows/schema/bytes) và archive BBL giữ nguyên; chỉ đổi đường dẫn, run_id trong manifest corpus (tên batch) kéo theo checksum archive corpus, và thêm README.md."
     }
   ]
 }

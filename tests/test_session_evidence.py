@@ -9,19 +9,26 @@ import pytest
 from src.session_evidence import SessionBudget, observe_stage, fingerprint_complete_corpus
 
 
-def make_runner(tmp_path):
-    runner = SimpleNamespace(corpus_dir=tmp_path / 'corpus', scratch_dir=tmp_path / 'scratch',
-                             reports_dir=tmp_path / 'reports')
+def make_runner(tmp_path, session_id='test'):
+    from src.m1.storage.layout import DriveLayout
+    from src.session_evidence import start_session_envelope
+    layout = DriveLayout(tmp_path / 'drive' / '24120260')
+    runner = SimpleNamespace(corpus_dir=tmp_path / 'corpus', scratch_dir=tmp_path / 'scratch', layout=layout)
     runner.corpus_dir.mkdir()
     runner.scratch_dir.mkdir()
+    start_session_envelope(layout.sessions, session_id, 's2')
     return runner
+
+
+def stage_files(runner):
+    return sorted(runner.layout.sessions.glob('*/stages/*.json'))
 
 
 def test_observation_persists_success_and_excludes_paper_payload(tmp_path):
     runner = make_runner(tmp_path)
     result = {'stopped': True, 'stop_reason': {'http_status': 429}, 'papers': ['private']}
     assert observe_stage(runner, 's2', 151, lambda: result, session_id='test') == result
-    record = json.loads(next((runner.reports_dir / 'stage_observations').glob('*.json')).read_text())
+    record = json.loads(stage_files(runner)[0].read_text())
     assert record['execution_status'] == 'returned'
     assert record['result']['stop_reason']['http_status'] == 429
     assert 'papers' not in record['result']
@@ -36,7 +43,7 @@ def test_observation_persists_exception_without_exception_message(tmp_path):
         raise ValueError('secret should not be persisted')
     with pytest.raises(ValueError):
         observe_stage(runner, 'source', 151, fail, session_id='test')
-    data = next((runner.reports_dir / 'stage_observations').glob('*.json')).read_text()
+    data = stage_files(runner)[0].read_text()
     record = json.loads(data)
     assert record['execution_status'] == 'raised'
     assert record['error_type'] == 'ValueError'
@@ -89,12 +96,22 @@ def test_session_budget_uses_soft_deadline_at_paper_boundaries():
 
 def test_session_envelope_persists_total_wall_and_detects_abrupt_run(tmp_path):
     from src.session_evidence import finish_session_envelope, start_session_envelope
-    path = start_session_envelope(tmp_path, "closed")
+    from src.m1.storage.layout import DriveLayout
+    layout = DriveLayout(tmp_path / "24120260")
+    path = start_session_envelope(layout.sessions, "closed00aa", "arxiv")
+    assert path.name == "session.json" and path.parent.name.endswith("_arxiv_osed00aa")
+    assert (path.parent / "stages").is_dir()
+    assert layout.session_dir("closed00aa") == path.parent
     result = finish_session_envelope(path, started_monotonic=10.0, clock=lambda: 13.5)
     assert result["status"] == "finished" and result["wall_seconds"] == 3.5
-    interrupted = start_session_envelope(tmp_path, "interrupted")
+    readme = layout.readme.read_text(encoding="utf-8")
+    assert "03_sessions" in readme and path.parent.name in readme and "xong" in readme
+    interrupted = start_session_envelope(layout.sessions, "interrupted", "s2")
     data = json.loads(interrupted.read_text())
     assert data["status"] == "running" and data["finished_at"] is None
+    with pytest.raises(ValueError, match="started"):
+        observe_stage(SimpleNamespace(corpus_dir=tmp_path, scratch_dir=tmp_path, layout=layout),
+                      "s2", 151, lambda: None, session_id="neverstarted")
 
 
 def test_complete_corpus_signature_includes_verified_not_found_ids():

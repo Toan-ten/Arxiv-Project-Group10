@@ -402,7 +402,7 @@ class TestSemanticScholar429Qualification(unittest.TestCase):
     def test_source_only_resume_against_existing_s1_batch_fixture(self):
         """Phase 7 Gate: Prove that the source-only invocation (s2_config=None) against
         an existing s1 batch (with 4 complete papers, 9 source-complete papers, and paper 9 stopped at S2 429):
-        1. Selects the new non-colliding batch_id 'fast-arxiv-0151-a6-h1-s0'.
+        1. Selects the new non-colliding batch_id 'cohort_0151_attempts-6_history-on_s2-off'.
         2. Sets can_resume=False and effective_resume=False for the new definition.
         3. Preserves the previous s1 batch directory, logs, and checkpoints completely.
         4. Reuses all existing source files without rewriting or re-downloading (SHA256 unchanged).
@@ -418,8 +418,8 @@ class TestSemanticScholar429Qualification(unittest.TestCase):
         runner = FastProductionRunner(local_dir, drive_dir, timeout=15.0)
         c151_pairs = cohort_pairs(151)
 
-        # 1. Simulate existing S2-enabled batch: fast-arxiv-0151-a6-h1-s1
-        s1_batch_id = "fast-arxiv-0151-a6-h1-s1"
+        # 1. Simulate existing S2-enabled batch: cohort_0151_attempts-6_history-on_s2-on
+        s1_batch_id = "cohort_0151_attempts-6_history-on_s2-on"
         s1_dir = runner.logs_dir / s1_batch_id
         s1_dir.mkdir(parents=True, exist_ok=True)
         s1_def = {
@@ -532,7 +532,7 @@ class TestSemanticScholar429Qualification(unittest.TestCase):
 
         # 4. Explicitly test batch resolution before running
         batch_id, can_resume = runner._resolve_batch_id(151, max_attempts=6, revision_history=True, timeout=15.0, s2_config=None)
-        self.assertEqual(batch_id, "fast-arxiv-0151-a6-h1-s0", "Source-only run must select s0 batch ID")
+        self.assertEqual(batch_id, "cohort_0151_attempts-6_history-on_s2-off", "Source-only run must select s0 batch ID")
         self.assertFalse(can_resume, "Different s2 configuration must safely set can_resume=False")
 
         # 5. Invoke the exact proposed source-only command (for 10 papers)
@@ -543,7 +543,7 @@ class TestSemanticScholar429Qualification(unittest.TestCase):
         # A. Batch identity, diagnostics, and execution status
         self.assertFalse(fast_stats.get("stopped"))
         self.assertEqual(fast_stats.get("completed_papers"), 10)
-        self.assertEqual(fast_stats.get("batch_id"), "fast-arxiv-0151-a6-h1-s0")
+        self.assertEqual(fast_stats.get("batch_id"), "cohort_0151_attempts-6_history-on_s2-off")
         self.assertFalse(fast_stats.get("effective_resume"))
         self.assertFalse(fast_stats.get("can_resume"))
         self.assertFalse(fast_stats.get("s2_enabled"))
@@ -554,7 +554,7 @@ class TestSemanticScholar429Qualification(unittest.TestCase):
         self.assertEqual(s1_files_before, s1_files_after, "Historical s1 batch files must remain byte-identical")
 
         # C. New s0 batch directory created independently
-        s0_dir = runner.logs_dir / "fast-arxiv-0151-a6-h1-s0"
+        s0_dir = runner.logs_dir / "cohort_0151_attempts-6_history-on_s2-off"
         self.assertTrue(s0_dir.exists(), "New s0 batch directory must be created")
         self.assertNotEqual(s1_dir, s0_dir)
 

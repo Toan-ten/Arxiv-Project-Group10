@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from src.fast_production import FastProductionRunner, cohort_pairs
+from src.m1.storage.layout import DriveLayout
 from src.session_evidence import SessionBudget, finish_session_envelope, observe_stage
 from src.storage import _atomic_json
 from .arxiv import _kaggle_source_provenance_issue, _source_state_manifest
@@ -208,7 +209,8 @@ def run_m1_validation_member(mssv: str, *, drive_root: str | Path,
     budget = SessionBudget(budget_seconds)
     session_id, envelope, started = _session_start(runner, selection, "validation")
     phase_root = _persist_selection(drive, selection)
-    progress_path = runner.reports_dir / f"m1_validation_{mssv}_{selection['fingerprint'][:16]}.json"
+    progress_path = runner.layout.validation_report(selection)
+    progress_path.parent.mkdir(parents=True, exist_ok=True)
     saved_progress = {}
     if progress_path.exists() or progress_path.is_symlink():
         candidate = _read_json(progress_path)
@@ -410,7 +412,7 @@ def _load_evidence(phase_root: Path, selection: dict) -> tuple[dict, dict]:
 
 def _kaggle_snapshot_path(drive: Path) -> tuple[Path | None, str | None]:
     """Snapshot Kaggle dùng chung mà pha arXiv đã tải (``shared/kaggle_snapshot``)."""
-    root = drive.parent / "shared" / "kaggle_snapshot"
+    root = DriveLayout(drive).shared_kaggle_snapshot
     snapshot = root / "arxiv-metadata-oai-snapshot.json"
     try:
         manifest = json.loads((root / "snapshot.manifest.json").read_text(encoding="utf-8"))
@@ -430,7 +432,7 @@ def _load_venues(drive: Path, selection: dict) -> tuple[dict, dict]:
         return {}, {"status": "unavailable", "reason": "kaggle_snapshot_missing"}
     ids = [aid for _, aid in selection["pairs"]]
     try:
-        result = reuse_or_build_venue_index(snapshot, ids, drive / "kaggle_indices", sha)
+        result = reuse_or_build_venue_index(snapshot, ids, DriveLayout(drive).kaggle_indices, sha)
     except (OSError, ValueError) as exc:
         return {}, {"status": "unavailable", "reason": "venue_index_invalid", "detail": str(exc)}
     index = result["index"]
@@ -529,8 +531,8 @@ def run_m1_normalization_member(mssv: str, *, drive_root: str | Path,
     bbl_report = audit_bbl_sources(
         runner.store,
         selection["pairs"],
-        output_dir=runner.reports_dir / "derived_bibliography" / selection["fingerprint"],
-        report_path=runner.reports_dir / f"bbl_handling_{selection['fingerprint'][:16]}.json",
+        output_dir=runner.layout.derived_bibliography(selection),
+        report_path=runner.layout.bbl_handling_report(selection),
         session_id=selection["fingerprint"][:16],
     )
     fingerprint = _evidence_fingerprint(runner, phase_root, selection)
@@ -544,7 +546,7 @@ def run_m1_normalization_member(mssv: str, *, drive_root: str | Path,
     built = _build_member_tables(runner, selection, evidence, journal_refs)
     expected_ids = [aid for _, aid in selection["pairs"]]
     check = validate_tables(built["papers"], built["references"], expected_ids=expected_ids)
-    out = Path(output_dir).resolve() if output_dir else drive / "exports" / selection["fingerprint"] / "working"
+    out = Path(output_dir).resolve() if output_dir else runner.layout.tables_dir(selection) / "working"
     out.mkdir(parents=True, exist_ok=True)
     export_to_parquet(built["papers"], out / "papers.parquet")
     export_to_parquet(built["references"], out / "references.parquet")

@@ -233,7 +233,7 @@ class TestFastProduction(unittest.TestCase):
         )
         self.assertTrue(runner.corpus_dir.exists())
         self.assertTrue(runner.logs_dir.exists())
-        self.assertTrue(runner.reports_dir.exists())
+        self.assertTrue(runner.experiments_dir.exists())
         self.assertTrue(runner.archives_dir.exists())
         self.assertTrue(runner.scratch_dir.exists())
         self.assertEqual(runner.retry_wait_budget, 150.0)
@@ -380,11 +380,11 @@ class TestFastProduction(unittest.TestCase):
         (legacy_paper / "manifest.json").write_text('{"status": "complete"}', encoding="utf-8")
 
         runner = FastProductionRunner(self.local_root, self.drive_root, retry_429=False)
-        old_log_dir = runner.logs_dir / "fast-arxiv-0001" / "attempts"
+        old_log_dir = runner.logs_dir / "cohort_0001" / "attempts"
         old_log_dir.mkdir(parents=True, exist_ok=True)
         evidence_file = old_log_dir / "attempt1.json"
         evidence_file.write_text('{"evidence": true}', encoding="utf-8")
-        (runner.logs_dir / "fast-arxiv-0001" / "batch.json").write_text(
+        (runner.logs_dir / "cohort_0001" / "batch.json").write_text(
             '{"definition": {"max_attempts": 1, "revision_history": false}}', encoding="utf-8"
         )
 
@@ -397,7 +397,7 @@ class TestFastProduction(unittest.TestCase):
         runner_retry = FastProductionRunner(self.local_root, self.drive_root, retry_429=True)
         batch_id, _ = runner_retry._resolve_batch_id(1, max_attempts=6, revision_history=False)
         self.assertTrue(evidence_file.exists())
-        self.assertNotEqual(batch_id, "fast-arxiv-0001")
+        self.assertNotEqual(batch_id, "cohort_0001")
 
     def test_notebooks_do_not_contain_hardcoded_credentials(self):
         repo_root = Path(__file__).resolve().parents[1]
@@ -627,7 +627,7 @@ class TestFastProduction(unittest.TestCase):
     def test_resolve_batch_id_checks_timeout_fingerprint(self):
         """Task 3.4: _resolve_batch_id checks timeout and prevents resuming if definition differs."""
         runner = FastProductionRunner(self.local_root, self.drive_root, timeout=30.0)
-        base_dir = runner.logs_dir / "fast-arxiv-0001"
+        base_dir = runner.logs_dir / "cohort_0001"
         base_dir.mkdir(parents=True, exist_ok=True)
         (base_dir / "batch.json").write_text(json.dumps({
             "definition": {"max_attempts": 6, "revision_history": True, "timeout": 30.0}
@@ -635,7 +635,7 @@ class TestFastProduction(unittest.TestCase):
 
         # Matching settings are insufficient if no complete, valid attempt history exists.
         batch_id, can_resume = runner._resolve_batch_id(1, max_attempts=6, revision_history=True, timeout=30.0)
-        self.assertNotEqual(batch_id, "fast-arxiv-0001")
+        self.assertNotEqual(batch_id, "cohort_0001")
         self.assertFalse(can_resume)
 
         # A fully validated compatible history may resume.
@@ -647,17 +647,17 @@ class TestFastProduction(unittest.TestCase):
             batch_id, can_resume = runner._resolve_batch_id(
                 1, max_attempts=6, revision_history=True, timeout=30.0,
             )
-        self.assertEqual(batch_id, "fast-arxiv-0001")
+        self.assertEqual(batch_id, "cohort_0001")
         self.assertTrue(can_resume)
 
         # Mismatched timeout creates variant ID and does not resume base_id
         batch_id_mismatch, can_resume_mismatch = runner._resolve_batch_id(1, max_attempts=6, revision_history=True, timeout=60.0)
-        self.assertNotEqual(batch_id_mismatch, "fast-arxiv-0001")
+        self.assertNotEqual(batch_id_mismatch, "cohort_0001")
         self.assertFalse(can_resume_mismatch)
 
     def test_resolve_batch_id_preserves_invalid_history_and_selects_new_batch(self):
         runner = FastProductionRunner(self.local_root, self.drive_root, timeout=30.0)
-        base_dir = runner.logs_dir / "fast-arxiv-0001"
+        base_dir = runner.logs_dir / "cohort_0001"
         base_dir.mkdir(parents=True, exist_ok=True)
         (base_dir / "batch.json").write_text(json.dumps({
             "definition": {"max_attempts": 6, "revision_history": True, "timeout": 30.0}
@@ -671,7 +671,7 @@ class TestFastProduction(unittest.TestCase):
             1, max_attempts=6, revision_history=True, timeout=30.0,
         )
 
-        self.assertNotEqual(batch_id, "fast-arxiv-0001")
+        self.assertNotEqual(batch_id, "cohort_0001")
         self.assertFalse(can_resume)
         self.assertTrue(old_attempt.is_file())
         self.assertEqual(old_attempt.read_text(encoding="utf-8"), '{"preserve": true}')
@@ -683,7 +683,7 @@ class TestFastProduction(unittest.TestCase):
         s2_cfg = {"timeout": 30.0, "max_attempts": 3, "min_interval": 3.0, "reference_limit": 100}
         norm_s2 = s2_integration.configuration(s2_cfg)
 
-        base_dir = runner.logs_dir / "fast-arxiv-0001-s2"
+        base_dir = runner.logs_dir / "cohort_0001_s2"
         base_dir.mkdir(parents=True, exist_ok=True)
         (base_dir / "batch.json").write_text(json.dumps({
             "definition": {"max_attempts": 6, "revision_history": True, "timeout": 30.0, "s2": norm_s2}
@@ -694,7 +694,7 @@ class TestFastProduction(unittest.TestCase):
                 {"max_attempts": 6, "revision_history": True, "timeout": 30.0, "s2": norm_s2},
                 [{"attempt_id": "a1"}])):
             batch_id, can_resume = runner._resolve_batch_id(1, max_attempts=6, revision_history=True, timeout=30.0, s2_config=s2_cfg)
-        self.assertEqual(batch_id, "fast-arxiv-0001-s2")
+        self.assertEqual(batch_id, "cohort_0001_s2")
         self.assertTrue(can_resume)
 
     def test_resolve_batch_id_with_legacy_s2_config_key_resumes(self):
@@ -704,7 +704,7 @@ class TestFastProduction(unittest.TestCase):
         s2_cfg = {"timeout": 30.0, "max_attempts": 3, "min_interval": 3.0, "reference_limit": 100}
         norm_s2 = s2_integration.configuration(s2_cfg)
 
-        base_dir = runner.logs_dir / "fast-arxiv-0001-s2"
+        base_dir = runner.logs_dir / "cohort_0001_s2"
         base_dir.mkdir(parents=True, exist_ok=True)
         (base_dir / "batch.json").write_text(json.dumps({
             "definition": {"max_attempts": 6, "revision_history": True, "timeout": 30.0, "s2_config": norm_s2}
@@ -714,7 +714,7 @@ class TestFastProduction(unittest.TestCase):
                 {"max_attempts": 6, "revision_history": True, "timeout": 30.0, "s2": norm_s2},
                 [{"attempt_id": "a1"}])):
             batch_id, can_resume = runner._resolve_batch_id(1, max_attempts=6, revision_history=True, timeout=30.0, s2_config=s2_cfg)
-        self.assertEqual(batch_id, "fast-arxiv-0001-s2")
+        self.assertEqual(batch_id, "cohort_0001_s2")
         self.assertTrue(can_resume)
 
     def test_resolve_batch_id_changed_s2_config_avoids_collision(self):
@@ -724,13 +724,13 @@ class TestFastProduction(unittest.TestCase):
         s2_old = {"timeout": 30.0, "max_attempts": 3, "min_interval": 3.0, "reference_limit": 100}
         s2_new = {"timeout": 30.0, "max_attempts": 3, "min_interval": 1.0, "reference_limit": 100}
 
-        base_dir = runner.logs_dir / "fast-arxiv-0001-s2"
+        base_dir = runner.logs_dir / "cohort_0001_s2"
         base_dir.mkdir(parents=True, exist_ok=True)
         (base_dir / "batch.json").write_text(json.dumps({
             "definition": {"max_attempts": 6, "revision_history": True, "timeout": 30.0, "s2": s2_integration.configuration(s2_old)}
         }), encoding="utf-8")
 
-        variant_dir = runner.logs_dir / "fast-arxiv-0001-a6-h1-s1"
+        variant_dir = runner.logs_dir / "cohort_0001_attempts-6_history-on_s2-on"
         variant_dir.mkdir(parents=True, exist_ok=True)
         (variant_dir / "batch.json").write_text(json.dumps({
             "definition": {"max_attempts": 6, "revision_history": True, "timeout": 30.0, "s2": s2_integration.configuration(s2_old)}

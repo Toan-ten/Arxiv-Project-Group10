@@ -13,6 +13,7 @@ from typing import Any
 
 from src.fast_production import FastProductionRunner
 from src.session_evidence import annotate_session_envelope, start_session_envelope
+from src.m1.storage.layout import DriveLayout
 from src.storage import _atomic_json, arxiv_id_to_folder_key
 
 from .common import (
@@ -22,7 +23,7 @@ from .common import (
 
 
 def _phase_root(drive_root: Path, selection: dict) -> Path:
-    return drive_root / "reports" / "phase_checkpoints" / selection["fingerprint"]
+    return DriveLayout(drive_root).checkpoint_dir(selection)
 
 
 def _ensure_starting_state(runner: FastProductionRunner, phase_root: Path,
@@ -34,7 +35,7 @@ def _ensure_starting_state(runner: FastProductionRunner, phase_root: Path,
         return _validate_starting_state(state, selection, path)
     archive_hashes = {}
     for cohort in selection["cohorts"]:
-        archive = runner.archives_dir / f"cohort_{cohort:04d}_corpus.tar.gz"
+        archive = runner.layout.corpus_archive(cohort)
         archive_hashes[str(cohort)] = (
             runner._compute_sha256(archive) if archive.is_file() else "empty"
         )
@@ -189,9 +190,9 @@ def _record_session(phase_root: Path, selection: dict, session_id: str, stage: s
 @contextmanager
 def _member_writer_lock(drive_root: Path, selection: dict):
     """Enforce one writer for this member and selected assignment scope."""
-    lock_dir = drive_root / "reports" / "phase_locks"
-    _ensure_directory(lock_dir, drive_root)
-    lock = lock_dir / f"{selection['mssv']}.lock"
+    layout = DriveLayout(drive_root)
+    _ensure_directory(layout.locks, layout.root)
+    lock = layout.lock(f"phase_writer_{selection['mssv']}")
     payload = {
         "pid": os.getpid(),
         "mssv": selection["mssv"],
@@ -217,7 +218,7 @@ def _member_writer_lock(drive_root: Path, selection: dict):
 def _session_start(runner: FastProductionRunner, selection: dict, stage: str) -> tuple[str, Path, float]:
     session_id = uuid.uuid4().hex
     started = time.perf_counter()
-    envelope = start_session_envelope(runner.reports_dir, session_id)
+    envelope = start_session_envelope(runner.layout.sessions, session_id, stage)
     annotate_session_envelope(
         envelope,
         mssv=selection["mssv"],

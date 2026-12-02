@@ -94,7 +94,7 @@ def test_fixture_reaches_required_behavior_branches(observed):
              if '/s2/' in path and path.endswith('/metadata.json')
              and record['json']['result'].get('identity_conflict')}
     assert rules == {'s2_foreign_arxiv_record_v1', 's2_other_arxiv_record_v1'}
-    assert any('/derived_bibliography/bbl-exception-v1/' in path and path.endswith('/paper.bbl')
+    assert any('/02_bbl_artifacts/bbl-exception-v1/' in path and path.endswith('/paper.bbl')
                for path in files)
     first, resumed = snapshot['results'][1:3]
     assert first['stopped'] and first['stop_reason']['http_status'] == 429
@@ -102,3 +102,13 @@ def test_fixture_reaches_required_behavior_branches(observed):
     assert resumed['metadata_complete'] == resumed['references_complete'] == 200
     assert snapshot['results'][-2]['manifest']['rows'] == {'papers': 8, 'references': 5}
     assert snapshot['results'][-1]['raised'] == 'M1PhaseError'
+
+
+def test_fixture_writes_only_numbered_drive_layout(observed):
+    """Mọi tệp Drive của thành viên nằm trong thư mục đánh số, .locks hoặc README.md."""
+    allowed = ('00_inputs/', '01_archives/', '02_bbl_artifacts/', '03_sessions/',
+               '04_arxiv_batches/', '05_checkpoints/', '06_validation/', '07_tables/',
+               '.locks/', 'README.md')
+    member = [path.split('/', 2)[2] for path in observed[0]['files']
+              if path.startswith('drive/24120260/')]
+    assert member and all(path.startswith(allowed) for path in member)

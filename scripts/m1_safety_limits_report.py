@@ -180,13 +180,13 @@ def build_report(root: Path, config: Path = REPO / "config/group10_id_ranges.jso
     expected = [str(x["mssv"]) for x in json.loads(config.read_text())["members"]]
     members, all_rows, inputs, issues, missing = {}, [], [], [], []
     for member in expected:
-        candidates = sorted((root / member / "reports").glob("m1_validation_*.json"))
+        candidates = sorted((root / member / "06_validation").glob("*/validation_report.json"))
         if not candidates:
             missing.append(member)
             members[member] = {"status": "MISSING", **summarize([])}
             continue
         loaded = [(json.loads(p.read_text(encoding="utf-8")), p) for p in candidates]
-        report, path = max(loaded, key=lambda item: (item[0].get("updated_at") or "", item[1].name))
+        report, path = max(loaded, key=lambda item: (item[0].get("updated_at") or "", str(item[1])))
         inputs.append({"mssv": member, "path": str(path), "sha256": _sha(path),
                        "updated_at": report.get("updated_at"),
                        "code_commit": report.get("code_commit"),

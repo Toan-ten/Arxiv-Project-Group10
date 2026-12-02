@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from src.m1.storage.layout import DriveLayout
 from src import m1_phases, semantic_scholar
 from src.fast_production import FastProductionRunner, cohort_pairs
 from src.storage import _atomic_json
@@ -183,7 +184,7 @@ class TestIndependentS2Phase(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SEMANTIC_SCHOLAR_API_KEY"):
                 self.run_s2(semantic_scholar_api_key=" ")
         runner_class.assert_not_called()
-        self.assertFalse((self.drive / "reports").exists())
+        self.assertFalse(DriveLayout(self.drive).checkpoints.exists())
 
     def _failed_references_429(self, arxiv_id):
         return {
@@ -230,7 +231,7 @@ class TestIndependentS2Phase(unittest.TestCase):
         self.assertEqual([len(batch) for batch in self.metadata_batches], [50, 50, 50])
         self.assertEqual(len(self.reference_calls), 100)
         checkpoint = (
-            self.drive / "reports" / "phase_checkpoints" / self.selection["fingerprint"]
+            DriveLayout(self.drive).checkpoint_dir(self.selection)
             / "s2" / "cohort_0151" / "checkpoint.json"
         )
         saved = json.loads(checkpoint.read_text(encoding="utf-8"))
@@ -286,8 +287,8 @@ class TestIndependentS2Phase(unittest.TestCase):
         self.assertEqual(saved_events["selection_fingerprint"], self.selection["fingerprint"])
         self.assertEqual(saved_events["events"], result["auto_resume_429"]["events"])
         observations = list(
-            (self.drive / "reports" / "stage_observations").glob(
-                f"{result['session_id']}_*_s2_retry_wait_*.json"
+            (DriveLayout(self.drive).session_dir(result["session_id"]) / "stages").glob(
+                "*_s2_retry_wait_*.json"
             )
         )
         self.assertEqual(len(observations), 1)
@@ -392,7 +393,7 @@ class TestIndependentS2Phase(unittest.TestCase):
             with self.assertRaisesRegex(m1_phases.M1PhaseError, "batch không khớp"):
                 self.run_s2()
         checkpoint = (
-            self.drive / "reports" / "phase_checkpoints" / self.selection["fingerprint"]
+            DriveLayout(self.drive).checkpoint_dir(self.selection)
             / "s2" / "cohort_0151" / "checkpoint.json"
         )
         saved = json.loads(checkpoint.read_text(encoding="utf-8"))
@@ -417,7 +418,7 @@ class TestIndependentS2Phase(unittest.TestCase):
         self.assertFalse(result["stopped"])
         self.assertEqual(sizes, [50, 25, 25, 50])
         checkpoint = (
-            self.drive / "reports" / "phase_checkpoints" / self.selection["fingerprint"]
+            DriveLayout(self.drive).checkpoint_dir(self.selection)
             / "s2" / "cohort_0151" / "checkpoint.json"
         )
         saved = json.loads(checkpoint.read_text(encoding="utf-8"))
@@ -428,7 +429,7 @@ class TestIndependentS2Phase(unittest.TestCase):
             self.first_response_is_429 = False
             self.run_s2()
         checkpoint = (
-            self.drive / "reports" / "phase_checkpoints" / self.selection["fingerprint"]
+            DriveLayout(self.drive).checkpoint_dir(self.selection)
             / "s2" / "cohort_0151" / "checkpoint.json"
         )
         saved = json.loads(checkpoint.read_text(encoding="utf-8"))
@@ -615,7 +616,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
                     cohort_limit=1, kaggle_token=" ",
                 )
         runner_class.assert_not_called()
-        self.assertFalse((self.drive / "reports").exists())
+        self.assertFalse(DriveLayout(self.drive).checkpoints.exists())
 
     def test_arxiv_stops_without_discovery_when_required_kaggle_snapshot_is_unavailable(self):
         with (

@@ -50,25 +50,25 @@ def observation(sid="arxiv", oid="source", stage="source", start=0, wall=10) -> 
 def corpus(tmp_path, monkeypatch):
     monkeypatch.setattr(bench, "load_config", lambda: {MEMBER: None})
     monkeypatch.setattr(bench, "iter_assigned_ids", lambda: iter([(MEMBER, AID)]))
-    reports = tmp_path / MEMBER / "evidence" / MEMBER / "reports"
+    reports = tmp_path / MEMBER / "evidence" / MEMBER
     for index, phase in enumerate(bench.PHASES):
         start = index * 100
         env = {"session_id": phase, "mssv": MEMBER, "stage": phase,
                "started_at": at(start), "finished_at": at(start + 30), "wall_seconds": 30,
                "status": "finished", "selection_fingerprint": "selection"}
-        write(reports / "session_envelopes" / f"{phase}.json", env)
+        write(reports / "03_sessions" / f"{phase}" / "session.json", env)
         stages = ["snapshot_prepare", "kaggle_index", "source"] if phase == "arxiv" else [phase]
         for i, stage in enumerate(stages):
-            write(reports / "stage_observations" / f"{phase}_{stage}.json",
+            write(reports / "03_sessions" / "observed" / "stages" / f"{phase}_{stage}.json",
                   observation(phase, stage, stage, start + 10 * i))
-    manifest = tmp_path / MEMBER / "official" / MEMBER / "exports" / "selection" / "official" / "manifest.json"
+    manifest = tmp_path / MEMBER / "official" / MEMBER / "07_tables" / "selection" / "official" / "manifest.json"
     write(manifest, {"status": "official", "mssv": MEMBER, "code_commit": bench.RUNTIME,
                      "shards": {"papers": [{"path": "data/papers/part.parquet", "bytes": 20}]},
                      "source_archives": [{"path": "archives/cohort_1.tar.gz", "bytes": 1000}]})
     (manifest.parent / "papers.parquet").write_bytes(b"a" * 20)
-    write(reports / "phase_checkpoints" / "selection" / "starting_state.json",
+    write(reports / "05_checkpoints" / "selection" / "starting_state.json",
           {"fingerprint": "selection", "starting_state_empty": False})
-    write(reports.parent / "logs" / "batch-1" / "attempts" / "attempt-1.json",
+    write(reports / "04_arxiv_batches" / "logs" / "batch-1" / "attempts" / "attempt-1.json",
           {"session_id": "arxiv", "batch_id": "batch-1", "attempt_id": "attempt-1",
            "papers": [{"arxiv_id": AID, "state": "processed"}]})
     (tmp_path / "evidence_copy.log").write_text("24120260 done\n")
@@ -94,7 +94,7 @@ def test_complete_sums_sessions_but_not_stages_and_excludes_gaps(corpus):
 
 def test_sample_mean_and_time_weight_are_distinct(corpus):
     base, reports = corpus
-    path = reports / "stage_observations" / "arxiv_source.json"
+    path = reports / "03_sessions" / "observed" / "stages" / "arxiv_source.json"
     row = json.loads(path.read_text())
     row["resources"]["ram"] = sample(400, count=2, span=5, peak=450)
     write(path, row)
@@ -109,9 +109,9 @@ def test_sample_mean_and_time_weight_are_distinct(corpus):
 
 def test_duplicates_do_not_inflate_time_resources_or_papers(corpus):
     base, reports = corpus
-    path = reports / "stage_observations" / "arxiv_source.json"
+    path = reports / "03_sessions" / "observed" / "stages" / "arxiv_source.json"
     write(path.with_name("copy.json"), json.loads(path.read_text()))
-    envelope = reports / "session_envelopes" / "arxiv.json"
+    envelope = reports / "03_sessions" / "arxiv" / "session.json"
     write(envelope.with_name("copy.json"), json.loads(envelope.read_text()))
     result, rows = bench.aggregate(base)
     assert result["group"]["wall_seconds"] == 150
@@ -121,7 +121,7 @@ def test_duplicates_do_not_inflate_time_resources_or_papers(corpus):
 
 def test_conflicting_duplicate_is_visible(corpus):
     base, reports = corpus
-    path = reports / "stage_observations" / "arxiv_source.json"
+    path = reports / "03_sessions" / "observed" / "stages" / "arxiv_source.json"
     row = json.loads(path.read_text())
     row["wall_seconds"] += 1
     write(path.with_name("copy.json"), row)
@@ -134,9 +134,9 @@ def test_union_overlap_preserves_monotonic_and_never_merges_distinct_sessions(co
     assert bench.union_seconds([(0, 10, 10), (5, 15, 10), (0, 10, 10)]) == 15
     assert bench.union_seconds([(0, 10, 9)]) == 9
     base, reports = corpus
-    env = json.loads((reports / "session_envelopes" / "arxiv.json").read_text())
+    env = json.loads((reports / "03_sessions" / "arxiv" / "session.json").read_text())
     env.update(started_at=at(20), finished_at=at(40), wall_seconds=20)
-    write(reports / "session_envelopes" / "arxiv_part2.json", env)
+    write(reports / "03_sessions" / "arxiv_part2" / "session.json", env)
     result, rows = bench.aggregate(base)
     assert next(r for r in rows if r["phase"] == "arxiv")["wall_seconds"] == 40
     assert result["group"]["wall_seconds"] == 160
@@ -144,11 +144,11 @@ def test_union_overlap_preserves_monotonic_and_never_merges_distinct_sessions(co
 
 def test_missing_samples_and_unfinished_session_remain_null(corpus):
     base, reports = corpus
-    path = reports / "session_envelopes" / "s2.json"
+    path = reports / "03_sessions" / "s2" / "session.json"
     env = json.loads(path.read_text())
     env.update(finished_at=None, wall_seconds=None, status="running")
     write(path, env)
-    path = reports / "stage_observations" / "s2_s2.json"
+    path = reports / "03_sessions" / "observed" / "stages" / "s2_s2.json"
     row = json.loads(path.read_text())
     row["resources"]["ram"] = None
     write(path, row)
@@ -178,7 +178,7 @@ def test_runtime_mismatch_and_missing_member_are_not_hidden(corpus, monkeypatch)
     base, reports = corpus
     monkeypatch.setattr(bench, "load_config", lambda: {MEMBER: None, "24120010": None})
     monkeypatch.setattr(bench, "iter_assigned_ids", lambda: iter([(MEMBER, AID), ("24120010", "2508.07872")]))
-    path = reports / "stage_observations" / "arxiv_source.json"
+    path = reports / "03_sessions" / "observed" / "stages" / "arxiv_source.json"
     row = json.loads(path.read_text())
     row["commit"] = "f905c40a1ccdeca16d3243a3e43f1ee5345b723e"
     write(path, row)
@@ -192,10 +192,10 @@ def test_runtime_mismatch_and_missing_member_are_not_hidden(corpus, monkeypatch)
 
 def test_history_across_sessions_is_counted_once(corpus):
     base, reports = corpus
-    row = json.loads((reports / "stage_observations" / "arxiv_source.json").read_text())
+    row = json.loads((reports / "03_sessions" / "observed" / "stages" / "arxiv_source.json").read_text())
     row.update(session_id="resume-arxiv", observation_id="resume", started_at=at(50), finished_at=at(60))
-    write(reports / "stage_observations" / "resume.json", row)
-    write(reports / "session_envelopes" / "resume.json",
+    write(reports / "03_sessions" / "observed" / "stages" / "resume.json", row)
+    write(reports / "03_sessions" / "resume" / "session.json",
           {"session_id": "resume-arxiv", "stage": "arxiv", "mssv": MEMBER, "status": "finished",
            "started_at": at(50), "finished_at": at(60), "wall_seconds": 10})
     result, rows = bench.aggregate(base)
@@ -217,7 +217,7 @@ def test_retry_wait_is_inside_session_wall(corpus):
     row["configuration"].update(trigger_stage="s2_references", trigger_http_status=429, affected_ids=[AID])
     row["result"] = {"status": "waited", "retry_wait_seconds": 5, "provider_cooldown_seconds": 4,
                      "trigger_stage": "s2_references", "trigger_http_status": 429, "affected_ids": [AID]}
-    write(reports / "stage_observations" / "cooldown.json", row)
+    write(reports / "03_sessions" / "observed" / "stages" / "cooldown.json", row)
     result, rows = bench.aggregate(base)
     assert result["group"]["wall_seconds"] == 150
     assert result["group"]["paper_timings"]["papers"][0]["total_seconds"] == 16
@@ -226,7 +226,7 @@ def test_retry_wait_is_inside_session_wall(corpus):
 
 def test_invalid_json_does_not_discard_other_members(corpus):
     base, reports = corpus
-    (reports / "stage_observations" / "broken.json").write_text("{")
+    (reports / "03_sessions" / "observed" / "stages" / "broken.json").write_text("{")
     result, rows = bench.aggregate(base)
     assert result["status"] == "INCOMPLETE"
     assert len(rows) == 5
@@ -235,7 +235,7 @@ def test_invalid_json_does_not_discard_other_members(corpus):
 
 def test_index_exposes_missing_session(corpus):
     base, reports = corpus
-    write(reports / "phase_checkpoints" / "selection" / "session_index.json",
+    write(reports / "05_checkpoints" / "selection" / "session_index.json",
           {"sessions": [{"session_id": "lost", "stage": "arxiv"}]})
     result, rows = bench.aggregate(base)
     assert "indexed_session_evidence_missing" in next(r for r in rows if r["session_id"] == "lost")["flags"]
@@ -269,7 +269,7 @@ def test_logs_attach_http_wait_by_batch_and_interval(corpus):
     log = {"batch_id": "batch-1", "attempt_id": "attempt-2", "started_at": at(21),
            "ended_at": at(29), "wall_seconds": 8,
            "http_metrics": {"status": "collected", "total": {"wait_seconds": 2.5}}}
-    write(reports.parent / "logs" / "batch-1" / "attempts" / "attempt-2.json", log)
+    write(reports / "04_arxiv_batches" / "logs" / "batch-1" / "attempts" / "attempt-2.json", log)
     result, rows = bench.aggregate(base)
     arxiv = next(r for r in rows if r["phase"] == "arxiv")
     assert arxiv["http_wait_seconds"] == 2.5
@@ -279,9 +279,9 @@ def test_logs_attach_http_wait_by_batch_and_interval(corpus):
 
 def test_cold_needs_starting_state_and_first_indexed_session(corpus):
     base, reports = corpus
-    write(reports / "phase_checkpoints" / "selection" / "starting_state.json",
+    write(reports / "05_checkpoints" / "selection" / "starting_state.json",
           {"fingerprint": "selection", "starting_state_empty": True})
-    write(reports / "phase_checkpoints" / "selection" / "session_index.json",
+    write(reports / "05_checkpoints" / "selection" / "session_index.json",
           {"fingerprint": "selection", "sessions": [{"session_id": "arxiv", "stage": "arxiv"}]})
     _, rows = bench.aggregate(base)
     assert next(r for r in rows if r["phase"] == "arxiv")["execution_mode"] == "cold"
@@ -304,7 +304,7 @@ def test_missing_archive_size_does_not_reuse_per_version_payload(corpus):
 
 def test_malformed_record_structure_is_reported(corpus):
     base, reports = corpus
-    write(reports / "stage_observations" / "bad_shape.json",
+    write(reports / "03_sessions" / "observed" / "stages" / "bad_shape.json",
           {"session_id": "arxiv", "configuration": ["not", "an", "object"]})
     result, _ = bench.aggregate(base)
     assert result["errors"][0]["error"] == "invalid_record_shape"

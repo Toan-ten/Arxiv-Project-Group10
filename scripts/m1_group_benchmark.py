@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.m1.storage.layout import DriveLayout
 from src.id_ranges import iter_assigned_ids, load_config
 from src.session_evidence import summarize_discovery_timings, summarize_paper_timings
 
@@ -381,7 +382,7 @@ def rollup(sessions: list[dict], paper_ids: set[str]) -> dict:
 
 def output_sizes(base: Path, member: str, evidence: Evidence) -> dict:
     """Đếm official đầy đủ, và byte shard từ manifest; archive cần manifest riêng."""
-    manifests = sorted((base / member / "official" / member / "exports").glob("*/official/manifest.json"))
+    manifests = sorted(DriveLayout(base / member / "official" / member).tables.glob("*/official/manifest.json"))
     if len(manifests) != 1:
         return {"status": "INCOMPLETE", "reason": "missing_or_ambiguous_official_manifest",
                 "official_export_bytes": None, "source_archives_bytes": None,
@@ -426,12 +427,12 @@ def aggregate(base: Path) -> tuple[dict, list[dict]]:
     phase_ids: dict[str, set[str]] = {p: set() for p in PHASES}
     for member, assigned in expected.items():
         root = base / member / "evidence" / member
-        reports = root / "reports"
+        layout = DriveLayout(root)
         grouped: dict[str, dict] = {}
         errors_before = len(evidence.errors)
         modes, indexes = {}, []
         for name in ("starting_state.json", "session_index.json", "selection.json"):
-            for path in sorted((reports / "phase_checkpoints").glob(f"*/{name}")):
+            for path in sorted(layout.checkpoints.glob(f"*/{name}")):
                 value = evidence.read(path)
                 if value is None:
                     continue
@@ -442,9 +443,9 @@ def aggregate(base: Path) -> tuple[dict, list[dict]]:
                     indexes.extend(entries)
                     if entries:
                         modes.setdefault(value.get("fingerprint"), {})["first_session"] = entries[0].get("session_id")
-        for folder, kind in (("session_envelopes", "envelopes"), ("stage_observations", "rows")):
+        for pattern, kind in (("*/session.json", "envelopes"), ("*/stages/*.json", "rows")):
             seen = {}
-            for path in sorted((reports / folder).glob("*.json")):
+            for path in sorted(layout.sessions.glob(pattern)):
                 value = evidence.read(path)
                 if value is None:
                     continue
@@ -477,7 +478,7 @@ def aggregate(base: Path) -> tuple[dict, list[dict]]:
         # observation của batch tương ứng; không dùng mtime của bản copy.
         unassigned_logs = []
         seen_logs = set()
-        for path in sorted((root / "logs").rglob("*.json")):
+        for path in sorted(layout.arxiv_batch_logs.rglob("*.json")):
             value = evidence.read(path)
             if value is None:
                 continue

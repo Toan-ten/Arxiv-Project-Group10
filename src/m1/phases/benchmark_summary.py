@@ -36,12 +36,12 @@ def _load_phase_observations(runner: FastProductionRunner, phase_root: Path,
     observations = []
     envelopes = []
     for session_id in session_ids:
-        envelope_path = runner.reports_dir / "session_envelopes" / f"{session_id}.json"
-        if not envelope_path.is_file():
+        session_dir = runner.layout.session_dir(session_id)
+        if session_dir is None:
             envelopes.append({})
-        else:
-            envelopes.append(_read_json(envelope_path))
-        for path in sorted((runner.reports_dir / "stage_observations").glob(f"{session_id}_*.json")):
+            continue
+        envelopes.append(_read_json(session_dir / "session.json"))
+        for path in sorted((session_dir / "stages").glob("*.json")):
             row = _read_json(path)
             if row.get("session_id") != session_id:
                 raise M1PhaseError(f"Observation không khớp phiên: {path.name}")

@@ -35,7 +35,7 @@ def inputs(tmp_path, members=("1", "2")):
 
 
 def save(root, member="1", name="a", **updates):
-    path = root / member / "reports" / f"m1_validation_{name}.json"
+    path = root / member / "06_validation" / name / "validation_report.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(validation(member, **updates)))
     return path

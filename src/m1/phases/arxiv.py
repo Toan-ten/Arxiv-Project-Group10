@@ -134,7 +134,7 @@ def _kaggle_source_provenance_issue(
     ):
         return {"cohort": cohort, "issue": "required_kaggle_provenance_missing"}
 
-    preparation_path = runner.reports_dir / f"kaggle_preparation_{session_id}.json"
+    preparation_path = runner.layout.kaggle_preparation_report(session_id)
     try:
         preparation = _read_json(preparation_path)
         if (
@@ -148,7 +148,7 @@ def _kaggle_source_provenance_issue(
             raise ValueError("preparation evidence mismatch")
         index_path_text = preparation["index_path"]
         index_path = Path(index_path_text).expanduser()
-        index_root = runner.drive_root / "kaggle_indices"
+        index_root = runner.layout.kaggle_indices
         resolved_root = index_root.resolve()
         resolved_index = index_path.resolve(strict=True)
         if (
@@ -343,8 +343,8 @@ def run_m1_arxiv_member(
     )
     evidence_root = phase_root / "arxiv" / "kaggle_discrepancies"
     discrepancy_checkpoint_root = phase_root / "arxiv" / "kaggle_discrepancy_checkpoints"
-    kaggle_cache = drive.parent / "shared" / "kaggle_snapshot"
-    kaggle_index_root = drive / "kaggle_indices"
+    kaggle_cache = runner.layout.shared_kaggle_snapshot
+    kaggle_index_root = runner.layout.kaggle_indices
     prior_environment = {
         key: os.environ.get(key) for key in (
             "M1_KAGGLE_CANDIDATE_INDEX", "M1_KAGGLE_SNAPSHOT_PATH",
@@ -413,8 +413,9 @@ def run_m1_arxiv_member(
                     index_path = None
                     kaggle_evidence.update(status="unavailable", reason="candidate_index_failed",
                                            error_type=type(exc).__name__)
-            prep_path = runner.reports_dir / f"kaggle_preparation_{session_id}.json"
+            prep_path = runner.layout.kaggle_preparation_report(session_id)
             try:
+                prep_path.parent.mkdir(parents=True, exist_ok=True)
                 _atomic_json(prep_path, {"session_id": session_id, **kaggle_evidence})
             except OSError:
                 # Chỉ dùng Kaggle khi xuất xứ của dữ liệu đã được ghi bền vững.

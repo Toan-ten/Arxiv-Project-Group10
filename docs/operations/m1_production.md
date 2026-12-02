@@ -54,29 +54,42 @@ Notebook vận hành dùng SHA trong `M1_RUNTIME_COMMIT`. Xem [cấu hình runti
 
 Điểm khôi phục arXiv và S2 nằm trong thư mục riêng theo lô. Điểm khôi phục S2 lưu metadata, references thô, trạng thái phân trang, vị trí tiếp tục, lỗi và checksum. Khóa ghi theo thành viên ngăn hai môi trường cùng sửa một phạm vi. Điểm khôi phục không tương thích hoặc sai checksum được giữ để điều tra; chương trình không tự xóa để khởi tạo lại.
 
-Các đường dẫn chính được tính từ `drive_root` của thành viên:
+Mọi đường dẫn Drive do `src/m1/storage/layout.py` (`DriveLayout`) quyết định; code và script không tự ghép tên thư mục. Thư mục đánh số theo thứ tự luồng xử lý. `<phạm vi>` là `c<lô đầu>-<lô cuối>_<12 ký tự đầu fingerprint>`, ví dụ `c0151-0200_3f9a1c2b7d4e`.
 
 ```text
-<drive_root>/
-├── reports/
-│   ├── phase_checkpoints/<fingerprint>/
-│   │   ├── selection.json
-│   │   ├── starting_state.json
-│   │   ├── session_index.json
-│   │   ├── arxiv/cohort_NNNN.json
-│   │   └── s2/cohort_NNNN/
-│   │       ├── checkpoint.json
-│   │       └── papers/<folder_key>/
-│   │           ├── metadata.json
-│   │           ├── references.json
-│   │           └── quality.json
-│   ├── phase_locks/<mssv>.lock
-│   └── m1_validation_<mssv>_<fingerprint-prefix>.json
-└── exports/<fingerprint>/working/
-    ├── papers.parquet
-    ├── references.parquet
-    └── normalization_report.json
+<drive>/<MSSV>/
+├── README.md                          sinh tự động sau mỗi phiên: thư mục, archive, phiên gần nhất, bảng
+├── 00_inputs/
+│   ├── kaggle_indices/                chỉ mục ứng viên và venue Kaggle
+│   └── kaggle_preparation/<session_id>.json
+├── 01_archives/                       bàn giao cho M2 (tên tệp giữ nguyên)
+│   ├── cohort_NNNN_corpus.tar.gz
+│   ├── cohort_NNNN_corpus.tar.gz.sha256
+│   ├── cohort_NNNN_corpus.manifest.json
+│   └── cohort_NNNN_bbl_artifacts.tar.gz (+ .sha256, .manifest.json)
+├── 02_bbl_artifacts/bbl-exception-v1/<folder_key>/
+├── 03_sessions/<YYYYMMDD-HHMMSS>_<pha>_<8 ký tự cuối session_id>/
+│   ├── session.json                   trạng thái, mốc bắt đầu/kết thúc, thời lượng phiên
+│   └── stages/<NNNN>_<stage>_<id8>.json   đo từng stage (thời gian, RAM, disk, kết quả rút gọn)
+├── 04_arxiv_batches/
+│   ├── logs/cohort_NNNN/              batch.json, attempts/, measurements/ (để resume)
+│   └── experiments/cohort_NNNN_<YYYYMMDD-HHMMSS>/   intent/report/resources.json
+├── 05_checkpoints/<phạm vi>/
+│   ├── selection.json, starting_state.json, session_index.json
+│   ├── arxiv/cohort_NNNN.json
+│   └── s2/cohort_NNNN/checkpoint.json, papers/<folder_key>/{metadata,references,quality}.json
+├── 06_validation/<phạm vi>/
+│   ├── validation_report.json
+│   ├── bbl_handling.json
+│   └── derived_bibliography/
+├── 07_tables/<phạm vi>/
+│   ├── working/   papers.parquet, references.parquet, coverage.csv, normalization_report.json
+│   └── official/  data/ (shard), manifest.json, bản sao báo cáo
+└── .locks/                            phase_writer_<MSSV>.lock, khóa archive
+<drive>/shared/kaggle_snapshot/        snapshot Kaggle dùng chung cả nhóm
 ```
+
+Thư mục batch arXiv thường tên `cohort_NNNN`; khi cấu hình chạy khác lần trước (số lần thử, lịch sử phiên bản, làm mới discovery), batch mới có tên mô tả như `cohort_0151_attempts-6_history-on_s2-off` thay vì ghi đè. Bố cục này không đọc dữ liệu theo bố cục cũ (`reports/`, `logs/`, `archives/`, `exports/`); dữ liệu chạy bằng runtime trước `refactor/m1-structure` phải chạy lại hoặc đọc bằng runtime cũ.
 
 `WORKING_RESULT["output_dir"]` lưu đường dẫn của bảng làm việc do chuẩn hóa tạo ra. Khi có bảng, notebook đọc `papers.parquet`, in kích thước, tên cột và số giá trị thiếu, rồi hiển thị 20 dòng đầu. Phần xem mẫu chỉ đọc dữ liệu đã xuất.
 

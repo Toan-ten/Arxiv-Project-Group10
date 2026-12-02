@@ -27,7 +27,7 @@ from src.benchmark_runner import aggregate_batch
 
 audit = aggregate_batch(
     "data/pilot/corpus", batch_id="pilot-3-v1", log_root="logs/batches",
-    bbl_artifact_root="data/pilot/reports/derived_bibliography/bbl-exception-v1",
+    bbl_artifact_root="data/pilot/02_bbl_artifacts/bbl-exception-v1",
 )
 print(audit["status"], audit["issues"], audit["data_coverage"])
 ```
@@ -68,7 +68,7 @@ Mỗi paper được đọc bằng các API Storage. Adapter đối chiếu meta
 và manifest qua `_sync()` trên bản sao trong RAM, không gọi `resume()` hoặc commit.
 Lần nộp có trạng thái kết thúc được kiểm bằng `should_skip_version()`, gồm danh sách tệp, SHA-256,
 bytes, trạng thái TeX và chỉ mục/bằng chứng `.bbl` ngoài corpus. Truyền
-`bbl_artifact_root` trỏ tới `reports/derived_bibliography/bbl-exception-v1` khi
+`bbl_artifact_root` trỏ tới `02_bbl_artifacts/bbl-exception-v1` khi
 đọc corpus có chính sách `.bbl`. Nếu thiếu root cho checkpoint cần artifact,
 paper được ghi `checkpoint_status=unverified`, tăng
 `unverified_checkpoints`, và tạo issue `bbl_artifact_root_unconfigured`; nó không

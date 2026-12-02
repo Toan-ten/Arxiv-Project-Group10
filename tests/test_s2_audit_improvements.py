@@ -80,15 +80,18 @@ def test_shutdown_does_not_wait_for_stuck_final_disk_or_accept_late_samples(tmp_
 
 
 def test_observation_closes_even_when_cleanup_is_interrupted(tmp_path, monkeypatch):
-    runner = SimpleNamespace(corpus_dir=tmp_path / "corpus", scratch_dir=tmp_path / "scratch",
-                             reports_dir=tmp_path / "reports")
+    from src.m1.storage.layout import DriveLayout
+    from src.session_evidence import start_session_envelope
+    layout = DriveLayout(tmp_path / "drive" / "24120260")
+    runner = SimpleNamespace(corpus_dir=tmp_path / "corpus", scratch_dir=tmp_path / "scratch", layout=layout)
+    start_session_envelope(layout.sessions, "test", "s2")
     def interrupt(self):
         self._stop.set()
         raise KeyboardInterrupt
     monkeypatch.setattr(ResourceSampler, "stop", interrupt)
     with pytest.raises(KeyboardInterrupt):
         observe_stage(runner, "s2", 151, lambda: {"status": "partial"}, session_id="test")
-    record = json.loads(next((runner.reports_dir / "stage_observations").glob("*.json")).read_text())
+    record = json.loads(next(layout.sessions.glob("*/stages/*.json")).read_text())
     assert record["execution_status"] == "returned"
     assert record["result"]["status"] == "partial"
     assert record["cleanup_status"] == "interrupted" and record["finished_at"]

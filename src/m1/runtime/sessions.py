@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from src.benchmark_metrics import ResourceSampler
+from src.m1.storage.layout import DriveLayout, session_folder_name, write_member_readme
 from src.storage import _atomic_json
 
 
@@ -50,15 +51,20 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def start_session_envelope(report_root: str | Path, session_id: str) -> Path:
-    """Persist a session start so abrupt termination remains visible as incomplete."""
-    root = Path(report_root) / "session_envelopes"
-    root.mkdir(parents=True, exist_ok=True)
-    path = root / f"{session_id}.json"
-    if path.exists():
+def start_session_envelope(sessions_root: str | Path, session_id: str, stage: str) -> Path:
+    """Persist a session start so abrupt termination remains visible as incomplete.
+
+    Mỗi phiên có thư mục riêng ``<YYYYMMDD-HHMMSS>_<pha>_<id8>/`` chứa ``session.json``
+    và ``stages/`` (observation từng stage).
+    """
+    started_at = _now()
+    directory = Path(sessions_root) / session_folder_name(started_at, stage, session_id)
+    if directory.exists():
         raise ValueError("session envelope already exists; create a new session id")
-    _atomic_json(path, dict(schema_version=1, session_id=session_id, started_at=_now(),
-                            finished_at=None, wall_seconds=None, status="running"))
+    (directory / "stages").mkdir(parents=True)
+    path = directory / "session.json"
+    _atomic_json(path, dict(schema_version=1, session_id=session_id, started_at=started_at,
+                            finished_at=None, wall_seconds=None, status="running", stage=stage))
     return path
 
 
@@ -87,6 +93,11 @@ def finish_session_envelope(path: str | Path, *, started_monotonic: float,
         raise ValueError("session envelope is not running")
     value.update(finished_at=_now(), wall_seconds=max(0.0, clock() - started_monotonic), status="finished")
     _atomic_json(path, value)
+    # <root>/03_sessions/<phiên>/session.json → cập nhật README của thành viên.
+    try:
+        write_member_readme(DriveLayout(path.resolve().parents[2]))
+    except OSError:
+        pass  # README chỉ để đọc nhanh; không làm hỏng phiên đã ghi xong.
     return value
 
 
@@ -102,16 +113,19 @@ def observe_stage(runner: Any, stage: str, cohort: int, operation: Callable[[], 
     drive_root = getattr(runner, "drive_root", None)
     if drive_root is not None:
         drive_root = Path(drive_root).resolve()
-        candidates.extend([drive_root, drive_root.parent / "shared" / "kaggle_snapshot"])
+        candidates.extend([drive_root, runner.layout.shared_kaggle_snapshot])
     for candidate in candidates:
         candidate = Path(candidate).resolve()
         if all(not candidate.is_relative_to(root) and not root.is_relative_to(candidate) for root in roots):
             roots.append(candidate)
     sampler = ResourceSampler(runner.corpus_dir, disk_roots=roots)
-    destination = runner.reports_dir / "stage_observations"
+    session_dir = runner.layout.session_dir(session_id)
+    if session_dir is None:
+        raise ValueError("session must be started before observing a stage")
+    destination = session_dir / "stages"
     destination.mkdir(parents=True, exist_ok=True)
     observation_id = uuid.uuid4().hex
-    target = destination / f"{session_id}_{cohort:04d}_{stage}_{observation_id}.json"
+    target = destination / f"{cohort:04d}_{stage}_{observation_id[-8:]}.json"
     try:
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
     except (OSError, subprocess.CalledProcessError):

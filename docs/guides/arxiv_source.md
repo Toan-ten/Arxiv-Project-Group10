@@ -65,7 +65,7 @@ print(result)
 ## Chính sách BBL trong quy trình tải mã nguồn
 
 `download_source()` nhận `bbl_artifact_dir`; pipeline M1 cấu hình
-`reports/derived_bibliography/bbl-exception-v1`, nằm ngoài corpus. Khi archive
+`02_bbl_artifacts/bbl-exception-v1`, nằm ngoài corpus. Khi archive
 không chứa `.bbl`, không cần thư mục artifact. Khi có `.bbl`, thiếu cấu hình hoặc
 không ghi được artifact sẽ chặn việc lưu lần nộp và trả `storage_error`.
 

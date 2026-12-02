@@ -7,13 +7,11 @@ from contextlib import ExitStack
 from unittest.mock import patch
 
 import pytest
-from m1_refactor_fixture import baseline_module
 
 from src import arxiv_client, batch, benchmark_runner, m1_phases, semantic_scholar
 from src.fast_production import FastProductionRunner
 
 
-@pytest.mark.parametrize("implementation", ["baseline", "current"])
 @pytest.mark.parametrize(
     "status,durable,budget,limit,expected_calls,deferred",
     [
@@ -25,9 +23,9 @@ from src.fast_production import FastProductionRunner
     ],
 )
 def test_arxiv_policy_preserves_stop_and_resume_boundaries(
-    tmp_path, implementation, status, durable, budget, limit, expected_calls, deferred,
+    tmp_path, status, durable, budget, limit, expected_calls, deferred,
 ):
-    phases = baseline_module() if implementation == "baseline" else m1_phases
+    phases = m1_phases
     member = "24120260"
     selection = phases.build_member_selection(member, 1)
     identifier = selection["pairs"][0][1]
@@ -37,8 +35,8 @@ def test_arxiv_policy_preserves_stop_and_resume_boundaries(
     snapshot = tmp_path / "snapshot.json"
     snapshot.write_bytes(b"offline Kaggle snapshot")
     snapshot_sha = hashlib.sha256(snapshot.read_bytes()).hexdigest()
-    index = drive / "kaggle_indices" / "fixture.json"
-    index.parent.mkdir()
+    index = drive / "00_inputs" / "kaggle_indices" / "fixture.json"
+    index.parent.mkdir(parents=True)
     index.write_text(json.dumps({"snapshot_sha256": snapshot_sha}), encoding="utf-8")
     reason = {"type": "http_policy", "stage": "discovery", "http_status": status,
               "arxiv_id": identifier}
@@ -93,7 +91,7 @@ def test_arxiv_policy_preserves_stop_and_resume_boundaries(
     s2.assert_not_called()
     assert len(calls) == expected_calls
     assert result["m1_complete"] is False
-    assert not list((drive / "reports" / "phase_locks").glob("*.lock"))
+    assert not list((drive / ".locks").glob("phase_writer_*.lock"))
     if expected_calls == 2:
         assert result["stopped"] is False
         assert result["auto_resume_429"]["resume_attempts"] == 1
