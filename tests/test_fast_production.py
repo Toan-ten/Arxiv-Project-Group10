@@ -1320,7 +1320,10 @@ shutil.rmtree(target2)
         text = "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
         workflow = (repo_root / "src" / "m1_workflow.py").read_text(encoding="utf-8")
         phases = phase_implementation_source(repo_root)
-        self.assertEqual(len(list((repo_root / "notebooks").glob("*.ipynb"))), 1)
+        self.assertEqual(
+            {path.name for path in (repo_root / "notebooks").glob("*.ipynb")},
+            {notebook_path.name, "m1_param_experiments.ipynb"},
+        )
         for member in load_config():
             self.assertEqual(len(member_cohort_range(member)), 50)
         for stage in ("run_m1_arxiv_member", "run_m1_s2_member", "run_m1_validation_member",

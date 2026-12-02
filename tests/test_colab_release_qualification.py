@@ -34,9 +34,10 @@ class TestUnifiedNotebookContract(unittest.TestCase):
         self.code = ["".join(cell["source"]) for cell in self.cells if cell["cell_type"] == "code"]
         self.text = "\n".join("".join(cell["source"]) for cell in self.cells)
 
-    def test_only_one_operational_notebook_remains(self):
+    def test_only_operational_and_parameter_notebooks_remain(self):
         paths = sorted((self.root / "notebooks").glob("*.ipynb"))
-        self.assertEqual(paths, [self.path])
+        experiment = self.root / "notebooks" / "m1_param_experiments.ipynb"
+        self.assertEqual(paths, sorted([self.path, experiment]))
 
     def test_removed_runner_has_no_documentation_references(self):
         self.assertFalse((self.root / "scripts" / "m1_production.py").exists())
