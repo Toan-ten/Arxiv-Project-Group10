@@ -14,7 +14,7 @@ import tempfile
 from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
 
-from src.arxiv_source import SOURCE_URL
+from src.m1.arxiv.source import SOURCE_URL
 from src.id_ranges import ConfigError, arxiv_id_to_folder_key, load_config
 
 from src.m1.storage.contract import (  # noqa: F401
@@ -721,7 +721,7 @@ class CorpusStorage:
             has_tex = any(PurePosixPath(x).suffix.lower() == ".tex" for x in files)
             _require(has_tex == (record["status"] == "success"), "Source status contradicts TeX files")
             _require(bool(files) or not destination.exists(), "Unexpected empty version directory")
-            from src.bbl_handling import validate_bbl_source_policy
+            from src.m1.archive.bbl import validate_bbl_source_policy
 
             validate_bbl_source_policy(
                 destination,
@@ -790,7 +790,7 @@ class CorpusStorage:
             value = result.get(field)
             _require(value is None or type(value) is int and value >= 0, f"Invalid {field}")
         if status == "withdrawn_version":
-            from src.withdrawal_evidence import confirmed_withdrawal
+            from src.m1.validation.withdrawal_evidence import confirmed_withdrawal
             evidence = result.get("withdrawal_evidence")
             detail = evidence.get("details") if isinstance(evidence, dict) else None
             _require(isinstance(evidence, dict)
@@ -838,7 +838,7 @@ class CorpusStorage:
                  and record["http_status"] == 404, "Only an unresolved source 404 can be reconciled")
         destination = self._path(mssv, arxiv_id, version)
         _require(not destination.exists(), "Withdrawn version has an existing source directory")
-        from src.withdrawal_classifier import classify_version_outcome
+        from src.m1.validation.withdrawal_classifier import classify_version_outcome
 
         classification = classify_version_outcome(
             arxiv_id, version, http_status=404,
@@ -878,7 +878,7 @@ class CorpusStorage:
                 record.update(status="interrupted", error=dict(
                     stage="source", type="interrupted", message="Previous session did not commit a result"))
             if record["status"] == "withdrawn_version":
-                from src.withdrawal_evidence import confirmed_withdrawal
+                from src.m1.validation.withdrawal_evidence import confirmed_withdrawal
 
                 evidence = record.get("withdrawal_evidence")
                 details = evidence.get("details") if isinstance(evidence, dict) else None
@@ -961,10 +961,10 @@ class CorpusStorage:
 
     def audit_paper(self, mssv, arxiv_id):
         """Perform comprehensive storage contract and data integrity audit on a paper."""
-        from src.storage_integrity import audit_paper_integrity
+        from src.m1.validation.paper import audit_paper_integrity
         return audit_paper_integrity(self, mssv, arxiv_id)
 
     def audit_cohort(self, pairs, *, cohort_number=None):
         """Perform comprehensive storage contract and data integrity audit on a cohort or paper list."""
-        from src.storage_integrity import audit_cohort_integrity
+        from src.m1.validation.cohort import audit_cohort_integrity
         return audit_cohort_integrity(self, pairs, cohort_number=cohort_number)

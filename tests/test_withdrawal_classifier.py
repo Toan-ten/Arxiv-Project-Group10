@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 import unittest
 
-from src.withdrawal_classifier import classify_version_outcome
+from src.m1.validation.withdrawal_classifier import classify_version_outcome
 
 
 class TestWithdrawalClassifier(unittest.TestCase):

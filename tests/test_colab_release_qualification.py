@@ -19,10 +19,11 @@ import unittest
 
 from m1_source_contract import phase_implementation_source
 
-from src.fast_production import FastProductionRunner, member_cohort_range
+from src.m1.runtime.cohort import member_cohort_range
+from src.m1.runtime.cohort_runner import FastProductionRunner
 from src.id_ranges import load_config
-from src.storage import CorpusStorage, arxiv_id_to_folder_key
-from src.storage_integrity import audit_paper_integrity
+from src.m1.storage.corpus import CorpusStorage, arxiv_id_to_folder_key
+from src.m1.validation.paper import audit_paper_integrity
 
 
 class TestUnifiedNotebookContract(unittest.TestCase):
@@ -556,7 +557,7 @@ class TestCheckpointInterruptionAndResume(unittest.TestCase):
         child_code = f"""
 import sys, time, json, hashlib
 from pathlib import Path
-from src.fast_production import FastProductionRunner
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 runner = FastProductionRunner({repr(str(local_p))}, {repr(str(drive_p))}, retry_429=False)
 p1 = runner.corpus_dir / "2508-07872"

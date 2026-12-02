@@ -9,15 +9,16 @@ from unittest.mock import patch
 
 import pytest
 
-from src.export import export_to_parquet
-from src.arxiv_source import extract_source
-from src.fast_production import FastProductionRunner, RestoreRollbackError
-from src.session_evidence import summarize_discovery_timings, summarize_paper_timings
+from src.m1.tables.export import export_to_parquet
+from src.m1.arxiv.source import extract_source
+from src.m1.archive.errors import RestoreRollbackError
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.runtime.sessions import summarize_discovery_timings, summarize_paper_timings
 
 
 def test_interrupted_batch_propagates_reason(tmp_path):
     runner = FastProductionRunner(tmp_path / "local", tmp_path / "drive")
-    with patch("src.benchmark_runner.run_benchmark", return_value={"batch_status": "interrupted"}), \
+    with patch("src.m1.runtime.measured_run.run_benchmark", return_value={"batch_status": "interrupted"}), \
          patch.object(runner, "_archive_cohort"):
         result = runner.run_cohort(1, max_ids=1)
     assert result["fast_runner"]["stopped"]
@@ -26,7 +27,7 @@ def test_interrupted_batch_propagates_reason(tmp_path):
 
 def test_keyboard_interrupt_from_runner_propagates_reason(tmp_path):
     runner = FastProductionRunner(tmp_path / "local", tmp_path / "drive")
-    with patch("src.benchmark_runner.run_benchmark", side_effect=KeyboardInterrupt), \
+    with patch("src.m1.runtime.measured_run.run_benchmark", side_effect=KeyboardInterrupt), \
          patch.object(runner, "_archive_cohort"):
         result = runner.run_cohort(1, max_ids=1)
     assert result["fast_runner"]["stop_reason"]["type"] == "interrupted"
@@ -50,7 +51,7 @@ def test_failed_publish_and_rollback_preserves_backup(tmp_path):
             raise OSError("injected failure")
         return real_replace(src, dst)
 
-    with patch("src.fast_production.os.replace", side_effect=fail_after_backup):
+    with patch("src.m1.archive.restore.os.replace", side_effect=fail_after_backup):
         with pytest.raises(RestoreRollbackError, match="original paper preserved at") as error:
             runner._safe_replace_paper(source, target)
     backup = Path(str(error.value).split(" at ", 1)[1])
@@ -78,7 +79,7 @@ def test_restore_cleans_backup_after_success_or_successful_rollback(tmp_path, fa
             raise OSError("publish failed")
         return real_replace(src, dst)
 
-    with patch("src.fast_production.os.replace", side_effect=replace):
+    with patch("src.m1.archive.restore.os.replace", side_effect=replace):
         assert runner._safe_replace_paper(source, target) is not fail_publish
     assert (target / "data.tex").read_bytes() == (b"old" if fail_publish else b"new")
     assert not list(tmp_path.glob(".backup-*"))

@@ -7,8 +7,10 @@ from unittest.mock import patch
 
 import test_pipeline as fx
 from pipeline_fixture import PipelineFixture as _Fixtures
-from src import arxiv_history as history, batch, s2_integration
-from src.storage import StorageError
+from src.m1.arxiv import history
+from src.m1.runtime import batch
+from src.m1.s2 import integration as s2_integration
+from src.m1.storage.corpus import StorageError
 
 PAIR, DATE = fx.PAIR, fx.DATE
 DATES = [DATE, "2025-02-13T10:00:00Z", "2025-02-14T11:00:00Z"]
@@ -259,7 +261,7 @@ class HistoryTests(unittest.TestCase):
         self.seed(versions=3)
         before = self.snapshot()
         self.queue_history()
-        from src import storage
+        from src.m1.storage import corpus as storage
         with patch.object(storage.os, 'replace', side_effect=OSError('fixture write failure')):
             with self.assertRaises(OSError):
                 self.fetch()

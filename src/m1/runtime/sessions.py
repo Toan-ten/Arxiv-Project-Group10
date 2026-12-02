@@ -12,10 +12,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from src.benchmark_metrics import ResourceSampler
+from src.m1.runtime.resources import ResourceSampler
 from src.m1.runtime.provenance import environment, runtime_commit, runtime_dirty, runtime_record
 from src.m1.storage.layout import DriveLayout, session_folder_name, write_member_readme
-from src.storage import _atomic_json
+from src.m1.storage.corpus import _atomic_json
 
 
 class SessionBudget:
@@ -792,7 +792,7 @@ def fingerprint_complete_corpus(store: Any, pairs: list[tuple[str, str]]) -> str
     coverage cannot accidentally qualify for a performance comparison.
     """
     import hashlib
-    from src.storage_integrity import audit_paper_integrity
+    from src.m1.validation.paper import audit_paper_integrity
 
     normalized_pairs = [tuple(pair) for pair in pairs]
     if not normalized_pairs or len(set(normalized_pairs)) != len(normalized_pairs):

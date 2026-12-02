@@ -11,10 +11,14 @@ from unittest.mock import Mock
 import pytest
 
 from src.m1.config import M1Config
-from src import m1_phases, s2_batch, s2_integration, semantic_scholar as s2
-from src.fast_production import FastProductionRunner
-from src.m1_phase_modules import s2_evidence, s2_phase
-from src.storage import StorageError
+from src import m1_phases
+from src.m1.s2 import batch as s2_batch
+from src.m1.s2 import integration as s2_integration
+from src.m1.s2 import client as s2
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.phases import s2_evidence
+from src.m1.phases import s2 as s2_phase
+from src.m1.storage.corpus import StorageError
 from test_s2_batch_optimization import batch_paper, fetch, transport  # noqa: F401
 from test_semantic_scholar import Response, identifiers, paper
 

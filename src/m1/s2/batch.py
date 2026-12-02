@@ -12,7 +12,7 @@ import json
 from typing import Callable
 from urllib.parse import urlencode
 
-from src import semantic_scholar as s2
+from src.m1.s2 import client as s2
 
 PAPER_REFERENCE_FIELDS = tuple(
     field for field in s2.REFERENCE_FIELDS

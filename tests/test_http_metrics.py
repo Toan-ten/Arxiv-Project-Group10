@@ -6,7 +6,11 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from src import http_metrics as metrics, semantic_scholar as s2, batch, benchmark_runner, s2_integration
+from src.m1.runtime import http_metrics as metrics
+from src.m1.s2 import client as s2
+from src.m1.runtime import batch
+from src.m1.runtime import measured_run as benchmark_runner
+from src.m1.s2 import integration as s2_integration
 import test_semantic_scholar as fx
 from pipeline_fixture import PipelineFixture
 from test_semantic_scholar_references import page, reference

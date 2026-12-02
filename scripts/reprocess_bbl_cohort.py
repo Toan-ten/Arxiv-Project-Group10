@@ -11,15 +11,13 @@ from pathlib import Path, PurePosixPath
 import tarfile
 import tempfile
 
-from src.bbl_handling import BBL_POLICY_VERSION, apply_bbl_source_policy
-from src.fast_production import (
-    FastProductionRunner,
-    audit_cohort_archive_payload,
-    cohort_pairs,
-    verify_cohort_handoff,
-)
-from src.storage import _atomic_json, arxiv_id_to_folder_key
-from src.storage_integrity import audit_cohort_integrity
+from src.m1.archive.bbl import BBL_POLICY_VERSION, apply_bbl_source_policy
+from src.m1.archive.handoff import verify_cohort_handoff
+from src.m1.archive.inventory import audit_cohort_archive_payload
+from src.m1.runtime.cohort import cohort_pairs
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.storage.corpus import _atomic_json, arxiv_id_to_folder_key
+from src.m1.validation.cohort import audit_cohort_integrity
 
 
 def _sha256(path: Path) -> str:

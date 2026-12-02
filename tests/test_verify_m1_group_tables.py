@@ -6,7 +6,7 @@ import json
 import pytest
 
 from scripts import verify_m1_group_tables as verifier
-from src.m1_tables import TABLES_CONTRACT, write_table_shards
+from src.m1.tables.projection import TABLES_CONTRACT, write_table_shards
 
 FIRST_IDS = {"24120010": "2508.07872", "24120035": "2507.16659",
              "24120232": "2502.08235", "24120260": "2501.02642"}

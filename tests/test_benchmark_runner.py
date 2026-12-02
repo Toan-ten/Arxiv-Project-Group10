@@ -6,7 +6,10 @@ import unittest
 from unittest.mock import patch
 
 import test_pipeline as fixtures
-from src import batch, benchmark, benchmark_runner as runner, pipeline
+from src.m1.runtime import batch
+from src.m1.runtime import benchmark
+from src.m1.runtime import measured_run as runner
+from src.m1.runtime import paper_pipeline as pipeline
 
 PAIR, OTHER, THIRD = fixtures.PAIR, fixtures.OTHER, fixtures.THIRD
 Response, TEX = fixtures.Response, fixtures.TEX

@@ -13,8 +13,10 @@ from datetime import datetime, timezone
 from typing import Callable
 from uuid import uuid4
 
-from src import arxiv_client, pipeline, http_metrics
-from src.storage import CorpusStorage, _atomic_json, _pairs
+from src.m1.arxiv import client as arxiv_client
+from src.m1.runtime import paper_pipeline as pipeline
+from src.m1.runtime import http_metrics
+from src.m1.storage.corpus import CorpusStorage, _atomic_json, _pairs
 
 
 class BatchError(ValueError):

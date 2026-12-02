@@ -31,8 +31,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from src.id_ranges import iter_assigned_ids  # noqa: E402
-from src.m1_tables import (TABLES_CONTRACT, file_sha256, schema_for,  # noqa: E402
-                           validate_tables)
+from src.m1.tables.projection import TABLES_CONTRACT, file_sha256, schema_for, validate_tables
 
 EXPECTED_MEMBERS = ("24120010", "24120035", "24120232", "24120260")
 TABLES = ("papers", "references")

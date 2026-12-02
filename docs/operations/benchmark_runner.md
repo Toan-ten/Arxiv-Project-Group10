@@ -1,6 +1,6 @@
 # Bộ đo hiệu năng và các chỉ số v2
 
-Module `src.benchmark_runner` nối bộ điều phối lô với `benchmark_pipeline()` của
+Module `src.m1.runtime.measured_run` nối bộ điều phối lô với `benchmark_pipeline()` của
 lớp đo nền. Adapter không đổi engine đo, contract v2, HTTP, cách chọn
 pilot, checkpoint/resume hoặc hai callback tiến độ của Pipeline.
 
@@ -23,7 +23,7 @@ source để kiểm tra checksum, không khôi phục hay sửa checkpoint.
 Ví dụ **chỉ đọc kết quả đã có**, không chạy lại pilot:
 
 ```python
-from src.benchmark_runner import aggregate_batch
+from src.m1.runtime.measured_run import aggregate_batch
 
 audit = aggregate_batch(
     "data/pilot/corpus", batch_id="pilot-3-v1", log_root="logs/batches",

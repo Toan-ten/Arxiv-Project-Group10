@@ -22,7 +22,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from src.withdrawal_evidence import confirmed_withdrawal
+from src.m1.validation.withdrawal_evidence import confirmed_withdrawal
 
 
 WITHDRAWAL_PATTERN = re.compile(

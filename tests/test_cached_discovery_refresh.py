@@ -3,7 +3,8 @@ from unittest.mock import patch
 import json
 import test_pipeline as fx
 from pipeline_fixture import PipelineFixture, PAIR
-from src import arxiv_discovery, pipeline
+from src.m1.arxiv import discovery as arxiv_discovery
+from src.m1.runtime import paper_pipeline as pipeline
 
 
 class TestCachedRefresh(PipelineFixture):
@@ -83,7 +84,7 @@ class TestCachedRefresh(PipelineFixture):
         self.assertEqual(store.read_references(*PAIR)['status'],'not_attempted')
 
     def test_refresh_refuses_submission_date_conflict(self):
-        from src.storage import StorageError
+        from src.m1.storage.corpus import StorageError
         self.arxiv_success(); self.run_on()
         before=self.snapshot()
         fresh=arxiv_discovery.parse_arxiv_response(fx.atom(versions=2), *PAIR)
@@ -93,7 +94,7 @@ class TestCachedRefresh(PipelineFixture):
         self.assertEqual(self.snapshot(),before)
 
     def test_refuses_lost_or_mismatched_versions(self):
-        from src.storage import StorageError
+        from src.m1.storage.corpus import StorageError
         self.arxiv_success(); self.run_on()
         store=self.store(); before=self.snapshot()
         fresh=arxiv_discovery.parse_arxiv_response(fx.atom(versions=2), *PAIR)

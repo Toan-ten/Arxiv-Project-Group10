@@ -20,12 +20,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from src.fast_production import (
-    FastProductionRunner,
-    cohort_pairs,
-    member_cohort_range,
-    verify_cohort_handoff,
-)
+from src.m1.archive.handoff import verify_cohort_handoff
+from src.m1.runtime.cohort import cohort_pairs, member_cohort_range
+from src.m1.runtime.cohort_runner import FastProductionRunner
 from src.m1.phases.arxiv import (
     _auto_resume_429_policy,
     _durable_discovery_429_checkpoint,
@@ -89,7 +86,7 @@ from src.m1.phases.s2 import (
     _s2_provider_cooldown_seconds,
 )
 from src.m1.phases.s2 import run_m1_s2_member as _run_m1_s2_member_impl
-from src.session_evidence import (
+from src.m1.runtime.sessions import (
     SessionBudget,
     annotate_session_envelope,
     finish_session_envelope,
@@ -99,12 +96,7 @@ from src.session_evidence import (
 from dataclasses import replace
 
 from src.m1.config import M1Config
-from src.storage import (
-    IntegrityError,
-    StorageError,
-    _atomic_json,
-    arxiv_id_to_folder_key,
-)
+from src.m1.storage.corpus import IntegrityError, StorageError, _atomic_json, arxiv_id_to_folder_key
 
 
 def run_m1_arxiv_member(

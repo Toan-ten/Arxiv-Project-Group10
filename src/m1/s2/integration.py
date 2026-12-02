@@ -7,7 +7,7 @@ import copy
 import json
 from datetime import datetime, timezone
 
-from src import semantic_scholar as s2
+from src.m1.s2 import client as s2
 from src.m1.storage.contract import StorageError
 
 
@@ -121,7 +121,7 @@ def metadata_result(result, identifier):
         _require(http != 429 or status == "rate_limited", "rate_limit_status")
     fallback = result.get("batch_fallback")
     if fallback is not None:
-        from src.s2_batch import _snapshot
+        from src.m1.s2.batch import _snapshot
         _require(status == "found" and isinstance(fallback, dict)
                  and type(fallback.get("references_present")) is bool,
                  "batch_fallback_shape")
@@ -198,7 +198,7 @@ def references_evidence(value, identifier, *, for_resume=False):
     _require(isinstance(value, dict) and value.get("arxiv_id") == identifier
              and value.get("contract_version") == 2, "reference_identity")
     # Bộ đọc Storage đã kiểm tra cấu trúc; bước này cũng kiểm tra response vừa nhận.
-    from src.storage import CorpusStorage
+    from src.m1.storage.corpus import CorpusStorage
     validator = object.__new__(CorpusStorage)
     validator.paper_path = lambda *_: None
     validator._references(value, "", identifier)

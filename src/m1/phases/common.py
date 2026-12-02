@@ -5,7 +5,7 @@ import hashlib
 import json
 from typing import Any
 
-from src.fast_production import cohort_pairs, member_cohort_range
+from src.m1.runtime.cohort import cohort_pairs, member_cohort_range
 
 PHASE_SCHEMA_VERSION = 1
 

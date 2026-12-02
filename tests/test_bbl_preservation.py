@@ -6,10 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src import arxiv_source as source
-from src.fast_production import FastProductionRunner
-from src.storage import CorpusStorage
-from src.storage_integrity import audit_version_integrity
+from src.m1.arxiv import source
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.storage.corpus import CorpusStorage
+from src.m1.validation.version import audit_version_integrity
 
 
 class TestBblPreservation(unittest.TestCase):

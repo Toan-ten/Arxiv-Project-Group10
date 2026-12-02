@@ -9,9 +9,12 @@ from urllib.error import HTTPError
 import pytest
 
 from src.m1.config import M1Config
-from src import m1_phases, s2_batch, s2_integration, semantic_scholar as s2
-from src.fast_production import FastProductionRunner
-from src.m1_phase_modules import s2_phase
+from src import m1_phases
+from src.m1.s2 import batch as s2_batch
+from src.m1.s2 import integration as s2_integration
+from src.m1.s2 import client as s2
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.phases import s2 as s2_phase
 from test_semantic_scholar import Response, http_error, identifiers, paper
 
 

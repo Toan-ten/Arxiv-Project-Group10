@@ -1,6 +1,6 @@
 # Kết nối Semantic Scholar
 
-`src.semantic_scholar` dùng thư viện chuẩn Python để gọi
+`src.m1.s2.client` dùng thư viện chuẩn Python để gọi
 `POST /graph/v1/paper/batch` và lấy references qua endpoint phân trang.
 Import module không gửi request hoặc ghi corpus. Pipeline và storage xử lý kết
 quả qua [lớp tích hợp Semantic Scholar](s2_integration.md). Notebook M1 luôn
@@ -27,7 +27,7 @@ suy ra ownership/MSSV. Caller có thể ghép kết quả theo vị trí với m
 Ví dụ sau gọi API thật nếu được chạy. Dùng phạm vi nhỏ và khóa API được cấp cho người vận hành:
 
 ```python
-from src.semantic_scholar import RateLimiter, fetch_metadata
+from src.m1.s2.client import RateLimiter, fetch_metadata
 
 # Dùng lại cùng bộ giới hạn cho mọi tác vụ S2 trong tiến trình.
 s2_limiter = RateLimiter(min_interval=1.0)
@@ -288,7 +288,7 @@ hỗ trợ, lặp hoặc cấu hình sai bị từ chối trước request; khô
 Ví dụ sau gọi mạng nếu được chạy:
 
 ```python
-from src.semantic_scholar import RateLimiter, fetch_metadata, fetch_references
+from src.m1.s2.client import RateLimiter, fetch_metadata, fetch_references
 
 s2_limiter = RateLimiter(min_interval=1.0)  # Điều chỉnh theo quyền truy cập.
 # Dùng cùng s2_limiter cho metadata và references.

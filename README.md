@@ -88,7 +88,7 @@ Kết thúc thu thập S2 và khớp `referenceCount` là hai kết quả riêng
 
 ### Bảng `papers` và `references`
 
-Hai bảng được chiếu theo hợp đồng `m1-tables-v3` (`src/m1_tables.py`): ngày dạng `YYYY-MM-DD` (UTC), văn bản đã gộp khoảng trắng, khóa `NOT NULL`, `venue` lấy từ `journal-ref` Kaggle rồi tới Semantic Scholar (giải mã HTML và bỏ tên máy chủ preprint). Kiểm định và chuẩn hóa hợp nhất metadata S2 trong bộ nhớ, không sửa corpus.
+Hai bảng được chiếu theo hợp đồng `m1-tables-v3` (`src/m1/tables/projection.py`): ngày dạng `YYYY-MM-DD` (UTC), văn bản đã gộp khoảng trắng, khóa `NOT NULL`, `venue` lấy từ `journal-ref` Kaggle rồi tới Semantic Scholar (giải mã HTML và bỏ tên máy chủ preprint). Kiểm định và chuẩn hóa hợp nhất metadata S2 trong bộ nhớ, không sửa corpus.
 
 1. `run_m1_validation_member()` ghi báo cáo `m1-validation-v2` gồm trạng thái từng bài, `ready_for_m3`, `source_exceptions` và `evidence_fingerprint`.
 2. `run_m1_normalization_member()` tạo bảng làm việc, `coverage.csv` và `normalization_report.json`. Lô S2 chưa hoàn tất được liệt kê, không bị bỏ qua.
@@ -129,7 +129,7 @@ src/         API công khai, các pha M1 và mô-đun xử lý nền
 tests/       Kiểm thử ngoại tuyến
 ```
 
-Notebook nhập các API từ `src.m1_workflow`. Module này xuất lại các điểm vào của `src.m1_phases`; phần xử lý nằm trong `src/m1_phase_modules/`. Hàm tuần tự `run_m1_member()` dùng cùng chiến lược S2 và chính sách tiếp tục 429 như notebook.
+Notebook nhập các API từ `src.m1_workflow`. Module này xuất lại các điểm vào của `src.m1_phases`; phần xử lý nằm trong `src/m1/phases/`. Hàm tuần tự `run_m1_member()` dùng cùng chiến lược S2 và chính sách tiếp tục 429 như notebook.
 
 Xem [hướng dẫn vận hành Colab](docs/guides/colab.md), [quy trình M1](docs/operations/m1_production.md) và [kiến trúc các pha M1](docs/architecture/repository-structure.md).
 

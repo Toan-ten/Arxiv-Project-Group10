@@ -6,10 +6,11 @@ import json
 from pathlib import Path
 from typing import Callable
 
-from src.fast_production import FastProductionRunner, cohort_pairs
+from src.m1.runtime.cohort import cohort_pairs
+from src.m1.runtime.cohort_runner import FastProductionRunner
 from src.m1.storage.layout import DriveLayout
-from src.session_evidence import SessionBudget, finish_session_envelope, observe_stage
-from src.storage import _atomic_json
+from src.m1.runtime.sessions import SessionBudget, finish_session_envelope, observe_stage
+from src.m1.storage.corpus import _atomic_json
 from src.m1.config import M1Config
 from .arxiv import _kaggle_source_provenance_issue, _source_state_manifest
 from .benchmark_summary import _member_benchmark_summary
@@ -59,7 +60,7 @@ def _evidence_fingerprint(runner: FastProductionRunner, phase_root: Path, select
 
 def _source_exception(manifest: dict | None) -> dict | None:
     """Mô tả bài ``source_incomplete`` chỉ còn lỗi vĩnh viễn; ``None`` nếu còn thử được."""
-    from src.storage import SOURCE_EXTRACTION_POLICY, TERMINAL
+    from src.m1.storage.corpus import SOURCE_EXTRACTION_POLICY, TERMINAL
     versions = (manifest or {}).get("versions") or {}
     failed = {name: record for name, record in versions.items() if record.get("status") not in TERMINAL}
     if not failed:
@@ -92,7 +93,7 @@ def _paper_validation_row(runner: FastProductionRunner, member: str, aid: str,
     ``corpus_metadata_status`` giữ trạng thái ghi trong corpus (thường là
     ``partial`` vì pha S2 không ghi ngược) để đối chiếu.
     """
-    from src import s2_integration
+    from src.m1.s2 import integration as s2_integration
     source_status, manifest = _validate_source_paper(runner, member, aid)
     corpus_status, effective_status, missing = "missing", "missing", None
     try:
@@ -126,7 +127,7 @@ def _status_counts(papers: dict) -> dict:
 
 
 def _validate_source_paper(runner: FastProductionRunner, mssv: str, arxiv_id: str):
-    from src.storage_integrity import audit_paper_integrity
+    from src.m1.validation.paper import audit_paper_integrity
     try:
         integrity = audit_paper_integrity(runner.store, mssv, arxiv_id)
         manifest = runner.store.read_manifest(mssv, arxiv_id)
@@ -141,7 +142,7 @@ def _validate_source_paper(runner: FastProductionRunner, mssv: str, arxiv_id: st
 
 def _verify_source_archive(runner: FastProductionRunner, cohort: int) -> dict:
     """Verify archive accounting for validation without requiring an M1 handoff state."""
-    from src.storage_integrity import _inspect_path, _read_bytes_safely
+    from src.m1.storage.safe_io import _inspect_path, _read_bytes_safely
 
     archive = runner.archives_dir / f"cohort_{cohort:04d}_corpus.tar.gz"
     manifest_path = archive.with_name(archive.name.replace(".tar.gz", ".manifest.json"))
@@ -194,7 +195,7 @@ def run_m1_validation_member(mssv: str, *, drive_root: str | Path,
     """Inspect arXiv and S2 checkpoints and write a report without merging or exporting."""
     config = config or M1Config()
     budget_seconds = config.session_budget_seconds
-    from src.storage_integrity import audit_cohort_integrity
+    from src.m1.validation.cohort import audit_cohort_integrity
     selection = build_member_selection(mssv, cohort_limit)
     drive, local = Path(drive_root).expanduser().resolve(), Path(local_root).expanduser().resolve()
     runner = runner_factory(local_root=local, drive_root=drive)
@@ -418,7 +419,7 @@ def _kaggle_snapshot_path(drive: Path) -> tuple[Path | None, str | None]:
 
 def _load_venues(drive: Path, selection: dict) -> tuple[dict, dict]:
     """``journal-ref`` theo ID từ snapshot Kaggle; không có snapshot thì báo rõ."""
-    from src.kaggle_candidates import reuse_or_build_venue_index
+    from src.m1.arxiv.kaggle_candidates import reuse_or_build_venue_index
     snapshot, sha = _kaggle_snapshot_path(drive)
     if snapshot is None:
         return {}, {"status": "unavailable", "reason": "kaggle_snapshot_missing"}
@@ -445,8 +446,13 @@ def _build_member_tables(runner: FastProductionRunner, selection: dict, evidence
     thái source nằm trong sổ độ phủ. ID không tồn tại hoặc không đọc được bị
     loại kèm lý do.
     """
-    from src import s2_integration
-    from src.m1_tables import paper_row, reference_rows, select_venue, text_needs_cleaning
+    from src.m1.s2 import integration as s2_integration
+    from src.m1.tables.projection import (
+        paper_row,
+        reference_rows,
+        select_venue,
+        text_needs_cleaning,
+    )
     papers, references, coverage, conflicts = [], [], [], []
     cleaned = {"title": 0, "ref_title": 0}
     venue_sources: dict[str, int] = {}
@@ -511,13 +517,13 @@ def run_m1_normalization_member(mssv: str, *, drive_root: str | Path,
                                 local_root: str | Path, output_dir: str | Path | None = None,
                                 cohort_limit: int | None = None) -> dict:
     """Create explicitly labeled working M1 tables from separate arXiv and S2 evidence."""
-    from src.export import export_to_parquet
-    from src.m1_tables import TABLES_CONTRACT, file_sha256, validate_tables
+    from src.m1.tables.export import export_to_parquet
+    from src.m1.tables.projection import TABLES_CONTRACT, file_sha256, validate_tables
     selection = build_member_selection(mssv, cohort_limit)
     drive, local = Path(drive_root).expanduser().resolve(), Path(local_root).expanduser().resolve()
     runner = FastProductionRunner(local_root=local, drive_root=drive)
     phase_root = _persist_selection(drive, selection)
-    from src.bbl_handling import audit_bbl_sources
+    from src.m1.archive.bbl import audit_bbl_sources
     print(f"[M1/chuẩn hóa] Bắt đầu: {selection['expected_count']} ID.")
     print("[M1/chuẩn hóa] Kiểm tra chính sách BBL và tạo artifact thư mục dẫn xuất.")
     bbl_report = audit_bbl_sources(
@@ -599,8 +605,8 @@ def run_m1_official_export_member(mssv: str, *, drive_root: str | Path,
     """Publish official M1 tables only when every assigned paper passes validation."""
     import pyarrow.parquet as pq
     import shutil
-    from src.export import validate_exported_tables
-    from src.m1_tables import TABLES_CONTRACT, write_table_shards
+    from src.m1.tables.export import validate_exported_tables
+    from src.m1.tables.projection import TABLES_CONTRACT, write_table_shards
     selection = build_member_selection(mssv, cohort_limit)
     validation = run_m1_validation_member(mssv, drive_root=drive_root, local_root=local_root, cohort_limit=cohort_limit)
     normalized = run_m1_normalization_member(mssv, drive_root=drive_root, local_root=local_root,

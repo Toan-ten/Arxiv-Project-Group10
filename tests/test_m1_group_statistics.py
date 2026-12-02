@@ -5,7 +5,7 @@ import json
 import pytest
 
 from scripts import m1_group_statistics as stats
-from src.m1_tables import write_table, write_table_shards
+from src.m1.tables.projection import write_table, write_table_shards
 
 
 def dump(path, value):

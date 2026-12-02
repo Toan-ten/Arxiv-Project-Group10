@@ -7,7 +7,7 @@ from src.m1.storage.layout import (
     selection_label,
     session_folder_name,
 )
-from src.session_evidence import finish_session_envelope, start_session_envelope
+from src.m1.runtime.sessions import finish_session_envelope, start_session_envelope
 
 SELECTION = {"cohorts": [151, 152, 153], "fingerprint": "0c44ee61c6a1" + "f" * 52}
 

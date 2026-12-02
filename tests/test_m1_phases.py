@@ -10,9 +10,11 @@ from unittest.mock import patch
 
 from src.m1.config import M1Config
 from src.m1.storage.layout import DriveLayout
-from src import m1_phases, semantic_scholar
-from src.fast_production import FastProductionRunner, cohort_pairs
-from src.storage import _atomic_json
+from src import m1_phases
+from src.m1.s2 import client as semantic_scholar
+from src.m1.runtime.cohort import cohort_pairs
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.storage.corpus import _atomic_json
 
 
 MSSV = "24120260"
@@ -511,7 +513,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
 
     def test_validation_first_run_initializes_missing_progress_report(self):
         from types import SimpleNamespace
-        from src.m1_phase_modules import audit_phase
+        from src.m1.phases import audit as audit_phase
 
         with (
             patch.object(audit_phase, "_source_state_manifest", return_value={}),
@@ -522,7 +524,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
             patch.object(audit_phase, "_member_benchmark_summary", return_value={}),
             patch.object(FastProductionRunner, "restore_cohort", return_value=100),
             patch(
-                "src.storage_integrity.audit_cohort_integrity",
+                "src.m1.validation.cohort.audit_cohort_integrity",
                 return_value=SimpleNamespace(to_dict=lambda: {"status": "ok"}),
             ),
         ):
@@ -539,7 +541,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
         self.assertEqual(result["completed_cohorts"], [self.cohort])
 
     def test_validation_accepts_source_verified_archive_without_m1_handoff(self):
-        from src.m1_phase_modules.audit_phase import _verify_source_archive
+        from src.m1.phases.audit import _verify_source_archive
 
         runner = FastProductionRunner(local_root=self.local, drive_root=self.drive)
         archive = runner.archives_dir / f"cohort_{self.cohort:04d}_corpus.tar.gz"
@@ -592,8 +594,8 @@ class TestArxivAndAuditGates(unittest.TestCase):
             patch.object(FastProductionRunner, "count_source_completed_papers", return_value=100),
             patch.object(m1_phases, "_mark_archive_arxiv_only"),
             patch.object(semantic_scholar, "fetch_metadata", side_effect=AssertionError("S2 must stay separate")),
-            patch("src.kaggle_candidates.prepare_snapshot", return_value=prepared),
-            patch("src.kaggle_candidates.reuse_or_build_index", return_value=indexed),
+            patch("src.m1.arxiv.kaggle_candidates.prepare_snapshot", return_value=prepared),
+            patch("src.m1.arxiv.kaggle_candidates.reuse_or_build_index", return_value=indexed),
         ):
             result = m1_phases.run_m1_arxiv_member(
                 MSSV,
@@ -622,7 +624,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
 
     def test_arxiv_stops_without_discovery_when_required_kaggle_snapshot_is_unavailable(self):
         with (
-            patch("src.kaggle_candidates.prepare_snapshot", return_value={
+            patch("src.m1.arxiv.kaggle_candidates.prepare_snapshot", return_value={
                 "status": "fallback", "reason": "kaggle_download_failed",
             }),
             patch.object(FastProductionRunner, "run_cohort") as run_cohort,

@@ -5,7 +5,7 @@ truy vấn **một ID gốc**, không có hậu tố `vN`. Hàm chỉ phân tíc
 không thực hiện HTTP. MSSV và ID yêu cầu luôn được giữ trong kết quả.
 
 ```python
-from src.arxiv_discovery import parse_arxiv_response
+from src.m1.arxiv.discovery import parse_arxiv_response
 
 xml = '''<feed xmlns="http://www.w3.org/2005/Atom">
   <entry>

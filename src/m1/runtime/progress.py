@@ -7,7 +7,7 @@ import re
 from typing import Any, Dict
 
 from src.m1.runtime.cohort import cohort_pairs
-from src.storage import arxiv_id_to_folder_key
+from src.m1.storage.corpus import arxiv_id_to_folder_key
 from src.m1.storage.safe_io import _inspect_path, _read_bytes_safely
 
 
@@ -19,7 +19,7 @@ class CohortProgressMixin:
 
     def _reset_recoverable_archive_conflicts(self, number: int) -> int:
         """Reset versions previously marked unsafe_archive due to duplicate non-TeX/non-Bib files."""
-        from src.storage import arxiv_id_to_folder_key
+        from src.m1.storage.corpus import arxiv_id_to_folder_key
         reset_count = 0
         for mssv, arxiv_id in cohort_pairs(number):
             folder_key = arxiv_id_to_folder_key(arxiv_id)
@@ -67,14 +67,14 @@ class CohortProgressMixin:
         import os
         import re
         import stat
-        from src.storage import (
+        from src.m1.storage.corpus import (
             CONTRACT_VERSION,
             DISCOVERY_STATES,
             PAPER_STATES,
             TERMINAL,
             arxiv_id_to_folder_key,
         )
-        from src.storage_integrity import audit_version_integrity
+        from src.m1.validation.version import audit_version_integrity
 
         done = 0
         try:
@@ -190,8 +190,8 @@ class CohortProgressMixin:
                 "is_cohort_complete": bool,
             }
         """
-        from src.storage_integrity import audit_paper_integrity
-        from src.storage import arxiv_id_to_folder_key
+        from src.m1.validation.paper import audit_paper_integrity
+        from src.m1.storage.corpus import arxiv_id_to_folder_key
 
         pairs = cohort_pairs(number)
         found_m1_complete = 0

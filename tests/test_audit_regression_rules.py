@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from src.withdrawal_evidence import confirmed_withdrawal
-from src.archive_validation import validate_archive_sidecars
+from src.m1.validation.withdrawal_evidence import confirmed_withdrawal
+from src.m1.archive.sidecars import validate_archive_sidecars
 
 
 def official(arxiv_id="2501.02724", version="v2"):

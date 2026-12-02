@@ -28,7 +28,7 @@ Payload được ghi theo từng khối vào file tạm, có giới hạn kích 
 `extract_source(source_path, destination)` chỉ xử lý file có sẵn, không gọi mạng:
 
 ```python
-from src.arxiv_source import extract_source
+from src.m1.arxiv.source import extract_source
 
 result = extract_source("sources/sample.tar.gz", "corpus/2502.09992/v1")
 print(result)

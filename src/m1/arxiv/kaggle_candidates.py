@@ -16,7 +16,7 @@ import time
 from datetime import date, datetime, timezone
 from typing import Iterable
 
-from src.kaggle_discovery import _parse_iso_date
+from src.m1.arxiv.kaggle_discovery import _parse_iso_date
 from src.m1.arxiv.dates import _calendar_day_utc
 from src.m1.storage.contract import _atomic_json
 
@@ -302,7 +302,7 @@ def apply_verified_history(store, mssv: str, arxiv_id: str, candidate: dict,
     The caller must supply freshly validated arXiv discovery; this function
     checks existing metadata for consistency before changing anything.
     """
-    from src import arxiv_history
+    from src.m1.arxiv import history as arxiv_history
     if provenance.get('provenance_policy') != 'm1-kaggle-reconcile-v2':
         return False
     meta = store.read_metadata(mssv, arxiv_id)
@@ -638,7 +638,7 @@ def compare_candidate_to_discovery(candidate: dict | None, discovery: dict) -> d
 def persist_discrepancy_evidence(evidence: dict, *, evidence_root: str | Path,
                                  checkpoint_root: str | Path, session_id: str) -> dict:
     """Write immutable per-session JSON evidence and an atomic latest-ID pointer."""
-    from src.storage import _atomic_json
+    from src.m1.storage.corpus import _atomic_json
 
     identifier = evidence.get('arxiv_id')
     if not isinstance(identifier, str) or not identifier or not re.fullmatch(r'[A-Za-z0-9./-]+', identifier):
@@ -759,7 +759,7 @@ def validate_discrepancy_checkpoints(checkpoint_root: str | Path,
     root.mkdir(parents=True, exist_ok=True)
     if evidence_root is not None:
         evidence_base = Path(evidence_root)
-        from src.storage import _atomic_json
+        from src.m1.storage.corpus import _atomic_json
         for directory in sorted(evidence_base.iterdir()) if evidence_base.exists() else []:
             if not directory.is_dir():
                 continue

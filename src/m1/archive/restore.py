@@ -13,7 +13,7 @@ from typing import Optional
 from src.m1.archive.errors import RestoreRollbackError
 from src.m1.archive.inventory import audit_cohort_archive_payload
 from src.m1.runtime.cohort import cohort_pairs
-from src.storage import arxiv_id_to_folder_key
+from src.m1.storage.corpus import arxiv_id_to_folder_key
 from src.m1.storage.safe_io import _inspect_path, _read_bytes_safely
 
 
@@ -67,7 +67,7 @@ class CohortRestoreMixin:
                     except Exception:
                         return False
             if isinstance(ver_info, dict) and ver_info.get("bbl_policy") is not None:
-                from src.bbl_handling import validate_bbl_source_policy
+                from src.m1.archive.bbl import validate_bbl_source_policy
 
                 try:
                     validate_bbl_source_policy(
@@ -161,9 +161,9 @@ class CohortRestoreMixin:
         Returns the count of restored paper folders.
         """
         restored = 0
-        from src.storage import arxiv_id_to_folder_key
+        from src.m1.storage.corpus import arxiv_id_to_folder_key
         if require_manifest or require_handoff:
-            from src.archive_validation import validate_archive_sidecars
+            from src.m1.archive.sidecars import validate_archive_sidecars
             validate_archive_sidecars(
                 self.archives_dir / f"cohort_{number:04d}_corpus.tar.gz",
                 number, require_complete=True,

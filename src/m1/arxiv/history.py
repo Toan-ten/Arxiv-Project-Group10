@@ -10,8 +10,9 @@ import re
 from urllib.parse import parse_qs, urlencode, urlsplit
 import xml.etree.ElementTree as ET
 
-from src import arxiv_client, s2_integration
-from src.arxiv_discovery import ID_PATTERN, _entry_id
+from src.m1.arxiv import client as arxiv_client
+from src.m1.s2 import integration as s2_integration
+from src.m1.arxiv.discovery import ID_PATTERN, _entry_id
 from src.m1.storage.contract import StorageError, TERMINAL
 
 ATOM = "{http://www.w3.org/2005/Atom}"

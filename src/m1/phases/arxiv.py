@@ -9,14 +9,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from src.fast_production import FastProductionRunner, cohort_pairs
-from src.session_evidence import (
+from src.m1.runtime.cohort import cohort_pairs
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.runtime.sessions import (
     SessionBudget,
     annotate_session_envelope,
     finish_session_envelope,
     observe_stage,
 )
-from src.storage import IntegrityError, StorageError, _atomic_json
+from src.m1.storage.corpus import IntegrityError, StorageError, _atomic_json
 
 from src.m1.config import M1Config
 from .checkpoint import (
@@ -227,7 +228,7 @@ def _durable_discovery_429_checkpoint(
 ) -> bool:
     """Require the exact 429 attempt, valid paper checkpoint and archive."""
     from src.m1.runtime import measured_run
-    from src.archive_validation import validate_archive_sidecars
+    from src.m1.archive.sidecars import validate_archive_sidecars
 
     try:
         _, history = measured_run._load(
@@ -286,7 +287,8 @@ def _durable_discovery_429_checkpoint(
 
 def _provider_cooldown_from_logs(runner: FastProductionRunner) -> tuple[float, str | None]:
     """Return a still-active server Retry-After deadline, if one was recorded."""
-    from src import arxiv_client, batch
+    from src.m1.arxiv import client as arxiv_client
+    from src.m1.runtime import batch
 
     try:
         batch.check_arxiv_cooldown(runner.logs_dir)
@@ -335,7 +337,7 @@ def run_m1_arxiv_member(
     budget = SessionBudget(budget_seconds)
     session_id, envelope, started = _session_start(runner, selection, "arxiv", config)
     phase_root = _persist_selection(drive, selection)
-    from src.kaggle_candidates import (
+    from src.m1.arxiv.kaggle_candidates import (
         file_sha256,
         prepare_snapshot,
         reuse_or_build_index,

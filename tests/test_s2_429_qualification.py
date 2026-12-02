@@ -14,9 +14,11 @@ import unittest
 from unittest.mock import Mock, patch
 from typing import Tuple
 
-from src import s2_integration as adapter, semantic_scholar as s2
-from src.fast_production import FastProductionRunner, cohort_pairs
-from src.storage import arxiv_id_to_folder_key
+from src.m1.s2 import integration as adapter
+from src.m1.s2 import client as s2
+from src.m1.runtime.cohort import cohort_pairs
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.storage.corpus import arxiv_id_to_folder_key
 
 import test_pipeline as fx
 

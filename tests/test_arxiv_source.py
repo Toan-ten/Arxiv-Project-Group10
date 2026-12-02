@@ -17,9 +17,9 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError, URLError
 
-from src import arxiv_client as client
-from src import arxiv_source as source
-from src.bbl_handling import validate_bbl_source_policy
+from src.m1.arxiv import client
+from src.m1.arxiv import source
+from src.m1.archive.bbl import validate_bbl_source_policy
 
 
 MSSV = "24120232"
@@ -672,7 +672,8 @@ class SourceDownloadTests(unittest.TestCase):
         self.assertEqual(self.opener.open.call_count, 2)
 
     def test_range_continuation_records_http_metrics_and_request_log(self):
-        from src import arxiv_client, http_metrics
+        from src.m1.arxiv import client as arxiv_client
+        from src.m1.runtime import http_metrics
         full_body = tar_bytes([("main.tex", TEX)])
         split_at = len(full_body) // 2
         part1 = FakeResponse(full_body[:split_at], content_type="application/gzip", length=len(full_body))
@@ -724,7 +725,7 @@ class SourceDownloadTests(unittest.TestCase):
         self.assertEqual(self.opener.open.call_count, 4)
 
     def test_range_request_wait_budget_exhaustion(self):
-        from src import arxiv_client
+        from src.m1.arxiv import client as arxiv_client
         full_body = tar_bytes([("main.tex", TEX)])
         split_at = len(full_body) // 2
         part1 = FakeResponse(full_body[:split_at], content_type="application/gzip", length=len(full_body))

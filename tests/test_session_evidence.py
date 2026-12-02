@@ -6,12 +6,12 @@ from unittest.mock import patch
 
 import pytest
 
-from src.session_evidence import SessionBudget, observe_stage, fingerprint_complete_corpus
+from src.m1.runtime.sessions import SessionBudget, observe_stage, fingerprint_complete_corpus
 
 
 def make_runner(tmp_path, session_id='test'):
     from src.m1.storage.layout import DriveLayout
-    from src.session_evidence import start_session_envelope
+    from src.m1.runtime.sessions import start_session_envelope
     layout = DriveLayout(tmp_path / 'drive' / '24120260')
     runner = SimpleNamespace(corpus_dir=tmp_path / 'corpus', scratch_dir=tmp_path / 'scratch', layout=layout)
     runner.corpus_dir.mkdir()
@@ -51,7 +51,7 @@ def test_observation_persists_exception_without_exception_message(tmp_path):
 
 
 def test_summarize_rejects_overlap_missing_and_duplicates():
-    from src.session_evidence import summarize_observations
+    from src.m1.runtime.sessions import summarize_observations
     row = dict(observation_id='one', started_at='2026-01-01T00:00:00+00:00',
                finished_at='2026-01-01T00:00:10+00:00', wall_seconds=8.0,
                execution_status='returned')
@@ -65,7 +65,7 @@ def test_summarize_rejects_overlap_missing_and_duplicates():
 
 
 def test_workflow_summary_refuses_missing_stages_and_compares_matching_scope():
-    from src.session_evidence import summarize_workflow, compare_workflows
+    from src.m1.runtime.sessions import summarize_workflow, compare_workflows
     resource={'ram': {'status':'collected','sample_count':2,'sum_sample_bytes':30,'sampled_peak_bytes':20},
               'disk': {'status':'collected','sampled_peak_bytes':50}}
     row={'observation_id':'a','stage':'source','cohort':151,
@@ -95,7 +95,7 @@ def test_session_budget_uses_soft_deadline_at_paper_boundaries():
 
 
 def test_session_envelope_persists_total_wall_and_detects_abrupt_run(tmp_path):
-    from src.session_evidence import finish_session_envelope, start_session_envelope
+    from src.m1.runtime.sessions import finish_session_envelope, start_session_envelope
     from src.m1.storage.layout import DriveLayout
     layout = DriveLayout(tmp_path / "24120260")
     path = start_session_envelope(layout.sessions, "closed00aa", "arxiv")
@@ -123,7 +123,7 @@ def test_complete_corpus_signature_includes_verified_not_found_ids():
     valid_not_found = SimpleNamespace(
         status="valid", is_m1_complete=False, has_integrity_failure=False,
     )
-    with patch("src.storage_integrity.audit_paper_integrity", return_value=valid_not_found):
+    with patch("src.m1.validation.paper.audit_paper_integrity", return_value=valid_not_found):
         signature = fingerprint_complete_corpus(store, [("24120260", "2501.02642")])
     assert isinstance(signature, str) and len(signature) == 64
 
@@ -141,12 +141,12 @@ def test_complete_corpus_signature_rejects_unresolved_and_invalid_ids():
         status="invalid", is_m1_complete=False, has_integrity_failure=True,
     )
     for audit in (unresolved, invalid):
-        with patch("src.storage_integrity.audit_paper_integrity", return_value=audit):
+        with patch("src.m1.validation.paper.audit_paper_integrity", return_value=audit):
             assert fingerprint_complete_corpus(store, [("24120260", "2501.02642")]) is None
 
 
 def test_group_observation_rollup_requires_stage_coverage_and_separates_session_gaps():
-    from src.session_evidence import aggregate_group_observations
+    from src.m1.runtime.sessions import aggregate_group_observations
     resource = {"ram": {"status": "collected", "sample_count": 1,
                         "sum_sample_bytes": 10, "sampled_peak_bytes": 10},
                 "disk": {"status": "collected", "sampled_peak_bytes": 20}}
@@ -179,7 +179,7 @@ def test_group_observation_rollup_requires_stage_coverage_and_separates_session_
 
 
 def test_group_observation_rollup_rejects_unfinished_session_envelope():
-    from src.session_evidence import aggregate_group_observations
+    from src.m1.runtime.sessions import aggregate_group_observations
     result = aggregate_group_observations([], members=[], cohorts_by_member={}, session_envelopes=[{}])
     assert result["status"] == "incomplete"
     assert result["end_to_end_wall_seconds"] is None

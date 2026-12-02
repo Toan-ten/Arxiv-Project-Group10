@@ -4,8 +4,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
-from src.fast_production import cohort_pairs
-from src.storage import arxiv_id_to_folder_key
+from src.m1.runtime.cohort import cohort_pairs
+from src.m1.storage.corpus import arxiv_id_to_folder_key
 
 from .checkpoint import (
     _ensure_directory,
@@ -87,7 +87,7 @@ def _evidence_file(cohort_root: Path, arxiv_id: str, kind: str) -> tuple[Path, s
 
 
 def _read_s2_paper(manifest: dict, cohort_root: Path, arxiv_id: str) -> tuple[dict | None, dict | None]:
-    from src import s2_integration
+    from src.m1.s2 import integration as s2_integration
 
     record = manifest["papers"][arxiv_id]
     metadata_result = None
@@ -121,7 +121,7 @@ def _read_s2_paper(manifest: dict, cohort_root: Path, arxiv_id: str) -> tuple[di
 
 
 def _quality_payload(manifest: dict, cohort_root: Path, arxiv_id: str) -> dict:
-    from src.s2_quality import assess_references
+    from src.m1.s2.quality import assess_references
 
     inputs, values = {}, {}
     for kind, key in (("metadata", "result"), ("references", "snapshot")):
@@ -201,7 +201,7 @@ def _reconcile_identity_conflict(manifest: dict, cohort_root: Path, arxiv_id: st
     References tải trước đó qua ``ARXIV:<id>`` thuộc bản ghi S2 của công trình
     khác; bản cũ được chuyển vào ``history`` chứ không bị xóa.
     """
-    from src import s2_integration
+    from src.m1.s2 import integration as s2_integration
 
     if not isinstance(metadata_result, dict) or "identity_conflict" not in metadata_result:
         return references_result
@@ -228,7 +228,7 @@ def _save_cached_evidence(manifest: dict, cohort_root: Path, arxiv_id: str,
 
 
 def _validate_s2_cohort(phase_root: Path, selection: dict, cohort: int) -> tuple[dict, dict[str, tuple[dict, dict]]]:
-    from src import s2_integration
+    from src.m1.s2 import integration as s2_integration
 
     cohort_root, checkpoint_path = _cohort_s2_paths(phase_root, cohort)
     manifest = _load_s2_manifest(checkpoint_path, selection, cohort)

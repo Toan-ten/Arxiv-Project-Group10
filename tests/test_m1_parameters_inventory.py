@@ -172,3 +172,32 @@ def test_every_m1config_field_has_one_inventory_row_at_its_declaration():
         assert lines[int(line) - 1].lstrip().startswith(f"{field}:"), name
     assert not any(name.startswith(("s2_phase.S2_DEFAULTS", "notebook.run_m1_")) for name in inventory)
     assert defaults.s2.reference_strategy == "batch_m1"
+
+
+# Tên ngữ nghĩa: dòng nguồn không chứa nguyên văn tên tham số hay giá trị mặc định
+# (ví dụ khóa ``Lock()``, ``random.uniform``, ``1024 * 1024``). Đã duyệt tay từng dòng.
+SEMANTIC_LOCATION_ROWS = {
+    "arxiv.concurrent_connections", "arxiv.backoff_jitter", "arxiv.default_exponential_schedule",
+    "arxiv.single_response_bytes", "bbl.read_chunk", "sampler.join_grace",
+    "fast.scratch_selection", "fast.effective_max_attempts", "kaggle.hash_chunk",
+    "kaggle.progress_hash_chunk", "kaggle.progress_hash_threshold", "checkpoint.hash_chunk",
+    "s2.concurrent_connections", "s2.backoff_jitter",
+}
+
+
+def test_every_inventory_location_points_at_its_parameter():
+    """Bắt lỗi số dòng trôi sau khi sửa mã: vị trí phải chỉ đúng dòng khai báo/dùng."""
+    _, rows = read_csv("m1_parameters.csv")
+    cache, drifted = {}, []
+    for row in rows:
+        path, line_number = row["location"].rsplit(":", 1)
+        lines = cache.setdefault(path, (ROOT / path).read_text(encoding="utf-8").splitlines())
+        index = int(line_number) - 1
+        line = lines[index] if 0 <= index < len(lines) else ""
+        default = row["default"].split(" ")[0]
+        if (row["name"].rsplit(".", 1)[-1] in line
+                or default.replace("_", "") in line.replace("_", "")
+                or row["name"] in SEMANTIC_LOCATION_ROWS):
+            continue
+        drifted.append(f"{row['name']} @ {row['location']}: {line.strip()[:60]}")
+    assert drifted == []

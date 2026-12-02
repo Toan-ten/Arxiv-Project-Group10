@@ -15,7 +15,7 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.id_ranges import iter_assigned_ids
-from src.m1_tables import TABLES_CONTRACT, validate_tables
+from src.m1.tables.projection import TABLES_CONTRACT, validate_tables
 
 RUNTIME_COMMIT = "54e13ad6ef806546e8c720341c5d502f3f306f35"
 TABLES = ("papers", "references")

@@ -9,8 +9,8 @@ from http.client import IncompleteRead
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
-from src import arxiv_client
-from src.arxiv_discovery import ID_PATTERN
+from src.m1.arxiv import client as arxiv_client
+from src.m1.arxiv.discovery import ID_PATTERN
 
 
 SOURCE_URL = "https://export.arxiv.org/src/"
@@ -238,7 +238,7 @@ def extract_source(
                 match = ID_PATTERN.fullmatch(versioned_id)
                 if match is None or match.group("version") is None:
                     raise SourceError("invalid_response", "Invalid version identity for BBL filtering")
-                from src.bbl_handling import BblConversionError, apply_bbl_source_policy
+                from src.m1.archive.bbl import BblConversionError, apply_bbl_source_policy
 
                 try:
                     files, bbl_policy = apply_bbl_source_policy(

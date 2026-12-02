@@ -31,7 +31,8 @@ from urllib.parse import urlsplit
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src import s2_batch, semantic_scholar as s2
+from src.m1.s2 import batch as s2_batch
+from src.m1.s2 import client as s2
 from src.m1.config import M1Config
 
 # Lấy chính default của cấu hình production, không sao chép chính sách trong script.

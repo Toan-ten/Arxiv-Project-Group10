@@ -7,9 +7,10 @@ from unittest.mock import patch
 
 import test_arxiv_client as cf
 import test_pipeline as fx
-from src import arxiv_client as client, batch
-from src.storage import CorpusStorage
-from src.pipeline import PipelineStopped
+from src.m1.arxiv import client
+from src.m1.runtime import batch
+from src.m1.storage.corpus import CorpusStorage
+from src.m1.runtime.paper_pipeline import PipelineStopped
 
 class TransportAuditTests(unittest.TestCase):
     setUp = cf.ArxivClientTests.setUp

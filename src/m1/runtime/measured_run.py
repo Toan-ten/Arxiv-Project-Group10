@@ -1,5 +1,5 @@
 """Lượt chạy production có đo đạc: chạy Batch thật, ghi attempt bất biến, tổng hợp.
-Đây là đường production mà ``FastProductionRunner.run_cohort`` gọi (tên cũ ``src.benchmark_runner``).
+Đây là đường production mà ``FastProductionRunner.run_cohort`` gọi.
 Single writer only. aggregate_batch is read-only; run_benchmark invokes the
 real Batch (and therefore real HTTP unless the caller supplies offline fakes).
 """
@@ -14,10 +14,14 @@ import re
 from typing import Callable
 from uuid import uuid4
 
-from src import arxiv_client, batch, benchmark, pipeline, http_metrics
-from src.benchmark_metrics import sampling_config, timing_summary
+from src.m1.arxiv import client as arxiv_client
+from src.m1.runtime import batch
+from src.m1.runtime import benchmark
+from src.m1.runtime import paper_pipeline as pipeline
+from src.m1.runtime import http_metrics
+from src.m1.runtime.resources import sampling_config, timing_summary
 from src.m1.storage.contract import StorageError, TERMINAL, DISCOVERY_STATES, SOURCE_ERRORS, _atomic_json
-from src.storage import CorpusStorage
+from src.m1.storage.corpus import CorpusStorage
 
 
 class BenchmarkError(ValueError):
@@ -465,7 +469,7 @@ def _bbl_artifact_versions_required(manifest):
     structurally plausible current policy here; malformed policies continue
     through normal validation and are reported as invalid evidence.
     """
-    from src.bbl_handling import BBL_POLICY_VERSION
+    from src.m1.archive.bbl import BBL_POLICY_VERSION
 
     required = []
     for version, record in manifest.get("versions", {}).items():

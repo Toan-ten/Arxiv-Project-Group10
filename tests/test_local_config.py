@@ -10,11 +10,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from src import local_config, semantic_scholar as s2
+from src import local_config
+from src.m1.s2 import client as s2
 import test_semantic_scholar as metadata_fx
 from test_semantic_scholar_references import page
 from pipeline_fixture import OTHER, THIRD, PipelineFixture
-from src import benchmark, benchmark_runner
+from src.m1.runtime import benchmark
+from src.m1.runtime import measured_run as benchmark_runner
 
 
 KEY = "SEMANTIC_SCHOLAR_API_KEY"

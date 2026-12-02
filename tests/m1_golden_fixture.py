@@ -40,11 +40,14 @@ RUNTIME = '462c691fa9e593b7a57f3c5a338e6c999e2f0079'
 
 
 def run():
-    from src import arxiv_client, arxiv_source, m1_workflow as workflow
-    from src import semantic_scholar as s2, session_evidence
-    from src.benchmark_metrics import ResourceSampler
+    from src import m1_workflow as workflow
+    from src.m1.arxiv import client as arxiv_client
+    from src.m1.arxiv import source as arxiv_source
+    from src.m1.s2 import client as s2
+    from src.m1.runtime import sessions as session_evidence
+    from src.m1.runtime.resources import ResourceSampler
     from src.m1.config import M1Config
-    from src.storage import _atomic_json
+    from src.m1.storage.corpus import _atomic_json
 
     # Nạp trước các binding datetime/ResourceSampler được thay trong môi trường test.
     for path in sorted((Path(__file__).resolve().parents[1] / 'src').rglob('*.py')):
@@ -104,7 +107,7 @@ def run():
         stack.enter_context(patch.object(platform, 'python_version', lambda: '3.11.0'))
         stack.enter_context(patch.object(shutil, 'disk_usage', lambda _: SimpleNamespace(
             total=8192, used=2048, free=6144)))
-        from src import benchmark
+        from src.m1.runtime import benchmark
         stack.enter_context(patch.object(benchmark, '_total_ram_bytes', lambda: 4096))
         stack.enter_context(patch.object(benchmark, '_git_commit', lambda: RUNTIME))
 

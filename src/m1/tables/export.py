@@ -99,7 +99,7 @@ def export_to_parquet(records: List[Dict], destination: str | Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
         import pyarrow.parquet as pq
-        from src.m1_tables import to_arrow
+        from src.m1.tables.projection import to_arrow
         # Schema tường minh dùng chung với bảng công bố: khóa NOT NULL.
         table = to_arrow(records, "references" if "references" in dest.name else "papers")
         pq.write_table(table, dest)

@@ -6,8 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.fast_production import FastProductionRunner, cohort_pairs, verify_cohort_handoff
-from src.storage import arxiv_id_to_folder_key
+from src.m1.archive.handoff import verify_cohort_handoff
+from src.m1.runtime.cohort import cohort_pairs
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.storage.corpus import arxiv_id_to_folder_key
 
 
 class TestVerifyCohortHandoffEdgeCases(unittest.TestCase):

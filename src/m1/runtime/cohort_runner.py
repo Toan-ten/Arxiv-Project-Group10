@@ -15,13 +15,13 @@ from typing import (
     Tuple,
 )
 
-from src import arxiv_client
+from src.m1.arxiv import client as arxiv_client
 from src.m1.runtime import measured_run
 from src.m1.archive.backup import CohortArchiveMixin
 from src.m1.archive.restore import CohortRestoreMixin
 from src.m1.runtime.cohort import cohort_pairs
 from src.m1.runtime.progress import CohortProgressMixin
-from src.storage import CorpusStorage
+from src.m1.storage.corpus import CorpusStorage
 from src.m1.storage.layout import DriveLayout
 from src.m1.storage.safe_io import _inspect_path, _read_bytes_safely
 

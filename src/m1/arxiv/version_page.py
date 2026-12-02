@@ -7,8 +7,8 @@ from html.parser import HTMLParser
 import re
 from urllib.parse import quote, urlsplit
 
-from src import arxiv_client
-from src.arxiv_discovery import ID_PATTERN
+from src.m1.arxiv import client as arxiv_client
+from src.m1.arxiv.discovery import ID_PATTERN
 from src.m1.validation.withdrawal_evidence import OFFICIAL_ABS_HOST, WITHDRAWAL_EVIDENCE_POLICY
 
 MAX_PAGE_BYTES = 2 * 1024 * 1024

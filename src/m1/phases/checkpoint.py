@@ -11,11 +11,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from src.fast_production import FastProductionRunner
-from src.session_evidence import annotate_session_envelope, start_session_envelope
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.runtime.sessions import annotate_session_envelope, start_session_envelope
 from src.m1.config import M1Config
 from src.m1.storage.layout import DriveLayout
-from src.storage import _atomic_json, arxiv_id_to_folder_key
+from src.m1.storage.corpus import _atomic_json, arxiv_id_to_folder_key
 
 from .common import (
     PHASE_SCHEMA_VERSION,

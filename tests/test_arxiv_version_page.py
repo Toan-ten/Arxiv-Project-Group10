@@ -1,7 +1,7 @@
 from email.message import Message
 from io import BytesIO
 
-from src.arxiv_version_page import verify_version_withdrawal
+from src.m1.arxiv.version_page import verify_version_withdrawal
 
 
 class Response(BytesIO):
@@ -16,7 +16,7 @@ class Response(BytesIO):
 
 
 def run(html, *, url="https://export.arxiv.org/abs/2501.02724v2", content_type="text/html"):
-    from src import arxiv_version_page as page
+    from src.m1.arxiv import version_page as page
 
     def request(target, *, read_response, **kwargs):
         assert target == "https://export.arxiv.org/abs/2501.02724v2"

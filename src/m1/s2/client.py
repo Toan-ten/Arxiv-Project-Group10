@@ -23,9 +23,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 import ssl
 import sys
 
-from src.arxiv_discovery import ID_PATTERN
+from src.m1.arxiv.discovery import ID_PATTERN
 from src.local_config import get_semantic_scholar_api_key
-from src import http_metrics
+from src.m1.runtime import http_metrics
 
 
 BATCH_URL = "https://api.semanticscholar.org/graph/v1/paper/batch"

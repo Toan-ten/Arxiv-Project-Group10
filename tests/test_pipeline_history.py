@@ -7,7 +7,11 @@ from unittest.mock import patch
 import test_pipeline as fx
 from test_arxiv_history import entry, DATES
 from pipeline_fixture import PipelineFixture as _Fixtures
-from src import batch, benchmark, benchmark_runner, pipeline, storage
+from src.m1.runtime import batch
+from src.m1.runtime import benchmark
+from src.m1.runtime import measured_run as benchmark_runner
+from src.m1.runtime import paper_pipeline as pipeline
+from src.m1.storage import corpus as storage
 
 PAIR, OTHER, THIRD = fx.PAIR, fx.OTHER, fx.THIRD
 

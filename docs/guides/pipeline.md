@@ -1,6 +1,6 @@
 # Xử lý ID trong thư viện
 
-Tài liệu này mô tả `src.pipeline`, API thư viện dùng để xử lý các cặp `(mssv, arxiv_id)`. Notebook là điểm vào vận hành M1 cho thành viên. Notebook gọi các pha qua `src.m1_workflow`; phần triển khai nằm trong `src.m1_phase_modules`. Mọi bước dùng cùng phạm vi ID; hai pha thu thập lưu điểm khôi phục riêng, kiểm định lưu báo cáo tiến độ, còn chuẩn hóa tạo lại bảng từ bằng chứng đã lưu. `run_m1_member()` lần lượt thu thập arXiv, thu thập S2 bằng `batch_m1`, kiểm định bằng chứng và tạo bảng làm việc. Xem [kiến trúc và trách nhiệm các mô-đun](../architecture/repository-structure.md).
+Tài liệu này mô tả `src.m1.runtime.paper_pipeline`, API thư viện dùng để xử lý các cặp `(mssv, arxiv_id)`. Notebook là điểm vào vận hành M1 cho thành viên. Notebook gọi các pha qua `src.m1_workflow`; phần triển khai nằm trong `src.m1.phases`. Mọi bước dùng cùng phạm vi ID; hai pha thu thập lưu điểm khôi phục riêng, kiểm định lưu báo cáo tiến độ, còn chuẩn hóa tạo lại bảng từ bằng chứng đã lưu. `run_m1_member()` lần lượt thu thập arXiv, thu thập S2 bằng `batch_m1`, kiểm định bằng chứng và tạo bảng làm việc. Xem [kiến trúc và trách nhiệm các mô-đun](../architecture/repository-structure.md).
 
 ## Kiểm thử ngoại tuyến trên Windows PowerShell
 

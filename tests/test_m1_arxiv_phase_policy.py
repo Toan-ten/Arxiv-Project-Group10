@@ -9,8 +9,12 @@ from unittest.mock import patch
 import pytest
 
 from src.m1.config import M1Config
-from src import arxiv_client, batch, benchmark_runner, m1_phases, semantic_scholar
-from src.fast_production import FastProductionRunner
+from src import m1_phases
+from src.m1.arxiv import client as arxiv_client
+from src.m1.runtime import batch
+from src.m1.runtime import measured_run as benchmark_runner
+from src.m1.s2 import client as semantic_scholar
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 
 @pytest.mark.parametrize(
@@ -68,11 +72,11 @@ def test_arxiv_policy_preserves_stop_and_resume_boundaries(
                 "http_status": 429,
             }}}}))
         stack.enter_context(patch.object(benchmark_runner, "_load", return_value=({}, history)))
-        stack.enter_context(patch("src.archive_validation.validate_archive_sidecars"))
-        stack.enter_context(patch("src.kaggle_candidates.prepare_snapshot", return_value={
+        stack.enter_context(patch("src.m1.archive.sidecars.validate_archive_sidecars"))
+        stack.enter_context(patch("src.m1.arxiv.kaggle_candidates.prepare_snapshot", return_value={
             "status": "ready", "snapshot_path": str(snapshot), "snapshot_sha256": snapshot_sha,
         }))
-        stack.enter_context(patch("src.kaggle_candidates.reuse_or_build_index", return_value={
+        stack.enter_context(patch("src.m1.arxiv.kaggle_candidates.reuse_or_build_index", return_value={
             "index_path": str(index), "reused": True, "index": {"candidates": {}},
         }))
         stack.enter_context(patch.object(batch, "check_arxiv_cooldown", side_effect=

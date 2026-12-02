@@ -65,7 +65,7 @@ class CohortArchiveMixin:
             raise ValueError(f"Cannot backup unreadable or corrupt archive {archive_path}: {exc}") from exc
 
         sha256_cur = self._compute_sha256(archive_path)
-        from src.archive_validation import validate_archive_sidecars
+        from src.m1.archive.sidecars import validate_archive_sidecars
         # Phải chạy TRƯỚC nhánh dùng lại bản sao lưu. Archive cũ có thể
         # thiếu sidecar chỉ khi bên gọi cho phép tường minh.
         validate_archive_sidecars(archive_path, number,
@@ -236,7 +236,7 @@ class CohortArchiveMixin:
         import uuid
         import re
         from datetime import datetime, timezone
-        from src.storage import arxiv_id_to_folder_key
+        from src.m1.storage.corpus import arxiv_id_to_folder_key
 
         destination.parent.mkdir(parents=True, exist_ok=True)
         self.layout.locks.mkdir(parents=True, exist_ok=True)
@@ -382,7 +382,7 @@ class CohortArchiveMixin:
 
     def _cohort_bbl_policy_state(self, number: int) -> str:
         """Report whether all retained BBL files have a verified policy record."""
-        from src.storage import arxiv_id_to_folder_key
+        from src.m1.storage.corpus import arxiv_id_to_folder_key
 
         for mssv, arxiv_id in cohort_pairs(number):
             manifest_path = self.corpus_dir / arxiv_id_to_folder_key(arxiv_id) / "manifest.json"
@@ -411,8 +411,8 @@ class CohortArchiveMixin:
         """Package external BBL indexes and evidence with a verified checksum map."""
         import fcntl
         import uuid
-        from src.bbl_handling import validate_bbl_source_policy
-        from src.storage import arxiv_id_to_folder_key
+        from src.m1.archive.bbl import validate_bbl_source_policy
+        from src.m1.storage.corpus import arxiv_id_to_folder_key
 
         files: dict[str, str] = {}
         for mssv, arxiv_id in cohort_pairs(number):

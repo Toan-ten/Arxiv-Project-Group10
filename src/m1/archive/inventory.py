@@ -16,7 +16,7 @@ from typing import (
 )
 
 from src.m1.runtime.cohort import cohort_pairs
-from src.storage import arxiv_id_to_folder_key
+from src.m1.storage.corpus import arxiv_id_to_folder_key
 from src.m1.storage.safe_io import _inspect_path
 
 

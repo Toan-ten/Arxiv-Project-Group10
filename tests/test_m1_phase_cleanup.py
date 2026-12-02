@@ -10,7 +10,8 @@ from unittest.mock import patch
 import pytest
 from test_m1_phases import _metadata
 
-from src import m1_phases, semantic_scholar
+from src import m1_phases
+from src.m1.s2 import client as semantic_scholar
 from src.m1.config import M1Config
 
 

@@ -18,7 +18,7 @@ Dữ liệu chạy thử nằm trong `M1-pipeline-optimization-pilot/<MSSV>` tr�
 
 Nhánh chứa notebook và commit cung cấp mã runtime là hai tham chiếu riêng. Mã thực thi do SHA trong notebook quyết định. Khi thay đổi mã xử lý, cần phát hành SHA tương ứng trong notebook; Git không cố định các gói phụ thuộc được khai báo không khóa trong `requirements.txt`.
 
-Notebook nhập API từ `src.m1_workflow`. Trong checkout chứa cấu trúc module hiện hành, các điểm vào được xuất lại qua `src.m1_phases` và chuyển tới package nội bộ `src.m1_phase_modules`. Cấu trúc chi tiết nằm trong [tài liệu kiến trúc](../architecture/repository-structure.md).
+Notebook nhập API từ `src.m1_workflow`. Trong checkout chứa cấu trúc module hiện hành, các điểm vào được xuất lại qua `src.m1_phases` và chuyển tới package nội bộ `src.m1.phases`. Cấu trúc chi tiết nằm trong [tài liệu kiến trúc](../architecture/repository-structure.md).
 
 ## Phát hành runtime
 

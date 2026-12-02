@@ -23,7 +23,7 @@ if str(ROOT) not in sys.path:
 
 from src.m1.storage.layout import DriveLayout
 from src.id_ranges import iter_assigned_ids, load_config
-from src.session_evidence import summarize_discovery_timings, summarize_paper_timings
+from src.m1.runtime.sessions import summarize_discovery_timings, summarize_paper_timings
 
 RUNTIME = "54e13ad6ef806546e8c720341c5d502f3f306f35"
 PHASES = ("arxiv", "s2", "validation", "normalization", "export")

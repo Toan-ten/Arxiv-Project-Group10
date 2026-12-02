@@ -11,10 +11,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from src.fast_production import FastProductionRunner, cohort_pairs
-from src.session_evidence import SessionBudget, finish_session_envelope, observe_stage
-from src.s2_quality import summarize_quality
-from src.storage import IntegrityError, StorageError
+from src.m1.runtime.cohort import cohort_pairs
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.runtime.sessions import SessionBudget, finish_session_envelope, observe_stage
+from src.m1.s2.quality import summarize_quality
+from src.m1.storage.corpus import IntegrityError, StorageError
 
 from src.m1.config import M1Config, S2Settings
 from .checkpoint import (
@@ -57,7 +58,7 @@ def _scope_settings() -> S2Settings:
 @contextmanager
 def _s2_request_scope(settings: S2Settings):
     """Keep authenticated pacing/cooldown across cohorts and automatic resumes."""
-    from src import semantic_scholar
+    from src.m1.s2 import client as semantic_scholar
 
     limiter = semantic_scholar.RateLimiter(
         settings.min_interval_seconds, max_requests_per_window=None,
@@ -76,7 +77,8 @@ def _fetch_s2_enrichment_batch(
     identity_reference: Callable[[str], dict | None] | None = None,
 ) -> tuple[bool, int | None, int, list[str]]:
     """Persist only fully validated rows; stop without splitting 403/429."""
-    from src import s2_batch, s2_integration
+    from src.m1.s2 import batch as s2_batch
+    from src.m1.s2 import integration as s2_integration
 
     calls = 0
 
@@ -253,7 +255,7 @@ def _corpus_identity_reference(runner: FastProductionRunner, mssv: str, arxiv_id
 
 def _reuse_corpus_s2(runner: FastProductionRunner, mssv: str, arxiv_id: str) -> tuple[dict | None, dict | None]:
     """Return only v2 S2 evidence that passes the same validators as fresh data."""
-    from src import s2_integration
+    from src.m1.s2 import integration as s2_integration
 
     try:
         metadata = runner.store.read_metadata(mssv, arxiv_id)
@@ -288,7 +290,8 @@ def _fetch_s2_metadata_batch(
     identity_reference: Callable[[str], dict | None] | None = None,
 ) -> tuple[bool, int | None, int, list[str]]:
     """Fetch and commit one identity-checked metadata batch, one ID at a time."""
-    from src import s2_integration, semantic_scholar
+    from src.m1.s2 import integration as s2_integration
+    from src.m1.s2 import client as semantic_scholar
 
     calls = 0
 
@@ -410,7 +413,8 @@ def _process_s2_cohort(
     budget: SessionBudget,
     session_id: str,
 ) -> dict:
-    from src import s2_integration, semantic_scholar
+    from src.m1.s2 import integration as s2_integration
+    from src.m1.s2 import client as semantic_scholar
 
     scope = _REQUEST_SCOPE.get()
     if scope is None:

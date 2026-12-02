@@ -3,8 +3,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from src.kaggle_discovery import _parse_iso_date
-from src.storage import CorpusStorage, StorageError
+from src.m1.arxiv.kaggle_discovery import _parse_iso_date
+from src.m1.storage.corpus import CorpusStorage, StorageError
 
 
 class TestKaggleDiscovery(unittest.TestCase):
@@ -24,7 +24,7 @@ class TestKaggleDiscovery(unittest.TestCase):
         self.assertIsNone(_parse_iso_date(None))
 
     def test_paper_row_rejects_kaggle_history_without_snapshot_provenance(self):
-        from src import arxiv_history
+        from src.m1.arxiv import history as arxiv_history
         snap = {
             "mssv": "24120010",
             "arxiv_id": "2508.07872",

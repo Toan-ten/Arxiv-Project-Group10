@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from src.m1.config import M1Config
 from src import m1_phases, m1_workflow
-from src.fast_production import member_cohort_range
+from src.m1.runtime.cohort import member_cohort_range
 from src.id_ranges import load_config
 
 

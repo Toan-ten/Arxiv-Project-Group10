@@ -23,7 +23,7 @@ try:
 except ImportError:  # pragma: no cover - depends on the environment
     psutil = None
 
-from src.benchmark_metrics import ResourceSampler
+from src.m1.runtime.resources import ResourceSampler
 
 CrawlerCallable = Callable[[], None]
 

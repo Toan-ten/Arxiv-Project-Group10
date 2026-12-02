@@ -18,18 +18,19 @@ Arxiv-Project-Group10/
 ├── scripts/                         # Kiểm toán, tổng hợp và báo cáo
 ├── src/
 │   ├── m1_workflow.py                # Đường import dùng trong notebook
-│   ├── m1_phases.py                  # API tương thích và điều phối tuần tự
-│   ├── s2_batch.py                   # Batch metadata/references theo phạm vi M1
-│   ├── m1_tables.py                  # Chiếu/kiểm/ghi bảng papers, references (m1-tables-v3)
-│   ├── m1_phase_modules/             # Triển khai nội bộ theo trách nhiệm
-│   │   ├── common.py
-│   │   ├── checkpoint.py
-│   │   ├── arxiv_phase.py
-│   │   ├── s2_evidence.py
-│   │   ├── s2_phase.py
-│   │   ├── audit_phase.py
-│   │   └── benchmark_summary.py
-│   └── ...                          # Client, pipeline, lưu trữ và kiểm toán nền
+│   ├── m1_phases.py                  # API công khai và điều phối tuần tự
+│   ├── id_ranges.py, pilots.py       # Phân công ID và tập mẫu
+│   ├── bbl_handling.py               # Bí danh giữ cho M2/M3 (trỏ tới m1/archive/bbl.py)
+│   └── m1/
+│       ├── config.py                 # M1Config: mọi tham số chạy
+│       ├── phases/                   # arxiv, s2, s2_evidence, audit, checkpoint, common, benchmark_summary
+│       ├── arxiv/                    # client Atom, discovery, lịch sử, source, Kaggle, trang version
+│       ├── s2/                       # client, batch, integration, quality
+│       ├── runtime/                  # cohort runner, batch, paper_pipeline, đo đạc, phiên, xuất xứ
+│       ├── storage/                  # corpus, contract, layout Drive, đọc tệp an toàn
+│       ├── archive/                  # đóng gói, kiểm kê, khôi phục, bàn giao, BBL
+│       ├── validation/               # kiểm toàn vẹn version/paper/cohort, withdrawn
+│       └── tables/                   # chiếu bảng (m1-tables-v3), kiểm và ghi Parquet
 └── tests/                           # Kiểm thử ngoại tuyến
 ```
 
@@ -43,25 +44,25 @@ Arxiv-Project-Group10/
 
 ## Các lớp API M1
 
-### Luồng M1 cuối và mã nền giữ để tương thích/kiểm thử
+### Luồng M1 cuối và lớp chạy arXiv
 
 | Nhóm | Thành phần | Vai trò hiện tại |
 |---|---|---|
 | Luồng M1 cuối | Notebook → `src/m1_workflow.py` → `src/m1_phases.py` | Điểm vào công khai của năm pha arXiv → S2 → validation → normalization → official export |
-| Luồng M1 cuối | `src/m1_phase_modules/`, `src/m1_tables.py` | Triển khai pha, kiểm định bằng chứng, chiếu bảng và chặn export khi chưa đủ điều kiện |
-| Mô-đun nền giữ vì tương thích/test | `src/pipeline.py` | Xử lý paper nền, vẫn có bên gọi; không dùng riêng để thay chuỗi pha notebook |
-| Mô-đun nền giữ vì tương thích/test | `src/batch.py` | Batch, lịch sử và tiếp tục; vẫn phục vụ lớp vận hành phía trên và kiểm thử |
-| Mô-đun nền giữ vì tương thích/test | `src/benchmark_runner.py` | Đo một lượt Batch; không tự chứng nhận benchmark cuối toàn nhóm |
-| API cũ trong lịch sử | `run_m1_audit_member()` | Không còn được xuất trong runtime chốt; dùng validation và normalization riêng. `tests/test_m1_refactor_equivalence.py` kiểm việc loại API này khỏi wrapper công khai |
+| Luồng M1 cuối | `src/m1/phases/`, `src/m1/tables/projection.py` | Triển khai pha, kiểm định bằng chứng, chiếu bảng và chặn export khi chưa đủ điều kiện |
+| Lớp chạy arXiv | `src/m1/runtime/paper_pipeline.py` | Xử lý paper nền, vẫn có bên gọi; không dùng riêng để thay chuỗi pha notebook |
+| Lớp chạy arXiv | `src/m1/runtime/batch.py` | Batch, lịch sử và tiếp tục; vẫn phục vụ lớp vận hành phía trên và kiểm thử |
+| Lớp chạy arXiv | `src/m1/runtime/measured_run.py` | Đo một lượt Batch; không tự chứng nhận benchmark cuối toàn nhóm |
+| API cũ trong lịch sử | `run_m1_audit_member()` | Không còn được xuất trong runtime chốt; dùng validation và normalization riêng. `tests/test_m1_golden_equivalence.py` kiểm việc loại API này khỏi wrapper công khai |
 | Công cụ ngoại tuyến | `scripts/m1_group_statistics.py` | Thống kê từ official/validation đã đối chiếu |
 
-Đối chiếu bằng `rg -n 'run_m1_(arxiv|s2|validation|normalization|official_export|audit)_member' src/m1_workflow.py src/m1_phases.py tests/test_m1_refactor_equivalence.py`
-và `rg -n 'pipeline|Batch|benchmark' src/pipeline.py src/batch.py src/benchmark_runner.py`.
+Đối chiếu bằng `rg -n 'run_m1_(arxiv|s2|validation|normalization|official_export|audit)_member' src/m1_workflow.py src/m1_phases.py tests/test_m1_golden_equivalence.py`
+và `rg -n 'pipeline|Batch|benchmark' src/m1/runtime/paper_pipeline.py src/m1/runtime/batch.py src/m1/runtime/measured_run.py`.
 Các mô-đun nền vẫn được giữ; tên API cũ không chứng minh notebook hiện tại còn gọi API đó.
 
 Notebook nhập `build_member_selection`, `run_m1_arxiv_member`, `run_m1_s2_member`, `run_m1_validation_member`, `run_m1_normalization_member` và `run_m1_official_export_member` từ `src.m1_workflow`. Module này xuất lại các điểm vào của `src.m1_phases`. Hàm `run_m1_member` gọi arXiv, S2, kiểm định và chuẩn hóa trên cùng phạm vi ID, dùng `batch_m1` cho S2 và dừng chuỗi khi pha trước báo dừng.
 
-Gói `src.m1_phase_modules` chứa triển khai nội bộ. Bên gọi vận hành tiếp tục sử dụng các đường import công khai; chữ ký của hàm nội bộ không phải hợp đồng dành cho notebook.
+Gói `src.m1.phases` chứa triển khai nội bộ. Bên gọi vận hành tiếp tục sử dụng các đường import công khai; chữ ký của hàm nội bộ không phải hợp đồng dành cho notebook.
 
 | Module nội bộ | Trách nhiệm |
 |---|---|
@@ -88,9 +89,9 @@ Cấu trúc này mô tả mã trong checkout đang đọc. Runtime Colab do SHA 
 | `notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb` | Điểm vào Colab vận hành production M1 | `tests/test_colab_release_qualification.py` |
 | `notebooks/m1_param_experiments.ipynb` | Thí nghiệm mẫu Colab CPU; không thay notebook production | `tests/test_m1_param_experiments.py` |
 | `src/` | Xác minh arXiv, tải source, lấy dữ liệu S2, lưu trữ, kiểm toán và đo lường | Kiểm thử ngoại tuyến theo mô-đun |
-| `src/m1_phases.py` | API công khai và điều phối các pha | `tests/test_m1_workflow.py`, `tests/test_m1_refactor_equivalence.py` |
-| `src/m1_phase_modules/` | Các trách nhiệm nội bộ của M1 | `tests/test_m1_phases.py`, `tests/test_m1_arxiv_phase_policy.py`, `tests/test_m1_phase_cleanup.py` |
-| `src/m1_tables.py` | Chuẩn hóa ngày/văn bản/venue, schema Arrow, kiểm bảng, ghi shard | `tests/test_m1_tables.py`, `tests/test_m1_normalization_gates.py` |
+| `src/m1_phases.py` | API công khai và điều phối các pha | `tests/test_m1_workflow.py`, `tests/test_m1_golden_equivalence.py` |
+| `src/m1/phases/` | Các trách nhiệm nội bộ của M1 | `tests/test_m1_phases.py`, `tests/test_m1_arxiv_phase_policy.py`, `tests/test_m1_phase_cleanup.py` |
+| `src/m1/tables/projection.py` | Chuẩn hóa ngày/văn bản/venue, schema Arrow, kiểm bảng, ghi shard | `tests/test_m1_tables.py`, `tests/test_m1_normalization_gates.py` |
 | `scripts/verify_m1_group_tables.py` | Kiểm bốn bộ bảng M1 chính thức trước khi tách dữ liệu lên HF | `tests/test_verify_m1_group_tables.py` |
 | [scripts/m1_group_benchmark.py](../../scripts/m1_group_benchmark.py) | [Tổng hợp JSON/CSV từ bằng chứng phiên](../operations/m1_group_benchmark.md), giữ rõ số đo thiếu | `tests/test_m1_group_benchmark.py` |
 | [scripts/m1_group_statistics.py](../../scripts/m1_group_statistics.py) | [Thống kê official/validation nhóm](../operations/m1_production.md#thống-kê-dữ-liệu-nhóm-ngoại-tuyến) | `tests/test_m1_group_statistics.py` |

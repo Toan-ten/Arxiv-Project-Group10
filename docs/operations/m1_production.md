@@ -33,7 +33,7 @@ Kiểm định không gọi API và không hợp nhất dữ liệu S2 vào corp
 
 `run_m1_member()` lần lượt gọi thu thập arXiv, thu thập S2, kiểm định và chuẩn hóa. Notebook gọi riêng từng bước để người vận hành có thể tiếp tục từ điểm khôi phục hoặc báo cáo tiến độ tương ứng; chuẩn hóa tạo lại bảng từ bằng chứng đã lưu.
 
-`src.m1_workflow` xuất các API từ `src.m1_phases`. Module `m1_phases` điều phối các pha; phần triển khai nằm trong `src.m1_phase_modules` theo [kiến trúc M1](../architecture/repository-structure.md). Notebook là điểm vào vận hành cho thành viên. Hàm `run_m1_member()` gọi cùng quy trình theo thứ tự và dùng `batch_m1` cho S2.
+`src.m1_workflow` xuất các API từ `src.m1_phases`. Module `m1_phases` điều phối các pha; phần triển khai nằm trong `src.m1.phases` theo [kiến trúc M1](../architecture/repository-structure.md). Notebook là điểm vào vận hành cho thành viên. Hàm `run_m1_member()` gọi cùng quy trình theo thứ tự và dùng `batch_m1` cho S2.
 
 Notebook vận hành dùng SHA trong `M1_RUNTIME_COMMIT`. Xem [cấu hình runtime](../guides/colab.md).
 

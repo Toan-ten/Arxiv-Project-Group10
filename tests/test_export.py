@@ -2,7 +2,7 @@ import tempfile
 from pathlib import Path
 import unittest
 
-from src.export import export_to_parquet, validate_exported_tables
+from src.m1.tables.export import export_to_parquet, validate_exported_tables
 
 
 class TestExportTables(unittest.TestCase):

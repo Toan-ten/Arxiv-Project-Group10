@@ -11,7 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import HTTPRedirectHandler, Request
 
-from src import arxiv_client as client
+from src.m1.arxiv import client
 from src.id_ranges import iter_assigned_ids
 
 

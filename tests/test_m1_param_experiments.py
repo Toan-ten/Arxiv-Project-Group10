@@ -11,7 +11,7 @@ from urllib.request import Request
 import pytest
 
 from scripts import m1_param_experiments as exp
-from src import semantic_scholar as s2
+from src.m1.s2 import client as s2
 
 
 class Clock:

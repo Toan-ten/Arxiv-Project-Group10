@@ -11,8 +11,10 @@ import time
 import unittest
 from pathlib import Path
 
-from src.fast_production import FastProductionRunner, cohort_pairs, verify_cohort_handoff
-from src.storage import CorpusStorage, arxiv_id_to_folder_key
+from src.m1.archive.handoff import verify_cohort_handoff
+from src.m1.runtime.cohort import cohort_pairs
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.storage.corpus import CorpusStorage, arxiv_id_to_folder_key
 
 
 class TestMultipointInterruptionQualification(unittest.TestCase):
@@ -161,8 +163,8 @@ class TestMultipointInterruptionQualification(unittest.TestCase):
         child_code = f"""
 import sys
 sys.path.insert(0, {repr(repo_p)})
-from src import arxiv_client
-from src.fast_production import FastProductionRunner
+from src.m1.arxiv import client as arxiv_client
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 # Point discovery API_URL to active local TCP server
 arxiv_client.API_URL = "http://127.0.0.1:{port}/api/query"
@@ -246,8 +248,8 @@ runner.run_cohort(1, max_ids=1)
 import sys, time
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src import arxiv_source
-from src.fast_production import FastProductionRunner
+from src.m1.arxiv import source as arxiv_source
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 arxiv_source.SOURCE_URL = "http://127.0.0.1:{port}/src/"
 
@@ -324,8 +326,8 @@ runner.store.record_source_result(res)
 import sys, time
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src.storage import CorpusStorage
-from src.fast_production import FastProductionRunner
+from src.m1.storage.corpus import CorpusStorage
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 runner = FastProductionRunner({repr(local_p)}, {repr(drive_p)}, retry_429=False)
 store = runner.store
@@ -428,7 +430,7 @@ time.sleep(30)
 import sys, time, tarfile
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src.fast_production import FastProductionRunner
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 orig_add = tarfile.TarFile.add
 
@@ -497,7 +499,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
 import sys, time, os
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src.fast_production import FastProductionRunner
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 orig_replace = os.replace
 
@@ -560,7 +562,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
 import sys, time, tarfile
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src.fast_production import FastProductionRunner
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 orig_add = tarfile.TarFile.add
 
@@ -592,7 +594,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
 import sys
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src.fast_production import FastProductionRunner
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 runner = FastProductionRunner({repr(str(local_b))}, {repr(drive_p)}, retry_429=False)
 runner._archive_cohort(1, Path({repr(str(arch_dest))}))
@@ -634,7 +636,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
         6. EACCES: giữ file (fail-safe).
         7. OSError không xác định: giữ file (fail-safe).
         """
-        from src.fast_production import cleanup_orphaned_archive_tmp, _is_pid_alive
+        from src.m1.archive.inventory import cleanup_orphaned_archive_tmp, _is_pid_alive
         import errno
         from unittest.mock import patch
 
@@ -836,8 +838,8 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
 import sys, time
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src import arxiv_client
-from src.fast_production import FastProductionRunner
+from src.m1.arxiv import client as arxiv_client
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 orig_query = arxiv_client.query_arxiv
 

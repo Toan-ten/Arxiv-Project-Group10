@@ -4,9 +4,9 @@ from types import SimpleNamespace
 import pytest
 
 from src.m1.config import S2Settings
-from src import semantic_scholar
-from src.m1_phase_modules import s2_phase
-from src.m1_phase_modules.common import M1PhaseError
+from src.m1.s2 import client as semantic_scholar
+from src.m1.phases import s2 as s2_phase
+from src.m1.phases.common import M1PhaseError
 
 
 def test_missing_session_scope_fails_before_checkpoint_or_secret_access(tmp_path, monkeypatch):

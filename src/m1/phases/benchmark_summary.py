@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from src.fast_production import FastProductionRunner
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 from .checkpoint import (
     _read_json,
@@ -51,8 +51,8 @@ def _load_phase_observations(runner: FastProductionRunner, phase_root: Path,
 
 def _member_benchmark_summary(runner: FastProductionRunner, phase_root: Path,
                               selection: dict, audit_result: dict) -> dict:
-    from src.benchmark_metrics import directory_bytes
-    from src.session_evidence import (
+    from src.m1.runtime.resources import directory_bytes
+    from src.m1.runtime.sessions import (
         fingerprint_complete_corpus,
         summarize_discovery_timings,
         summarize_paper_timings,

@@ -7,7 +7,8 @@ from unittest.mock import patch
 from urllib.error import URLError
 
 import test_pipeline as fixtures
-from src import batch, storage
+from src.m1.runtime import batch
+from src.m1.storage import corpus as storage
 
 
 PAIR, OTHER, THIRD = fixtures.PAIR, fixtures.OTHER, fixtures.THIRD

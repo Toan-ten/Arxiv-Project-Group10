@@ -11,12 +11,9 @@ from unittest.mock import patch
 
 from m1_source_contract import phase_implementation_source
 
-from src.fast_production import (
-    FastProductionRunner,
-    cohort_pairs,
-    member_cohort_range,
-    verify_cohort_handoff,
-)
+from src.m1.archive.handoff import verify_cohort_handoff
+from src.m1.runtime.cohort import cohort_pairs, member_cohort_range
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 FORBIDDEN_CREDENTIAL_PREFIXES = [
     "K" + "GAT_",
@@ -239,7 +236,7 @@ class TestFastProduction(unittest.TestCase):
         self.assertEqual(runner.timeout, 20.0)
 
     def test_bbl_artifact_archive_restores_index_and_evidence_before_resume(self):
-        from src.bbl_handling import apply_bbl_source_policy
+        from src.m1.archive.bbl import apply_bbl_source_policy
 
         runner = FastProductionRunner(self.local_root, self.drive_root)
         mssv, arxiv_id = cohort_pairs(1)[0]
@@ -339,7 +336,7 @@ class TestFastProduction(unittest.TestCase):
         )
 
     def test_golden_ratio_backoff_policy_schedule(self):
-        from src import arxiv_client
+        from src.m1.arxiv import client as arxiv_client
         with arxiv_client.golden_ratio_backoff_policy(base_seconds=8.0, cap_seconds=60.0) as schedule:
             waits = [schedule(k) for k in range(1, 6)]
             # Deterministic bounds: 8.0 * phi^(k-1) <= w_k <= 8.0 * phi^(k-1) + 1.0
@@ -626,14 +623,14 @@ class TestFastProduction(unittest.TestCase):
     def test_resolve_batch_id_never_resumes_legacy_s2_definition(self):
         """Batch cũ có cấu hình S2 (đường S2 trong pha arXiv đã bỏ) phải sang ID mới."""
         runner = FastProductionRunner(self.local_root, self.drive_root, timeout=30.0)
-        from src.benchmark_runner import _definition
-        from src.arxiv_client import USER_AGENT
+        from src.m1.runtime.measured_run import _definition
+        from src.m1.arxiv.client import USER_AGENT
         legacy = _definition(cohort_pairs(1), runner.corpus_dir, 100, None, 30.0, 6, USER_AGENT, True)
         legacy["s2"] = {"timeout": 30.0, "max_attempts": 3, "min_interval": 1.0}
         base_dir = runner.logs_dir / "cohort_0001"
         base_dir.mkdir(parents=True, exist_ok=True)
         (base_dir / "batch.json").write_text(json.dumps({"definition": legacy}), encoding="utf-8")
-        with patch("src.benchmark_runner._load", return_value=(legacy, [{"attempt_id": "a1"}])):
+        with patch("src.m1.runtime.measured_run._load", return_value=(legacy, [{"attempt_id": "a1"}])):
             batch_id, can_resume = runner._resolve_batch_id(1, max_attempts=6, revision_history=True, timeout=30.0)
         self.assertEqual(batch_id, "cohort_0001_attempts-6_history-on")
         self.assertFalse(can_resume)
@@ -653,11 +650,11 @@ class TestFastProduction(unittest.TestCase):
         self.assertFalse(can_resume)
 
         # A fully validated compatible history may resume.
-        from src.benchmark_runner import _definition
-        from src.arxiv_client import USER_AGENT
+        from src.m1.runtime.measured_run import _definition
+        from src.m1.arxiv.client import USER_AGENT
         expected = _definition(cohort_pairs(1), runner.corpus_dir, 100, None, 30.0, 6,
                                USER_AGENT, True)
-        with patch("src.benchmark_runner._load", return_value=(expected, [{"attempt_id": "a1"}])):
+        with patch("src.m1.runtime.measured_run._load", return_value=(expected, [{"attempt_id": "a1"}])):
             batch_id, can_resume = runner._resolve_batch_id(
                 1, max_attempts=6, revision_history=True, timeout=30.0,
             )
@@ -777,8 +774,8 @@ class TestFastProduction(unittest.TestCase):
         # Create archive with all 100 cohort papers
         import io
         import tarfile
-        from src.fast_production import cohort_pairs
-        from src.storage import arxiv_id_to_folder_key
+        from src.m1.runtime.cohort import cohort_pairs
+        from src.m1.storage.corpus import arxiv_id_to_folder_key
 
         pairs = cohort_pairs(1)
         tex_bytes = b"\\documentclass{article}\\begin{document}Hello\\end{document}"
@@ -1132,7 +1129,7 @@ shutil.rmtree(target2)
         self.assertNotIn("BENCHMARK_ARM", text)
 
     def test_unified_notebook_has_all_member_ranges_and_required_stages(self):
-        from src.fast_production import member_cohort_range
+        from src.m1.runtime.cohort import member_cohort_range
         from src.id_ranges import load_config
         repo_root = Path(__file__).resolve().parents[1]
         notebook_path = repo_root / "notebooks" / "m1_pipeline_thu_thap_va_kiem_toan.ipynb"

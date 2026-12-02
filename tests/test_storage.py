@@ -8,9 +8,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from src import arxiv_client, arxiv_source, storage
-from src.arxiv_discovery import parse_arxiv_response
-from src.storage import CorpusStorage, IntegrityError, StorageError
+from src.m1.arxiv import client as arxiv_client
+from src.m1.arxiv import source as arxiv_source
+from src.m1.storage import corpus as storage
+from src.m1.arxiv.discovery import parse_arxiv_response
+from src.m1.storage.corpus import CorpusStorage, IntegrityError, StorageError
 
 
 MSSV = "24120232"

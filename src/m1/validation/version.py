@@ -1183,7 +1183,7 @@ def audit_version_integrity(
         evidence = version_record.get("withdrawal_evidence")
         detail = evidence.get("details") if isinstance(evidence, dict) else None
         try:
-            from src.withdrawal_evidence import confirmed_withdrawal
+            from src.m1.validation.withdrawal_evidence import confirmed_withdrawal
             valid_withdrawal_evidence = (
                 isinstance(evidence, dict)
                 and evidence.get("classification") == "withdrawn_version"

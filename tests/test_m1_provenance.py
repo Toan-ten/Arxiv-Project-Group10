@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from src.m1.runtime import provenance
 from src.m1.storage.layout import DriveLayout
-from src.session_evidence import observe_stage, start_session_envelope
+from src.m1.runtime.sessions import observe_stage, start_session_envelope
 
 PIN = "0123456789abcdef0123456789abcdef01234567"
 COLAB_CPU = {"COLAB_RELEASE_TAG": "release-colab-20261201", "COLAB_GPU": "0", "M1_RUNTIME_COMMIT": PIN}

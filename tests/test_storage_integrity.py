@@ -13,18 +13,14 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from src.fast_production import FastProductionRunner
-from src.storage import CorpusStorage, arxiv_id_to_folder_key
-from src.storage_integrity import (
-    IntegrityCode,
-    IntegrityViolation,
-    PaperIntegrityResult,
-    _open_and_hash_source_file,
-    audit_cohort_integrity,
-    audit_paper_integrity,
-    audit_version_integrity,
-    format_integrity_report_markdown,
-)
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.storage.corpus import CorpusStorage, arxiv_id_to_folder_key
+from src.m1.storage.safe_io import _open_and_hash_source_file
+from src.m1.validation.cohort import audit_cohort_integrity
+from src.m1.validation.markdown import format_integrity_report_markdown
+from src.m1.validation.models import IntegrityCode, IntegrityViolation, PaperIntegrityResult
+from src.m1.validation.paper import audit_paper_integrity
+from src.m1.validation.version import audit_version_integrity
 
 
 class TestStorageIntegrity(unittest.TestCase):

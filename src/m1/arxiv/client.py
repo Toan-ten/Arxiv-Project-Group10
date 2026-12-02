@@ -15,8 +15,8 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree as ET
 
-from src import http_metrics
-from src.arxiv_discovery import ID_PATTERN, parse_arxiv_response, parse_arxiv_batch_response
+from src.m1.runtime import http_metrics
+from src.m1.arxiv.discovery import ID_PATTERN, parse_arxiv_response, parse_arxiv_batch_response
 
 
 API_URL = "https://export.arxiv.org/api/query"

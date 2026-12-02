@@ -8,10 +8,11 @@ from unittest.mock import Mock
 import pytest
 
 from src.m1.config import M1Config
-from src import s2_batch, s2_integration
-from src.benchmark_metrics import ResourceSampler
-from src.s2_quality import assess_references
-from src.session_evidence import observe_stage
+from src.m1.s2 import batch as s2_batch
+from src.m1.s2 import integration as s2_integration
+from src.m1.runtime.resources import ResourceSampler
+from src.m1.s2.quality import assess_references
+from src.m1.runtime.sessions import observe_stage
 from test_s2_batch_optimization import batch_paper, transport  # noqa: F401
 from test_semantic_scholar import identifiers
 
@@ -79,7 +80,7 @@ def test_shutdown_does_not_wait_for_stuck_final_disk_or_accept_late_samples(tmp_
 
 def test_observation_closes_even_when_cleanup_is_interrupted(tmp_path, monkeypatch):
     from src.m1.storage.layout import DriveLayout
-    from src.session_evidence import start_session_envelope
+    from src.m1.runtime.sessions import start_session_envelope
     layout = DriveLayout(tmp_path / "drive" / "24120260")
     runner = SimpleNamespace(corpus_dir=tmp_path / "corpus", scratch_dir=tmp_path / "scratch", layout=layout)
     start_session_envelope(layout.sessions, "test", "s2")
@@ -96,12 +97,16 @@ def test_observation_closes_even_when_cleanup_is_interrupted(tmp_path, monkeypat
 
 
 def test_legacy_76_paper_checkpoint_resumes_only_24_without_rewriting_evidence(tmp_path, monkeypatch):
-    from src import m1_phases, semantic_scholar
-    from src.fast_production import FastProductionRunner
-    from src.m1_phase_modules.checkpoint import _persist_selection, _write_json
-    from src.m1_phase_modules.common import build_member_selection
-    from src.m1_phase_modules.s2_evidence import (
-        _cohort_s2_paths, _new_s2_manifest, _save_s2_metadata, _save_s2_references,
+    from src import m1_phases
+    from src.m1.s2 import client as semantic_scholar
+    from src.m1.runtime.cohort_runner import FastProductionRunner
+    from src.m1.phases.checkpoint import _persist_selection, _write_json
+    from src.m1.phases.common import build_member_selection
+    from src.m1.phases.s2_evidence import (
+        _cohort_s2_paths,
+        _new_s2_manifest,
+        _save_s2_metadata,
+        _save_s2_references,
     )
 
     drive = tmp_path / "drive"
