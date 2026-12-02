@@ -1,7 +1,7 @@
 # Kiểm kê tham số M1 và kiểm chứng giới hạn an toàn E5
 
-Đối chiếu ngày 02/12/2026, worktree `Arxiv-Project-Group10-m1-deadcode`, nhánh
-`refactor/m1-dead-code`, HEAD `462c691`. Notebook ghim runtime
+Đối chiếu ngày 02/12/2026, worktree `Arxiv-Project-Group10-m1-structure`, nhánh
+`refactor/m1-structure`, HEAD `3d0e765`. Notebook ghim runtime
 `54e13ad6ef806546e8c720341c5d502f3f306f35` (pin `014ea31`). JOB R đồng bộ kiểm kê theo `src/` hiện tại;
 không sửa runtime hoặc pin, không gọi mạng.
 Đây là bằng chứng local, không phải phép đo Colab hay CI từ xa.
@@ -290,7 +290,7 @@ Cờ hiệu lực và toàn bộ vị trí phụ nằm trong [CSV đầy đủ](
 
 | name | location | default | notebook_value | unit | group | basis | evidence_status | experiment | note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| notebook.M1_RUNTIME_COMMIT | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:47](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L47) | '462c691fa9e593b7a57f3c5a338e6c999e2f0079' | '462c691fa9e593b7a57f3c5a338e6c999e2f0079' | SHA | B | notebook và runtime chốt | Đã đối chiếu tĩnh; không thay cấu hình |  | cell 3, dòng code 8. |
+| notebook.M1_RUNTIME_COMMIT | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:47](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L47) | '3d0e76574812f00b2de9350ef1a740ee70cf86b1' | '3d0e76574812f00b2de9350ef1a740ee70cf86b1' | SHA | B | notebook và runtime chốt | Đã đối chiếu tĩnh; không thay cấu hình |  | cell 3, dòng code 8. |
 | notebook.run_m1_arxiv_member.auto_resume_429 | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:142](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L142) | False | True | bool | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | cell 5, dòng code 11; đối chiếu cả override cùng tên trong API. Hồ sơ auto-resume arXiv: True; tối đa 1 lần/cohort, 2 lần/phiên; cooldown U(300,600) s, max với Retry-After; admission cần cooldown+300+30 s. Các dòng con và wrapper ở P thuộc cùng hồ sơ. |
 | notebook.run_m1_s2_member.reference_strategy | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:186](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L186) | "paginated" | 'batch_m1' | chiến lược | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E2 | cell 7, dòng code 11; đối chiếu cả override cùng tên trong API. Notebook ghi đè default paginated thành batch_m1; hồ sơ so sánh batch_m1/paginated phải giữ identity, complete, tập ID và pacing có key. |
 | notebook.run_m1_s2_member.auto_resume_429 | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:187](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L187) | False | True | bool | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | cell 7, dòng code 12; đối chiếu cả override cùng tên trong API. Hồ sơ auto-resume S2: True; tối đa 1 lần/cohort, 2 lần/phiên; cooldown U(300,600) s, max với Retry-After; admission cần cooldown+600+30 s. Đếm riêng theo pha/phiên; các dòng con và wrapper ở P thuộc cùng hồ sơ. |
@@ -410,4 +410,4 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/storage_integrity.py` | `26bea98489f35827836185fb513c14a5d9b13f282a6da9011b1de49c233a54d2` |
 | `src/withdrawal_classifier.py` | `a9aa91a62a150f29bbfd4c115829b6cc0a6c00a8f6992340df6be5bcfecbf387` |
 | `src/withdrawal_evidence.py` | `65d778ef4e1c50e99c4bbfe0f14574b23862c8dfdc1f2a54742fcd986d4986ea` |
-| `notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb` | `a725d87bf37290a567f109aae60b24b4de4872c397d24174eec81bb98f1f7173` |
+| `notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb` | `639e55abf7ea15fcee52a54ad2a281eb5575f453ee88ba159cac091847bf593d` |
