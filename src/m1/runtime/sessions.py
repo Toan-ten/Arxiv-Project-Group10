@@ -526,6 +526,8 @@ def summarize_workflow(records: list[dict], required: list[tuple[str, int]], *,
             return result.get('status') == 'complete'
         if stage == 'audit' and 'is_reconciled' in result:
             return result.get('is_reconciled') is True
+        if stage == 'validation' and result.get('status') is not None:
+            return result.get('status') == 'completed'
         if result.get('status') == 'failed':
             return False
         return result.get('status') != 'fallback' or stage == 'snapshot_prepare'
@@ -783,40 +785,3 @@ def aggregate_group_observations(records: list[dict], *, members: list[str],
                                       and summary['expected_id_count'] == 20000)
     return summary
 
-
-def fingerprint_complete_corpus(store: Any, pairs: list[tuple[str, str]]) -> str | None:
-    """Băm tập bài đạt M1 hoàn tất và ID `not_found` đã kiểm chứng toàn vẹn để so sánh.
-
-    Bài chưa rõ, chưa đủ hoặc không hợp lệ khiến hàm trả `None` để tránh so sánh hiệu năng
-    trên hai độ phủ khác nhau hoặc chưa đầy đủ.
-    """
-    import hashlib
-    from src.m1.validation.paper import audit_paper_integrity
-
-    normalized_pairs = [tuple(pair) for pair in pairs]
-    if not normalized_pairs or len(set(normalized_pairs)) != len(normalized_pairs):
-        return None
-    rows = []
-    try:
-        for mssv, arxiv_id in sorted(normalized_pairs):
-            audit = audit_paper_integrity(store, mssv, arxiv_id)
-            if audit.has_integrity_failure:
-                return None
-            manifest = store.read_manifest(mssv, arxiv_id)
-            if (audit.status == "valid" and manifest.get("discovery_status") == "not_found"
-                    and manifest.get("status") == "not_found" and manifest.get("versions") == {}):
-                rows.append(dict(mssv=mssv, arxiv_id=arxiv_id, discovery_status="not_found"))
-                continue
-            if not audit.is_m1_complete:
-                return None
-            metadata = store.read_metadata(mssv, arxiv_id)
-            references = store.read_references(mssv, arxiv_id)
-            versions = {name: {'status': rec.get('status'), 'file_checksums': rec.get('file_checksums')}
-                        for name, rec in sorted(manifest['versions'].items())}
-            rows.append(dict(mssv=mssv, arxiv_id=arxiv_id, versions=versions,
-                             metadata={k: metadata.get(k) for k in ('title','authors','submission_date','revised_dates','venue')},
-                             references=references.get('items')))
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    payload = json.dumps(rows, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
-    return hashlib.sha256(payload.encode('utf-8')).hexdigest()

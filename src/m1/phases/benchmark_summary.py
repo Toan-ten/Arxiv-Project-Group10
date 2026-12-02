@@ -49,11 +49,61 @@ def _load_phase_observations(runner: FastProductionRunner, phase_root: Path,
     return observations, envelopes
 
 
+def _is_sha256_hex(value: object) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(ch in "0123456789abcdef" for ch in value)
+
+
+def _validation_reconciled(selection: dict, audit_result: dict) -> bool:
+    """Kiểm tra kết quả pha validation đã phủ đủ phạm vi ID theo quy tắc m1-validation-v2."""
+    if audit_result.get("status") != "completed" or audit_result.get("issues"):
+        return False
+    papers = audit_result.get("papers")
+    if not isinstance(papers, dict):
+        return False
+    ready = set(audit_result.get("ready_for_m3") or [])
+    exceptions = set(audit_result.get("source_exceptions") or {})
+    not_found = {
+        aid for aid, row in papers.items()
+        if isinstance(row, dict) and row.get("source_status") == "not_found"
+    }
+    expected = {aid for _member, aid in selection["pairs"]}
+    return bool(expected) and expected <= (ready | exceptions | not_found)
+
+
+def _validation_data_signature(selection: dict, audit_result: dict) -> str | None:
+    """Trả chữ ký dữ liệu từ ``evidence_fingerprint`` khi validation đạt đủ điều kiện.
+
+    Chỉ trả SHA-256 khi mọi ID được giao đều đã đối chiếu hợp lệ và từng cohort
+    trong phạm vi đều có đủ ``archive_manifest_sha256`` lẫn ``s2_checkpoint_sha256``.
+    """
+    if not _validation_reconciled(selection, audit_result):
+        return None
+    evidence = audit_result.get("evidence_fingerprint")
+    if not isinstance(evidence, dict):
+        return None
+    sha = evidence.get("sha256")
+    if not _is_sha256_hex(sha):
+        return None
+    cohorts = evidence.get("cohorts")
+    if not isinstance(cohorts, dict):
+        return None
+    expected_cohorts = {str(cohort) for cohort in selection["cohorts"]}
+    if not expected_cohorts or not (expected_cohorts <= set(cohorts)):
+        return None
+    for cohort_key in expected_cohorts:
+        row = cohorts.get(cohort_key)
+        if not isinstance(row, dict):
+            return None
+        if not (_is_sha256_hex(row.get("s2_checkpoint_sha256"))
+                and _is_sha256_hex(row.get("archive_manifest_sha256"))):
+            return None
+    return sha
+
+
 def _member_benchmark_summary(runner: FastProductionRunner, phase_root: Path,
                               selection: dict, audit_result: dict) -> dict:
     from src.m1.runtime.resources import directory_bytes
     from src.m1.runtime.sessions import (
-        fingerprint_complete_corpus,
         summarize_discovery_timings,
         summarize_paper_timings,
         summarize_workflow,
@@ -71,7 +121,7 @@ def _member_benchmark_summary(runner: FastProductionRunner, phase_root: Path,
         for cohort in selection["cohorts"]
         for stage in ("source", "s2")
     ]
-    required.append(("audit", 0))
+    required.append(("validation", 0))
     workflow = summarize_workflow(observations, required, session_envelopes=envelopes)
     found_ids = []
     for member, arxiv_id in selection["pairs"]:
@@ -96,10 +146,8 @@ def _member_benchmark_summary(runner: FastProductionRunner, phase_root: Path,
     environment_fingerprint = hashlib.sha256(
         "\n".join(environment_rows + runtime_commits).encode("utf-8")
     ).hexdigest() if environment_rows else None
-    data_signature = (
-        fingerprint_complete_corpus(runner.store, selection["pairs"])
-        if audit_result.get("is_reconciled") else None
-    )
+    reconciled = _validation_reconciled(selection, audit_result)
+    data_signature = _validation_data_signature(selection, audit_result)
     audit_stats = audit_result.get("statistics") or {}
     logical_count = audit_stats.get("logical_size_measured_papers")
     found_count = audit_stats.get("found_papers")
@@ -164,7 +212,7 @@ def _member_benchmark_summary(runner: FastProductionRunner, phase_root: Path,
         "size_scope": "logical regular-file bytes; archive size includes selected cohort .tar.gz files, not their sidecars",
     }
     all_m1 = (
-        audit_result.get("is_reconciled") is True
+        reconciled
         and workflow.get("status") == "measured_intervals"
         and workflow.get("system_ram_status") == "collected"
         and workflow.get("resource_scope_status") == "collected"
@@ -172,8 +220,8 @@ def _member_benchmark_summary(runner: FastProductionRunner, phase_root: Path,
         and discovery_timings.get("status") == "complete"
         and data_signature is not None
         and len(runtime_commits) == 1
-        and logical_size_complete
-        and storage_size_complete
+        and type(corpus_size_bytes) is int and corpus_size_bytes >= 0
+        and type(archive_size_bytes) is int and archive_size_bytes >= 0
     )
     summary = {
         "schema_version": PHASE_SCHEMA_VERSION,

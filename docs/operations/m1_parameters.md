@@ -387,7 +387,7 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/phases/__init__.py` | `8fb645882d059a7101a7538240cdc26d45591fb3c42cc18f548ecebcc0236078` |
 | `src/m1/phases/arxiv.py` | `3d3d937d48881f382e87bf4fb9220dd9df0b90ecc48cf1098c4a4da20df19313` |
 | `src/m1/phases/audit.py` | `b3e8c22daaaf4bd00c801edf02716cabbfac0329f8ae2f91f17fa5e3ce60139a` |
-| `src/m1/phases/benchmark_summary.py` | `edece0c25b5d6e979a0e90c45238336d1e2f89765259b43060d5772917e2b4ba` |
+| `src/m1/phases/benchmark_summary.py` | `c1e227b9af5ecdd7c1a497c3d5d64f09ccf7567722b3f740e58b8c3584e8cdfb` |
 | `src/m1/phases/checkpoint.py` | `92647570714dd67cd300a2ffe538885f274e8c155c6f041e5353572901e88833` |
 | `src/m1/phases/common.py` | `f24976b40bb514edbc0ca8fa8626aa01964ce2055a7e7ed6fbf9a0528aeaf337` |
 | `src/m1/phases/s2.py` | `09992d588d48a262eaab74ee30707b133f881bbc0230462abb37a2ddff54ea8b` |
@@ -403,7 +403,7 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/runtime/progress.py` | `ccf3a3c3739d57f2d1ce90b97ec6f162855cf49e0f8204b64d87011cd7ecce9f` |
 | `src/m1/runtime/provenance.py` | `322d5aa69dfd033ba79010edfb1e256790585957fa114d578cf854c831c5c6e7` |
 | `src/m1/runtime/resources.py` | `9474cdf8188ad329e550515838c5aa8294e32821c966b9414710df912a06e036` |
-| `src/m1/runtime/sessions.py` | `a84949878b423497617165c9d2a09bc477c20111ace206f5f190354543388996` |
+| `src/m1/runtime/sessions.py` | `9220f8942eb314f506e667d97fb6263f570c5162be6aa28afc38b53f9817d1ec` |
 | `src/m1/s2/__init__.py` | `76f860ae03c2b9fca97f1704e2415aa92d46255282adf0cfcb845d04c26ec104` |
 | `src/m1/s2/batch.py` | `3d45068b99661f8684aa91b69f0afad2b31deb94cd8969040760d0fbd10a9796` |
 | `src/m1/s2/client.py` | `8003303b83d0ba7c3ef17aa669573fd63b34c084888da92176b78a0b74a4d8e8` |

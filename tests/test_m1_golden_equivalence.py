@@ -102,6 +102,9 @@ def test_fixture_reaches_required_behavior_branches(observed):
     assert resumed['metadata_complete'] == resumed['references_complete'] == 200
     assert snapshot['results'][-2]['manifest']['rows'] == {'papers': 8, 'references': 5}
     assert snapshot['results'][-1]['raised'] == 'M1PhaseError'
+    validation = snapshot['results'][3]
+    assert validation['benchmark']['data_signature'] == validation['evidence_fingerprint']['sha256']
+    assert ['audit', 0] not in validation['benchmark']['missing_stages']
 
 
 def test_fixture_writes_only_numbered_drive_layout(observed):

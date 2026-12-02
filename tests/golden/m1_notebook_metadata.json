@@ -7,7 +7,7 @@
   "atomic_json_writes": 3313,
   "http_calls": 415,
   "generation": "PYTHONHASHSEED=0 PYTHONPATH=\"$PWD/tests/offline_runtime:$PWD\" .venv/bin/python tests/m1_golden_fixture.py /tmp/m1-s0-snapshot.json",
-  "sha256_raw_snapshot": "226eb44b8a014f48473de16497484f766c2423c9a6c820ff82d8d138223ea456",
+  "sha256_raw_snapshot": "788d0e673be7c60990f7108b9b84a79af7275ea36398959906933c63413f08ec",
   "source_src_tree": "21b32683d1c8124b39e8a387d0b4ce6191cca9ce",
   "fixture_environment": "Đồng hồ/UUID/PID/tên tạm/tar metadata/resource readers/Git/platform/cpu/cwd được cố định; runtime thật ghi ở các trường trên.",
   "updates": [
@@ -35,6 +35,11 @@
       "previous_sha256_raw_snapshot": "4d9aabf104aeb3d474e9976fa31bb8e7b8f0d7d88cefdb34c68db1de214cd1d9",
       "parent_head": "0f6fcdcbf1d81f56aa10700cae3577531438c717",
       "reason": "Loại bỏ 3: pha arXiv không còn đường S2; tên batch bỏ _s2-off, nội dung nguồn/bảng không đổi"
+    },
+    {
+      "previous_sha256_raw_snapshot": "226eb44b8a014f48473de16497484f766c2423c9a6c820ff82d8d138223ea456",
+      "parent_head": "b88e879df9d6250dcbab75dadb574a6b3a180af7",
+      "reason": "Sửa data_signature của _member_benchmark_summary: lấy evidence_fingerprint.sha256 khi validation đối chiếu đủ ID và đủ SHA cohort (bỏ fingerprint_complete_corpus vốn luôn trả None vì pha S2 không ghi ngược corpus), đổi stage yêu cầu audit -> validation. Diff đã soát: chỉ đổi results[3].benchmark.data_signature và missing_stages."
     }
   ]
 }

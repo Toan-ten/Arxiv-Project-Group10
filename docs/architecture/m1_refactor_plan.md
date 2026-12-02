@@ -156,7 +156,7 @@ Các mục theo bản kiểm toán M1 (Sửa đổi, Tái cấu trúc T, Loại 
 | T7 | `51e645e` | Docstring tiếng Việt; log tiến độ qua `common.log_progress`. |
 | T4 | Hoãn | Converter BBL chung với M2: converter đầy đủ (`bbl_pipeline`) nằm trên nhánh M2 `origin/fix/m2-bbl-qa-convert`, phụ thuộc module M2 chưa có trên `main`. Làm sau khi M2 vào `main`; đến lúc đó M1 vẫn dùng `convert_structured_bbl` theo `bbl-exception-v1`. |
 
-Còn tồn tại từ trước, chưa sửa: `fingerprint_complete_corpus`/`data_signature` luôn là `None` trong production.
+Đã sửa lỗi tồn tại từ trước: `_member_benchmark_summary` chuyển `data_signature` sang dùng `evidence_fingerprint.sha256` (khi validation đối chiếu đủ ID và đủ SHA cohort), đổi stage yêu cầu `audit` → `validation`, và xóa `fingerprint_complete_corpus` cũ vốn luôn trả `None` do pha S2 không ghi ngược corpus.
 
 ## Import M2/M3 và danh sách shim bắt buộc
 

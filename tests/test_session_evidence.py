@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src.m1.runtime.sessions import SessionBudget, observe_stage, fingerprint_complete_corpus
+from src.m1.runtime.sessions import SessionBudget, observe_stage
 
 
 def make_runner(tmp_path, session_id='test'):
@@ -114,35 +114,84 @@ def test_session_envelope_persists_total_wall_and_detects_abrupt_run(tmp_path):
                       "s2", 151, lambda: None, session_id="neverstarted")
 
 
-def test_complete_corpus_signature_includes_verified_not_found_ids():
-    from types import SimpleNamespace
+def test_workflow_summary_validates_validation_stage_status():
+    from src.m1.runtime.sessions import summarize_workflow
+    resource = {'ram': {'status': 'collected', 'sample_count': 1, 'sum_sample_bytes': 10, 'sampled_peak_bytes': 10},
+                'disk': {'status': 'collected', 'sampled_peak_bytes': 20}}
+    base = {'observation_id': 'v1', 'stage': 'validation', 'cohort': 0,
+            'started_at': '2026-01-01T00:00:00+00:00', 'finished_at': '2026-01-01T00:00:02+00:00',
+            'wall_seconds': 2.0, 'execution_status': 'returned', 'resources': resource}
+    for bad_status in ('interrupted', 'budget_exhausted', 'running'):
+        summary = summarize_workflow([{**base, 'result': {'status': bad_status}}], [('validation', 0)])
+        assert summary['missing_stages'] == [['validation', 0]]
+        assert summary['active_seconds'] is None
+    completed = summarize_workflow([{**base, 'result': {'status': 'completed'}}], [('validation', 0)])
+    assert completed['missing_stages'] == []
+    assert completed['active_seconds'] == 2.0
 
-    store = SimpleNamespace(
-        read_manifest=lambda *_: {"discovery_status": "not_found", "status": "not_found", "versions": {}},
-    )
-    valid_not_found = SimpleNamespace(
-        status="valid", is_m1_complete=False, has_integrity_failure=False,
-    )
-    with patch("src.m1.validation.paper.audit_paper_integrity", return_value=valid_not_found):
-        signature = fingerprint_complete_corpus(store, [("24120260", "2501.02642")])
-    assert isinstance(signature, str) and len(signature) == 64
+
+def test_validation_data_signature_uses_evidence_fingerprint_when_reconciled():
+    from src.m1.phases.benchmark_summary import _validation_data_signature
+
+    sha_a = "a" * 64
+    sha_b = "b" * 64
+    sha_c = "c" * 64
+    selection = {
+        "cohorts": [151],
+        "pairs": [("24120260", "2501.02642"), ("24120260", "2501.02643"), ("24120260", "2501.02644")],
+    }
+    report = {
+        "status": "completed",
+        "issues": [],
+        "ready_for_m3": ["2501.02642"],
+        "source_exceptions": {"2501.02643": {"v1": {"status": "size_limit"}}},
+        "papers": {
+            "2501.02642": {"source_status": "found_source_complete"},
+            "2501.02643": {"source_status": "source_incomplete"},
+            "2501.02644": {"source_status": "not_found"},
+        },
+        "evidence_fingerprint": {
+            "sha256": sha_a,
+            "cohorts": {"151": {"archive_manifest_sha256": sha_b, "s2_checkpoint_sha256": sha_c}},
+        },
+    }
+    assert _validation_data_signature(selection, report) == sha_a
 
 
-def test_complete_corpus_signature_rejects_unresolved_and_invalid_ids():
-    from types import SimpleNamespace
+def test_validation_data_signature_returns_none_when_incomplete_or_missing_evidence():
+    from src.m1.phases.benchmark_summary import _validation_data_signature
 
-    store = SimpleNamespace(
-        read_manifest=lambda *_: {"discovery_status": "found", "status": "partial", "versions": {}},
-    )
-    unresolved = SimpleNamespace(
-        status="incomplete", is_m1_complete=False, has_integrity_failure=False,
-    )
-    invalid = SimpleNamespace(
-        status="invalid", is_m1_complete=False, has_integrity_failure=True,
-    )
-    for audit in (unresolved, invalid):
-        with patch("src.m1.validation.paper.audit_paper_integrity", return_value=audit):
-            assert fingerprint_complete_corpus(store, [("24120260", "2501.02642")]) is None
+    sha_a = "a" * 64
+    sha_b = "b" * 64
+    sha_c = "c" * 64
+    selection = {
+        "cohorts": [151],
+        "pairs": [("24120260", "2501.02642"), ("24120260", "2501.02643")],
+    }
+    base = {
+        "status": "completed",
+        "issues": [],
+        "ready_for_m3": ["2501.02642"],
+        "source_exceptions": {},
+        "papers": {
+            "2501.02642": {"source_status": "found_source_complete"},
+            "2501.02643": {"source_status": "not_found"},
+        },
+        "evidence_fingerprint": {
+            "sha256": sha_a,
+            "cohorts": {"151": {"archive_manifest_sha256": sha_b, "s2_checkpoint_sha256": sha_c}},
+        },
+    }
+    assert _validation_data_signature(selection, {**base, "status": "interrupted"}) is None
+    assert _validation_data_signature(selection, {**base, "issues": [{"issue": "x"}]}) is None
+    assert _validation_data_signature(selection, {**base, "ready_for_m3": []}) is None
+    assert _validation_data_signature(selection, {
+        **base,
+        "evidence_fingerprint": {
+            "sha256": sha_a,
+            "cohorts": {"151": {"archive_manifest_sha256": sha_b, "s2_checkpoint_sha256": None}},
+        },
+    }) is None
 
 
 def test_group_observation_rollup_requires_stage_coverage_and_separates_session_gaps():
