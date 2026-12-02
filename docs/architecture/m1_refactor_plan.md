@@ -122,6 +122,7 @@ Không xóa shim trong S1–S9. Việc xóa cần đợt chuyển caller riêng 
 | Bước | Trạng thái | Kết quả |
 |---|---|---|
 | S1–S3 | Đã làm | `storage_integrity.py` (2.774 dòng) tách thành `src/m1/validation/{models,version,paper,cohort,markdown,withdrawn}.py` và `src/m1/storage/safe_io.py`; module cũ là shim re-export cùng object. Code trong hàm giữ nguyên từng dòng; import tính lại theo AST. |
+| S4 | Đã làm | `fast_production.py` (1.946 dòng) tách thành `src/m1/runtime/{cohort,cohort_runner,progress}.py` và `src/m1/archive/{inventory,backup,restore,handoff,errors}.py`. `FastProductionRunner` ghép từ `CohortProgressMixin`, `CohortArchiveMixin`, `CohortRestoreMixin`; method giữ nguyên thân, chữ ký và tên. Vị trí dòng tham số trong `docs/operations/m1_parameters*` được ánh xạ sang tệp mới. |
 
 ## Import M2/M3 và danh sách shim bắt buộc
 
