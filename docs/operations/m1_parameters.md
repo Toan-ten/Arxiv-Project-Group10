@@ -8,6 +8,12 @@ không sửa runtime hoặc pin, không gọi mạng.
 
 ## Cách đọc bảng
 
+FIN-C4b giữ mã kiểm kê mang tên `batch.run_batch.*` và
+`benchmark_runner.run_benchmark.*` để truy vết hồ sơ tham số. Vị trí nguồn trỏ
+tới `open_attempt` cho nhật ký và `run_benchmark` cho lượt chạy có đo.
+Production và API thư viện dùng chung các phần này; cohort gọi `run_benchmark`.
+Các kiểm tra riêng vẫn giữ nguyên ngoại lệ và thứ tự.
+
 [CSV dùng cho Book](m1_parameters_key.csv) có **30 dòng key**, giữ đúng 10 cột:
 `name,location,default,notebook_value,unit,group,basis,evidence_status,experiment,note`.
 Bảng chính bên dưới chỉ có các dòng này. [CSV đầy đủ](m1_parameters.csv) có
@@ -303,7 +309,7 @@ Cờ hiệu lực và toàn bộ vị trí phụ nằm trong [CSV đầy đủ](
 | source.MAX_MEMBERS | [src/m1/arxiv/source.py:22](../../src/m1/arxiv/source.py#L22) | 10000 | 10000 | member/archive | B | src/m1/arxiv/source.py:78; E5 source_files_lower_bound | E5 chỉ có cận dưới số file; chưa có bằng chứng số member gồm directory | E5 | TAR/ZIP tính directory; validation chưa có archive_members. |
 | source.KEPT_SUFFIXES | [src/m1/arxiv/source.py:23](../../src/m1/arxiv/source.py#L23) | .tex .bib .bbl | .tex .bib .bbl rồi chính sách BBL | đuôi tệp | B | request/crawling.md; src/m1/archive/bbl.py:331 | E5 có kept_bytes và số file; chưa chứng minh danh sách suffix là tối ưu |  | BBL đủ bằng chứng được tách artifact, không mất nguồn. |
 | source.path_length | [src/m1/arxiv/source.py:52](../../src/m1/arxiv/source.py#L52) | 4096 | 4096 | ký tự/path | B | src/m1/arxiv/source.py:52 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | Chưa có phân phối tên trong E5. |
-| batch.run_batch.discovery_batch_size | [src/m1/runtime/batch.py:188](../../src/m1/runtime/batch.py#L188) | 1 | 20 | ID/request | C | src/m1/runtime/batch.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | Đại diện lô Atom 20 ID; arxiv_phase.py:541–551 → runner → benchmark_runner → batch → pipeline. API nền mặc định 1 bị ghi đè; cap 20 ở arxiv.batch_ids_cap. Fallback single vẫn chạy khi cần. |
+| batch.run_batch.discovery_batch_size | [src/m1/runtime/batch.py:273](../../src/m1/runtime/batch.py#L273) | 1 | 20 | ID/request | C | src/m1/runtime/batch.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | Đại diện lô Atom 20 ID; arxiv_phase.py:541–551 → run_cohort → run_benchmark → run_selected (open_attempt giữ nhật ký). API nền mặc định 1 bị ghi đè; cap 20 ở arxiv.batch_ids_cap. Fallback single vẫn chạy khi cần. FIN-C4: mã kiểm kê giữ tên API thư viện; khai báo production tại open_attempt. |
 | bbl.MAX_CONVERSION_BYTES | [src/m1/archive/bbl.py:23](../../src/m1/archive/bbl.py#L23) | 20971520 | 20971520 | byte/BBL | B | src/m1/archive/bbl.py:23 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | E5 chưa ghi size BBL riêng; quá cap giữ nguồn và lý do. |
 | fast.COHORT_SIZE | [src/m1/runtime/cohort.py:10](../../src/m1/runtime/cohort.py#L10) | 100 | 100 | vị trí ID/cohort | C | src/m1/phases/arxiv.py:543 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | 50 cohort/thành viên theo dải 5000 vị trí; không phải 100 request. Cohort 100 vị trí ID theo phân công; 50 cohort/thành viên khi COHORT_LIMIT=None. |
 | fast_production.FastProductionRunner.__init__.timeout | [src/m1/runtime/cohort_runner.py:40](../../src/m1/runtime/cohort_runner.py#L40) | 30.0 | 30.0 | giây | C | src/m1/runtime/cohort_runner.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | Timeout arXiv 30 s/request được truyền xuyên runner → benchmark → batch → pipeline → client/source/history/Range. S2_DEFAULTS.timeout cũng 30 s/request, áp cho enrichment/metadata/fallback; các dòng ở P giữ vị trí thực thi. Không phải deadline toàn bài/phiên. |
@@ -387,12 +393,12 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/phases/s2.py` | `0fb53818530557b31df1eb4e4d274ad50693226505e80f2fbd38d11fb344f907` |
 | `src/m1/phases/s2_evidence.py` | `dc9580a654fa3ecce08b65af0422ebfaebe6f3501da434a3849063eedc635513` |
 | `src/m1/runtime/__init__.py` | `7bdb5dd486122aef20e812de18b6adbdc42b51f1c6b234b52ddb346ffa412033` |
-| `src/m1/runtime/batch.py` | `3aab5cb64bf6a65c16f57eb01b35fa22a9381ab6a924083866aa7ce0fd7673c4` |
+| `src/m1/runtime/batch.py` | `3852a6b0f7d238ba6858d6e5e7f12cbb51c4240f5bba761f25a336d5e4a44638` |
 | `src/m1/runtime/benchmark.py` | `77267cd36c0610fdd06abf87064da4f2359f3bc0ccde4de8c07829fb18d9995d` |
 | `src/m1/runtime/cohort.py` | `458add7b4dbb7cf1c2947c392d7c3b6cbe98d815c6d52c0692b15cedd5b90a5f` |
-| `src/m1/runtime/cohort_runner.py` | `8257ac9b3fd5871aafb4787aff2ca2507c7a45c2f929e8fae7b4277712760919` |
+| `src/m1/runtime/cohort_runner.py` | `ff1f304d384bf30c163b760d71aa5597516a0b61c4d86378b2d5636da47a46d4` |
 | `src/m1/runtime/http_metrics.py` | `0abcfbcdd390d015066a9a057e7b833957b38d1d8ac264a39eb59b28001625cb` |
-| `src/m1/runtime/measured_run.py` | `649e2cde2d7fb1a3a46b2eeb5c31f3de05a3b058782ad46df7596ba9cab011d5` |
+| `src/m1/runtime/measured_run.py` | `b2a4a3fe9af02e2bc0ecf8220df6f26e0deed871df0c25f48c8a68e70c3d2fdc` |
 | `src/m1/runtime/paper_pipeline.py` | `17ccb83f03b9b63265f5920fdbb450138a0b6913d696595c4c05a514e5c2342a` |
 | `src/m1/runtime/progress.py` | `372a30b30e13816897e52848b773fd53c0719b26e438a57113be2501452a384a` |
 | `src/m1/runtime/provenance.py` | `322d5aa69dfd033ba79010edfb1e256790585957fa114d578cf854c831c5c6e7` |

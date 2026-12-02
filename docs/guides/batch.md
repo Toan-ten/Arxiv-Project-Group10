@@ -178,3 +178,16 @@ paper wall time và bộ đếm HTTP chung bao gồm cả request/pacing/retry h
 Không có hệ thống logging mới. Lỗi 403/429 tại history ghi stopped; lỗi timeout
 thông thường giữ partial, cho phép resume sau khi được duyệt. Đừng tự lặp batch
 sau policy stop. Xem [Pipeline](pipeline.md) về số request và cache.
+
+## Đường gọi production và API thư viện
+
+`FastProductionRunner.run_cohort` gọi `measured_run.run_benchmark`; hàm này
+chuẩn bị intent, đo tài nguyên quanh `open_attempt` và `run_selected`, rồi chốt
+báo cáo. Context manager `batch.open_attempt` ghi intent attempt trước HTTP,
+cập nhật sau mỗi ranh giới bài và chốt trạng thái khi thoát. `run_batch` chỉ
+ghép cùng context manager với `run_selected` cho lượt chạy không đo và trả bản
+ghi attempt. Production không gọi lồng `run_benchmark` rồi `run_batch`.
+
+Định nghĩa batch, thứ tự ghi, lịch sử attempt bất biến, kiểm cooldown và quy tắc
+resume giữ nguyên. Lock writer của pha thành viên nằm ở `run_m1_arxiv_member`;
+API batch riêng vẫn yêu cầu một writer như mô tả ở trên.

@@ -1,9 +1,11 @@
-"""Lượt chạy production có đo đạc: chạy Batch thật, ghi attempt bất biến, tổng hợp.
-Đây là đường production mà ``FastProductionRunner.run_cohort`` gọi.
-Single writer only. aggregate_batch is read-only; run_benchmark invokes the
-real Batch (and therefore real HTTP unless the caller supplies offline fakes).
+"""Hỗ trợ intent, đo tài nguyên và tổng hợp bằng chứng cohort.
+
+run_benchmark dùng chung cho production và API thư viện: chuẩn bị, đo quanh
+attempt và xử lý bài, rồi chốt báo cáo. Mỗi corpus chỉ có một writer.
 """
+from collections.abc import Iterable
 import copy
+from dataclasses import dataclass
 import hashlib
 import json
 import math
@@ -63,20 +65,10 @@ def _definition(pairs, corpus, max_ids, versions, timeout, max_attempts, user_ag
     chosen = pipeline._version_selection(versions)
     validated = pipeline._inputs(pairs, CorpusStorage(corpus), timeout, max_attempts, user_agent)
     _require(bool(validated))
-    definition = dict(
-        input_pairs=[list(pair) for pair in validated],
-        selection=[list(pair) for pair in validated[:max_ids]],
-        corpus_root=os.path.normcase(str(corpus)), max_ids=max_ids,
-        versions=None if chosen is None else sorted(chosen, key=lambda v: int(v[1:])),
-        timeout=float(timeout), max_attempts=max_attempts, user_agent=user_agent,
+    return batch._make_definition(
+        validated, corpus, max_ids, chosen, timeout, max_attempts,
+        user_agent, revision_history, discovery_batch_size, force_discovery_refresh,
     )
-    if revision_history:
-        definition["revision_history"] = True
-    if discovery_batch_size > 1:
-        definition["discovery_batch_size"] = discovery_batch_size
-    if force_discovery_refresh:
-        definition["force_discovery_refresh"] = True
-    return definition
 
 
 def _locations(corpus_root, log_root, batch_id):
@@ -644,25 +636,32 @@ def _environment():
     )
 
 
-def run_benchmark(
-    pairs, corpus_root, *, batch_id, max_ids, log_root, report_root,
-    experiment_id=None, resume=False, versions=None, timeout=30.0,
-    max_attempts=1, user_agent=arxiv_client.USER_AGENT, sample_interval=0.1,
-    disk_interval=30.0, disk_roots=None, revision_history=None,
-    should_stop=None, on_progress: Callable[[str, dict], None] | None = None,
-    on_discovery_progress: Callable[[str, dict], None] | None = None,
-    bbl_artifact_dir=None, discovery_batch_size=1, force_discovery_refresh=False,
-):
-    """Measure one Batch invocation with the existing foundation, then audit.
+@dataclass
+class MeasuredRun:
+    """Đường dẫn và ý định đã kiểm tra, dùng để chốt báo cáo sau phép đo."""
 
-    Reports are isolated in a newly reserved experiment directory. Exceptions
-    produce a failed execution report then re-raise the original exception.
-    Historical attempts have logs only, not retroactively measured RAM/time.
-    revision_history follows Batch: enabled for new definitions, inherited on
-    resume. Sampling and wall time enclose the automatic history step. The
-    optional paper progress callback is forwarded to Batch after durable
-    updates; the optional discovery callback reports Atom request boundaries.
-    """
+    corpus: Path
+    logs: Path
+    directory: Path
+    destination: Path
+    intent: dict
+    revision_history: bool
+
+
+def prepare_run(
+    pairs: Iterable[tuple[str, str]], corpus_root: str | Path, *,
+    batch_id: str, max_ids: int, log_root: str | Path, report_root: str | Path,
+    experiment_id: str | None = None, resume: bool = False,
+    versions: Iterable[str] | None = None, timeout: float = 30.0,
+    max_attempts: int = 1, user_agent: str = arxiv_client.USER_AGENT,
+    sample_interval: float = 0.1, disk_interval: float = 30.0,
+    disk_roots: Iterable[str | Path] | None = None,
+    revision_history: bool | None = None,
+    on_progress: Callable[[str, dict], None] | None = None,
+    on_discovery_progress: Callable[[str, dict], None] | None = None,
+    discovery_batch_size: int = 1, force_discovery_refresh: bool = False,
+) -> MeasuredRun:
+    """Kiểm bằng chứng và dành chỗ báo cáo trước khi bắt đầu đo."""
     corpus, logs, directory = _locations(corpus_root, log_root, batch_id)
     _require(revision_history is None or type(revision_history) is bool)
     _require(on_progress is None or callable(on_progress))
@@ -711,44 +710,19 @@ def run_benchmark(
     if "force_discovery_refresh" in definition:
         intent["configuration"]["force_discovery_refresh"] = True
     _atomic_json(destination / "intent.json", intent)
-    failure, measured_failure = [], None
+    return MeasuredRun(corpus, logs, directory, destination, intent, revision_history)
 
-    def measured_batch():
-        try:
-            batch.run_batch(
-                pairs, corpus, batch_id=batch_id, max_ids=max_ids, log_root=logs,
-                resume=resume, versions=versions, timeout=timeout,
-                max_attempts=max_attempts, user_agent=user_agent,
-                revision_history=revision_history,
-                bbl_artifact_dir=bbl_artifact_dir,
-                discovery_batch_size=discovery_batch_size,
-                force_discovery_refresh=force_discovery_refresh,
-                should_stop=should_stop,
-                **({"on_progress": on_progress} if on_progress is not None else {}),
-                **({"on_discovery_progress": on_discovery_progress}
-                   if on_discovery_progress is not None else {}),
-            )
-        except BaseException as exc:
-            failure.append(exc)
-            # Ẩn ngữ cảnh exception để traceback của lớp nền không thể ghi lại
-            # thông tin xác thực có trong nội dung exception tùy ý.
-            raise _ExecutionFailed("Batch exception; original details withheld") from None
 
-    resources = None
-    try:
-        resources = benchmark.benchmark_pipeline(
-            measured_batch, corpus_output_dir=corpus,
-            report_path=destination / "resources.json",
-            sample_interval=sample_interval, verbose=False,
-            disk_interval=disk_interval, disk_roots=disk_roots,
-        )
-    except BaseException as exc:
-        measured_failure = exc
-        if (destination / "resources.json").is_file():
-            try:
-                resources = batch._read(destination / "resources.json")
-            except (OSError, ValueError):
-                pass  # Không thay bằng chứng hỏng bằng phép đo thành công khác.
+def finish_run(
+    prepared: MeasuredRun, resources: dict | None,
+    failure: list[BaseException], measured_failure: BaseException | None,
+    *, bbl_artifact_dir: str | Path | None = None,
+) -> dict:
+    """Tổng hợp bằng chứng, ghi báo cáo rồi phát sinh lại lỗi gốc nếu có."""
+    corpus, logs = prepared.corpus, prepared.logs
+    directory, destination = prepared.directory, prepared.destination
+    intent = prepared.intent
+    batch_id = intent["batch_id"]
     if resources is not None and resources.get("ram_source") == "unavailable":
         resources = copy.deepcopy(resources)
         for field in ("initial_ram_mb", "final_ram_mb", "peak_ram_mb"):
@@ -826,3 +800,76 @@ def run_benchmark(
     if measured_failure:
         raise measured_failure
     return report
+
+
+def run_benchmark(
+    pairs, corpus_root, *, batch_id, max_ids, log_root, report_root,
+    experiment_id=None, resume=False, versions=None, timeout=30.0,
+    max_attempts=1, user_agent=arxiv_client.USER_AGENT, sample_interval=0.1,
+    disk_interval=30.0, disk_roots=None, revision_history=None,
+    should_stop=None, on_progress: Callable[[str, dict], None] | None = None,
+    on_discovery_progress: Callable[[str, dict], None] | None = None,
+    bbl_artifact_dir=None, discovery_batch_size=1, force_discovery_refresh=False,
+):
+    """Measure one Batch invocation with the existing foundation, then audit.
+
+    Reports are isolated in a newly reserved experiment directory. Exceptions
+    produce a failed execution report then re-raise the original exception.
+    Historical attempts have logs only, not retroactively measured RAM/time.
+    revision_history follows Batch: enabled for new definitions, inherited on
+    resume. Sampling and wall time enclose the automatic history step. The
+    optional paper progress callback is forwarded to Batch after durable
+    updates; the optional discovery callback reports Atom request boundaries.
+    """
+    prepared = prepare_run(
+        pairs, corpus_root, batch_id=batch_id, max_ids=max_ids,
+        log_root=log_root, report_root=report_root, experiment_id=experiment_id,
+        resume=resume, versions=versions, timeout=timeout,
+        max_attempts=max_attempts, user_agent=user_agent,
+        sample_interval=sample_interval, disk_interval=disk_interval,
+        disk_roots=disk_roots, revision_history=revision_history,
+        on_progress=on_progress, on_discovery_progress=on_discovery_progress,
+        discovery_batch_size=discovery_batch_size,
+        force_discovery_refresh=force_discovery_refresh,
+    )
+    corpus, logs, destination = prepared.corpus, prepared.logs, prepared.destination
+    revision_history = prepared.revision_history
+    failure, measured_failure = [], None
+
+    def measured_batch():
+        try:
+            batch.run_batch(
+                pairs, corpus, batch_id=batch_id, max_ids=max_ids, log_root=logs,
+                resume=resume, versions=versions, timeout=timeout,
+                max_attempts=max_attempts, user_agent=user_agent,
+                revision_history=revision_history, should_stop=should_stop,
+                on_progress=on_progress, on_discovery_progress=on_discovery_progress,
+                bbl_artifact_dir=bbl_artifact_dir,
+                discovery_batch_size=discovery_batch_size,
+                force_discovery_refresh=force_discovery_refresh,
+            )
+        except BaseException as exc:
+            failure.append(exc)
+            # Ẩn ngữ cảnh exception để traceback của lớp nền không thể ghi lại
+            # thông tin xác thực có trong nội dung exception tùy ý.
+            raise _ExecutionFailed("Batch exception; original details withheld") from None
+
+    resources = None
+    try:
+        resources = benchmark.benchmark_pipeline(
+            measured_batch, corpus_output_dir=corpus,
+            report_path=destination / "resources.json",
+            sample_interval=sample_interval, verbose=False,
+            disk_interval=disk_interval, disk_roots=disk_roots,
+        )
+    except BaseException as exc:
+        measured_failure = exc
+        if (destination / "resources.json").is_file():
+            try:
+                resources = batch._read(destination / "resources.json")
+            except (OSError, ValueError):
+                pass  # Không thay bằng chứng hỏng bằng phép đo thành công khác.
+    return finish_run(
+        prepared, resources, failure, measured_failure,
+        bbl_artifact_dir=bbl_artifact_dir,
+    )

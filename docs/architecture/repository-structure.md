@@ -52,15 +52,35 @@ Arxiv-Project-Group10/
 |---|---|---|
 | Luồng M1 cuối | Notebook → `src/m1_workflow.py` → `src/m1_phases.py` | Điểm vào công khai của năm pha arXiv → S2 → validation → normalization → official export |
 | Luồng M1 cuối | `src/m1/phases/`, `src/m1/tables/projection.py` | Triển khai pha, kiểm định bằng chứng, chiếu bảng và chặn export khi chưa đủ điều kiện |
-| Lớp chạy arXiv | `src/m1/runtime/paper_pipeline.py` | Xử lý paper nền, vẫn có bên gọi; không dùng riêng để thay chuỗi pha notebook |
-| Lớp chạy arXiv | `src/m1/runtime/batch.py` | Batch, lịch sử và tiếp tục; vẫn phục vụ lớp vận hành phía trên và kiểm thử |
-| Lớp chạy arXiv | `src/m1/runtime/measured_run.py` | Đo một lượt Batch; không tự chứng nhận benchmark cuối toàn nhóm |
+| Điều phối cohort | `src/m1/runtime/cohort_runner.py` | Chọn batch ID, scratch/backoff, gọi `run_benchmark` và archive |
+| Xử lý bài | `src/m1/runtime/paper_pipeline.py` | `run_selected` duyệt bài; `_run_paper` xử lý discovery, source và history |
+| Hỗ trợ điều phối | `src/m1/runtime/batch.py` | `open_attempt` quản lý định nghĩa, cooldown và nhật ký bền vững; `run_batch` ghép context này với xử lý bài |
+| Hỗ trợ điều phối | `src/m1/runtime/measured_run.py` | `run_benchmark` dùng chung cho production và thư viện: chuẩn bị intent, đo quanh attempt/xử lý bài, chốt report |
 | API cũ trong lịch sử | `run_m1_audit_member()` | Không còn được xuất trong runtime chốt; dùng validation và normalization riêng. `tests/test_m1_golden_equivalence.py` kiểm việc loại API này khỏi wrapper công khai |
 | Công cụ ngoại tuyến | `scripts/m1_group_statistics.py` | Thống kê từ official/validation đã đối chiếu |
 
 Đối chiếu bằng `rg -n 'run_m1_(arxiv|s2|validation|normalization|official_export|audit)_member' src/m1_workflow.py src/m1_phases.py tests/test_m1_golden_equivalence.py`
 và `rg -n 'pipeline|Batch|benchmark' src/m1/runtime/paper_pipeline.py src/m1/runtime/batch.py src/m1/runtime/measured_run.py`.
-Các mô-đun nền vẫn được giữ; tên API cũ không chứng minh notebook hiện tại còn gọi API đó.
+Đường production arXiv đi qua cùng mã đo đạc và nhật ký mà API thư viện kiểm thử:
+
+```text
+run_m1_arxiv_member (Kaggle, lock writer, checkpoint pha, ngân sách/429)
+  → FastProductionRunner.run_cohort (batch ID, scratch/backoff, archive)
+    → measured_run.run_benchmark
+        prepare_run → intent
+        benchmark_pipeline(measured_batch):
+          batch.open_attempt → run_selected → _run_paper
+        finish_run → sidecar/report
+```
+
+`run_cohort` archive trong `finally`. `run_benchmark` là nơi duy nhất lắp ghép
+vòng đời lượt chạy có đo. `measured_batch` giữ phạm vi đo và tên crawler trong
+bằng chứng. `open_attempt` chỉ mở/chốt nhật ký, không gọi xử lý bài nên batch
+không còn là một tầng gọi lồng. API `run_batch` ghép cùng context này với
+`run_selected` cho lượt chạy không đo. `prepare_run` và `finish_run` chỉ hỗ trợ
+`run_benchmark`; cohort không tự lắp lại các bước này.
+Kiểm tra đầu vào của benchmark và batch vẫn giữ riêng khi ngoại lệ hoặc thứ tự
+kiểm tra khác nhau; phần dựng định nghĩa dùng chung khi tương đương.
 
 Notebook nhập `build_member_selection`, `run_m1_arxiv_member`, `run_m1_s2_member`, `run_m1_validation_member`, `run_m1_normalization_member` và `run_m1_official_export_member` từ `src.m1_workflow`. Module này xuất lại các điểm vào của `src.m1_phases`. Hàm `run_m1_member` gọi arXiv, S2, kiểm định và chuẩn hóa trên cùng phạm vi ID, dùng `batch_m1` cho S2 và dừng chuỗi khi pha trước báo dừng.
 

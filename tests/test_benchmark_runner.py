@@ -349,20 +349,33 @@ class BenchmarkRunnerTests(unittest.TestCase):
 
     def test_original_batch_exception_reraised_and_failed_report_preserved(self):
         secret = "secret-token-not-for-report"
-        with patch.object(batch, "run_batch", side_effect=RuntimeError(secret)):
-            with self.assertRaisesRegex(RuntimeError, secret):
-                self.run_adapter(experiment_id="failed")
+        def stop_before_paper():
+            raise RuntimeError(secret)
+
+        with self.assertRaisesRegex(RuntimeError, secret):
+            self.run_adapter(experiment_id="failed", should_stop=stop_before_paper)
         report = self.report("failed")
         self.assertEqual(report["execution_status"], "raised")
         self.assertNotEqual(report["batch_status"], "finished")
-        self.assertIsNone(report["data_coverage"])
+        self.assertEqual(report["batch_status"], "failed")
+        self.assertEqual(report["data_coverage"]["not_created_checkpoints"], 1)
+        self.assertFalse(self.paper_path().exists())
+        attempt = json.loads(self.attempt_paths()[0].read_text())
+        self.assertEqual(attempt["status"], "failed")
+        self.assertEqual(attempt["error"], {"type": "RuntimeError"})
+        self.assertNotIn(secret, json.dumps(attempt))
         self.assertNotIn(secret, json.dumps(report))
 
     def test_real_foundation_sanitizes_exception_in_both_reports(self):
         secret = "api_key=secret-fixture"
-        with patch.object(pipeline, "run_selected", side_effect=RuntimeError(secret)):
-            with self.assertRaisesRegex(RuntimeError, secret):
-                self.run_adapter(experiment_id="sanitized", real_benchmark=True, user_agent=secret)
+        def fail_at_boundary(event, summary):
+            raise RuntimeError(secret)
+
+        with self.assertRaisesRegex(RuntimeError, secret):
+            self.run_adapter(
+                experiment_id="sanitized", real_benchmark=True,
+                user_agent=secret, on_progress=fail_at_boundary,
+            )
         directory = self.settings()["report_root"] / "sanitized"
         for path in directory.glob("*.json"):
             self.assertNotIn(secret, path.read_text())

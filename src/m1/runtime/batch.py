@@ -2,7 +2,10 @@
 
 Single process/writer. Importing this module performs no I/O or requests.
 """
+from collections.abc import Iterable, Iterator
 import copy
+from contextlib import contextmanager
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -179,6 +182,29 @@ def _history(directory, batch_id, selection):
     return history
 
 
+def _make_definition(
+    validated: list[tuple[str, str]], corpus: Path, max_ids: int,
+    versions: frozenset[str] | None, timeout: float, max_attempts: int,
+    user_agent: str, revision_history: bool, discovery_batch_size: int,
+    force_discovery_refresh: bool,
+) -> dict:
+    """Dựng định nghĩa chuẩn từ đầu vào đã được bên gọi kiểm tra."""
+    definition = dict(
+        input_pairs=[list(pair) for pair in validated],
+        selection=[list(pair) for pair in validated[:max_ids]],
+        corpus_root=os.path.normcase(str(corpus)), max_ids=max_ids,
+        versions=None if versions is None else sorted(versions, key=lambda v: int(v[1:])),
+        timeout=float(timeout), max_attempts=max_attempts, user_agent=user_agent,
+    )
+    if revision_history:
+        definition["revision_history"] = True
+    if discovery_batch_size > 1:
+        definition["discovery_batch_size"] = discovery_batch_size
+    if force_discovery_refresh:
+        definition["force_discovery_refresh"] = True
+    return definition
+
+
 def run_batch(
     pairs, corpus_root, *, batch_id, max_ids, log_root, resume=False,
     versions=None, timeout=30.0, max_attempts=1,
@@ -198,6 +224,55 @@ def run_batch(
     on_progress(event, summary) runs after each durable paper-boundary update;
     on_discovery_progress(event, detail) reports Atom request boundaries.
     """
+    with open_attempt(
+        pairs, corpus_root, batch_id=batch_id, max_ids=max_ids, log_root=log_root,
+        resume=resume, versions=versions, timeout=timeout,
+        max_attempts=max_attempts, user_agent=user_agent,
+        revision_history=revision_history, on_progress=on_progress,
+        on_discovery_progress=on_discovery_progress,
+        discovery_batch_size=discovery_batch_size,
+        force_discovery_refresh=force_discovery_refresh,
+    ) as attempt:
+        attempt.summary = pipeline.run_selected(
+            attempt.selection, attempt.corpus, run_id=attempt.run_id,
+            timeout=timeout, max_attempts=max_attempts, user_agent=user_agent,
+            versions=attempt.definition["versions"], on_progress=attempt.progress,
+            on_discovery_progress=on_discovery_progress,
+            revision_history=attempt.revision_history,
+            bbl_artifact_dir=bbl_artifact_dir,
+            discovery_batch_size=discovery_batch_size,
+            force_discovery_refresh=force_discovery_refresh,
+            should_stop=should_stop,
+        )
+    return copy.deepcopy(attempt.value)
+
+
+@dataclass
+class BatchAttempt:
+    """Ngữ cảnh ghi attempt; bên gọi chịu trách nhiệm chạy các bài."""
+
+    selection: list[list[str]]
+    corpus: Path
+    run_id: str
+    definition: dict
+    revision_history: bool
+    progress: Callable[[str, dict], None]
+    value: dict
+    summary: dict | None = None
+
+
+@contextmanager
+def open_attempt(
+    pairs: Iterable[tuple[str, str]], corpus_root: str | Path, *,
+    batch_id: str, max_ids: int, log_root: str | Path, resume: bool = False,
+    versions: Iterable[str] | None = None, timeout: float = 30.0,
+    max_attempts: int = 1, user_agent: str = arxiv_client.USER_AGENT,
+    revision_history: bool | None = None,
+    on_progress: Callable[[str, dict], None] | None = None,
+    on_discovery_progress: Callable[[str, dict], None] | None = None,
+    discovery_batch_size: int = 1, force_discovery_refresh: bool = False,
+) -> Iterator[BatchAttempt]:
+    """Mở và chốt nhật ký bền vững, không tự điều phối xử lý bài."""
     if (not isinstance(batch_id, str) or
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", batch_id) is None or
             batch_id.upper() in {"CON", "PRN", "AUX", "NUL"} |
@@ -236,18 +311,10 @@ def run_batch(
         revision_history = existing["definition"].get("revision_history", False) if existing else True
     if type(revision_history) is not bool:
         raise BatchError("Invalid stored revision_history")
-    definition = dict(
-        input_pairs=[list(pair) for pair in validated], selection=selection,
-        corpus_root=os.path.normcase(str(corpus)), max_ids=max_ids,
-        versions=None if chosen_versions is None else sorted(chosen_versions, key=lambda v: int(v[1:])),
-        timeout=float(timeout), max_attempts=max_attempts, user_agent=user_agent,
+    definition = _make_definition(
+        validated, corpus, max_ids, chosen_versions, timeout, max_attempts,
+        user_agent, revision_history, discovery_batch_size, force_discovery_refresh,
     )
-    if revision_history:
-        definition["revision_history"] = True
-    if discovery_batch_size > 1:
-        definition["discovery_batch_size"] = discovery_batch_size
-    if force_discovery_refresh:
-        definition["force_discovery_refresh"] = True
     if directory.exists():
         manifest = existing
         # Định nghĩa cũ có cấu hình S2 (pha arXiv từng gọi S2) không bằng định nghĩa mới.
@@ -329,19 +396,12 @@ def run_batch(
         persist()  # Ghi bền vững trước khi trả về Pipeline hoặc gửi request HTTP khác.
 
     persist()  # Ý định của lượt chạy được ghi bền vững trước mọi request HTTP hoặc thao tác ghi corpus.
+    attempt = BatchAttempt(
+        selection, corpus, run_id, definition, revision_history, progress, value,
+    )
     try:
         with http_metrics.collect(metrics), arxiv_client.record_requests(record_http):
-            summary = pipeline.run_selected(
-                selection, corpus, run_id=run_id, timeout=timeout,
-                max_attempts=max_attempts, user_agent=user_agent,
-                versions=definition["versions"], on_progress=progress,
-                on_discovery_progress=on_discovery_progress,
-                revision_history=revision_history,
-                bbl_artifact_dir=bbl_artifact_dir,
-                discovery_batch_size=discovery_batch_size,
-                force_discovery_refresh=force_discovery_refresh,
-                should_stop=should_stop,
-            )
+            yield attempt
     except BatchLogError:
         raise  # Giữ bản chụp bền vững gần nhất; không tiếp tục hoặc thử lại.
     except BaseException as exc:
@@ -360,10 +420,10 @@ def run_batch(
         value["ended_at"] = _now()
         persist()
         raise
+    summary = attempt.summary
     value.update(
         status="stopped" if summary["stopped"] else "finished",
         stopped=summary["stopped"], stop_reason=copy.deepcopy(summary.get("stop_reason")),
         ended_at=_now(),
     )
     persist()
-    return copy.deepcopy(value)

@@ -37,6 +37,22 @@ Kiểm định không gọi API và không hợp nhất dữ liệu S2 vào corp
 
 Notebook vận hành dùng SHA trong `M1_RUNTIME_COMMIT`. Xem [cấu hình runtime](../guides/colab.md).
 
+## Điều phối cohort arXiv
+
+`FastProductionRunner.run_cohort` chọn batch ID, đặt scratch, mở backoff và
+gọi `measured_run.run_benchmark`. Hàm `run_benchmark` là nơi duy nhất lắp ghép
+`prepare_run` (intent), đo tài nguyên quanh `batch.open_attempt` và
+`paper_pipeline.run_selected`, rồi `finish_run` (tổng hợp/sidecar/report).
+`run_selected`/`_run_paper` xử lý từng bài. Cohort archive trong `finally`, kể
+cả khi bị ngắt; pha thành viên giữ lock writer, Kaggle, checkpoint, ngân sách
+và xử lý 429.
+
+API `run_batch` ghép cùng context manager attempt với xử lý bài cho lượt chạy
+không đo; production không gọi qua API này. Vị trí và định dạng `batch.json`,
+`attempts/*.json`, intent/resources/report, measurement sidecar và
+session/stage observation giữ nguyên. Kết quả benchmark vẫn phải đọc theo
+phạm vi bằng chứng đã ghi.
+
 ## Diễn giải kết quả các pha
 
 | Lời gọi | Kết quả cần kiểm tra | Phạm vi kết luận |

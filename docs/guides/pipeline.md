@@ -189,3 +189,24 @@ là false cho lỗi history; diagnostic vẫn được callback ghi vào attempt
 History thành công không tự hoàn thành publication. Metadata còn partial nếu
 thiếu title/authors/ngày hoặc chưa có S2 verified; publication còn partial nếu
 thiếu mã nguồn của một lần nộp hoặc references theo hợp đồng.
+
+## Vị trí trong luồng cohort
+
+Đường production và các API thư viện dùng chung phần quản lý attempt và phép đo:
+
+```text
+run_m1_arxiv_member (Kaggle, lock writer, checkpoint, ngân sách/429)
+  → FastProductionRunner.run_cohort (batch ID, scratch/backoff, archive)
+    → measured_run.run_benchmark
+        prepare_run → intent
+        benchmark_pipeline(measured_batch):
+          batch.open_attempt → run_selected → _run_paper
+        finish_run → sidecar/report
+```
+
+`run_cohort` luôn archive trong `finally`. `run_benchmark` là nơi duy nhất
+lắp ghép chuẩn bị, đo tài nguyên và chốt báo cáo. Context manager `open_attempt`
+ghi bền vững tiến độ trước khi chuyển tiếp callback; context này không gọi xử
+lý bài. API `run_batch` chỉ ghép cùng `open_attempt` với `run_selected` và trả
+bản ghi attempt cho lượt chạy không đo. Production không gọi qua `run_batch`.
+`run_selected` giữ vòng duyệt bài; `_run_paper` xử lý discovery, source, history.

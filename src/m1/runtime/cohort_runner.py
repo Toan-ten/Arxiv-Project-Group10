@@ -1,4 +1,4 @@
-"""Lớp chạy cohort production M1: discovery/source qua batch, rồi archive và restore qua mixin."""
+"""Điều phối cohort production M1: batch ID, scratch, backoff và archive."""
 
 from __future__ import annotations
 
@@ -195,25 +195,18 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
                 wait_budget_seconds=self.retry_wait_budget if self.retry_429 else 0.0,
             ):
                 report = measured_run.run_benchmark(
-                    pairs=pairs,
-                    corpus_root=self.corpus_dir,
-                    batch_id=batch_id,
-                    max_ids=target_limit,
-                    log_root=self.logs_dir,
-                    report_root=self.experiments_dir,
-                    experiment_id=experiment_id,
-                    resume=effective_resume,
-                    max_attempts=max_attempts,
+                    pairs, self.corpus_dir, batch_id=batch_id,
+                    max_ids=target_limit, log_root=self.logs_dir,
+                    report_root=self.experiments_dir, experiment_id=experiment_id,
+                    resume=effective_resume, max_attempts=max_attempts,
                     timeout=self.timeout,
                     disk_roots=[self.corpus_dir, self.scratch_dir],
-                    revision_history=revision_history,
+                    revision_history=revision_history, should_stop=should_stop,
+                    on_progress=on_progress,
+                    on_discovery_progress=on_discovery_progress,
                     bbl_artifact_dir=self.bbl_artifact_dir,
                     discovery_batch_size=discovery_batch_size,
                     force_discovery_refresh=force_discovery_refresh,
-                    should_stop=should_stop,
-                    **({"on_progress": on_progress} if on_progress is not None else {}),
-                    **({"on_discovery_progress": on_discovery_progress}
-                       if on_discovery_progress is not None else {}),
                 )
         except KeyboardInterrupt:
             interrupted = True
