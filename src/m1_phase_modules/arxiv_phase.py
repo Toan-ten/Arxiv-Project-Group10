@@ -223,11 +223,11 @@ def _durable_discovery_429_checkpoint(
     batch_id: str,
 ) -> bool:
     """Require the exact 429 attempt, valid paper checkpoint and archive."""
-    from src import benchmark_runner
+    from src.m1.runtime import measured_run
     from src.archive_validation import validate_archive_sidecars
 
     try:
-        _, history = benchmark_runner._load(
+        _, history = measured_run._load(
             runner.logs_dir / batch_id, batch_id, runner.corpus_dir,
         )
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

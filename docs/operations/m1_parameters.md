@@ -357,7 +357,7 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/bbl_handling.py` | `a0ef7455a73ae6d0ca29ecaca3c6b36dd8e8aad3e82264a903bf7ea1578403e4` |
 | `src/benchmark.py` | `1c09f9fe0309a6b53cab103638dced4344682e1a4ca901814c77127dd3f22d35` |
 | `src/benchmark_metrics.py` | `021c258f9d0370a760801d4417f752ab69d0dd433e6d8acbc6e9e5eece44e3df` |
-| `src/benchmark_runner.py` | `c48dbac3cc9f6f2ff5a67978c66f1ff517b21c3efb79d8176f65e68c1afae651` |
+| `src/benchmark_runner.py` | `5440ab781905ebf220f8aa0d6345c82cf132dff2b9be82aff6b0302aa4dd22bf` |
 | `src/export.py` | `a4e2cf556e88703acf6973f9648657acd69baf5aa7881bc9bc04ee2adc7a9d53` |
 | `src/fast_production.py` | `d68c96059389261988f73a277cfbbf61edc01d4842a1e08a5e1d89cf34b5c79b` |
 | `src/http_metrics.py` | `0abcfbcdd390d015066a9a057e7b833957b38d1d8ac264a39eb59b28001625cb` |
@@ -374,7 +374,8 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/archive/restore.py` | `0ccd09e8ff402328d347d8de15001590595fbaa794ce2721f68a62c184c1fca9` |
 | `src/m1/runtime/__init__.py` | `7bdb5dd486122aef20e812de18b6adbdc42b51f1c6b234b52ddb346ffa412033` |
 | `src/m1/runtime/cohort.py` | `458add7b4dbb7cf1c2947c392d7c3b6cbe98d815c6d52c0692b15cedd5b90a5f` |
-| `src/m1/runtime/cohort_runner.py` | `bdb731a40da4aa4998b5dca7c5c4922398c79a5f80d739bef17045e330aa85ee` |
+| `src/m1/runtime/cohort_runner.py` | `c4540710ac9de1e63b6a27825d80a7de7c06b68bc4def1efa8bed27f4e0f1c79` |
+| `src/m1/runtime/measured_run.py` | `b3b30144062d5aa50b9ddbf4b688d4d6ba7602a9870fcd18b0f74fce0f03dd25` |
 | `src/m1/runtime/progress.py` | `4d088bcd62e275004b73e862a47bddb44f7154c7f1fac34331c5f0209728a545` |
 | `src/m1/storage/__init__.py` | `92183004e11e60254a7285ccf6f20993205b2d310e715158681c093393c8ee5e` |
 | `src/m1/storage/safe_io.py` | `b391f6bd061ff145bed0c7b6fef2c704fdc8e41709cd726257e47a78c5c74fee` |
@@ -386,7 +387,7 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/validation/version.py` | `083748570c9530568db4b5ddcfbb0f8a17977ecbeb8ca68f1f4a1ec9b8baf7fb` |
 | `src/m1/validation/withdrawn.py` | `310b177d92e4dcfab5e00cb6a932f95434c1c8847f0dba4998df31cc2f2af0b7` |
 | `src/m1_phase_modules/__init__.py` | `9dfb7be488c8930c246f4d12c1e954163f64d4cf2b4bc67c989ca71bc2bdaa7b` |
-| `src/m1_phase_modules/arxiv_phase.py` | `4aceb424ce8da836662a2d4d2d227af8c48502847f936f06997723b2e7d3cc9a` |
+| `src/m1_phase_modules/arxiv_phase.py` | `7f18f9e5470372a686567d29ab4f06b0577fe63ab14682170d2f00e262c5fe56` |
 | `src/m1_phase_modules/audit_phase.py` | `483e74a96b9b4053cc0708db8fec1be88c10dbbf82d4e23d3e98c435f6020466` |
 | `src/m1_phase_modules/benchmark_summary.py` | `525f08c4a095318a912ab3ad5932efdcc6898c5f79153fbaa7bdf92d61d38736` |
 | `src/m1_phase_modules/checkpoint.py` | `8f867da7ee8246b07eaa1b567f2c257bf8a49b6e9dd62a708feeff241674e849` |

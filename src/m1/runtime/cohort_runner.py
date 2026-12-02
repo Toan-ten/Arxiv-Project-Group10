@@ -15,7 +15,8 @@ from typing import (
     Tuple,
 )
 
-from src import arxiv_client, benchmark_runner
+from src import arxiv_client
+from src.m1.runtime import measured_run
 from src.m1.archive.backup import CohortArchiveMixin
 from src.m1.archive.restore import CohortRestoreMixin
 from src.m1.runtime.cohort import cohort_pairs
@@ -117,11 +118,11 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
         def _can_resume(batch_id, directory):
             """Resume only when the complete benchmark history passes validation."""
             try:
-                saved_def, history = benchmark_runner._load(
+                saved_def, history = measured_run._load(
                     directory, batch_id, self.corpus_dir,
                 )
                 return bool(history) and _is_compatible_definition(saved_def)
-            except (benchmark_runner.BenchmarkError, OSError, ValueError, KeyError,
+            except (measured_run.BenchmarkError, OSError, ValueError, KeyError,
                     TypeError, AttributeError):
                 return False
 
@@ -208,7 +209,7 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
                 cap_seconds=60.0,
                 wait_budget_seconds=self.retry_wait_budget if self.retry_429 else 0.0,
             ):
-                report = benchmark_runner.run_benchmark(
+                report = measured_run.run_benchmark(
                     pairs=pairs,
                     corpus_root=self.corpus_dir,
                     batch_id=batch_id,

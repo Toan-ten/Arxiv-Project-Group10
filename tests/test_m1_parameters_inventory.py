@@ -115,7 +115,7 @@ def test_rate_limiter_inventory_distinguishes_keyed_scope_from_defaults():
 def test_effective_sampler_and_metadata_branch_are_not_marked_unused():
     _, rows = read_csv("m1_parameters.csv")
     inventory = {row["name"]: row for row in rows}
-    runner = function(source("src/benchmark_runner.py"), "run_benchmark")
+    runner = function(source("src/m1/runtime/measured_run.py"), "run_benchmark")
     calls = attribute_calls(runner, "benchmark_pipeline")
     assert len(calls) == 1
     for field in ("sample_interval", "disk_interval"):
