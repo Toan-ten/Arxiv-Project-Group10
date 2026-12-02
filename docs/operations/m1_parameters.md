@@ -406,7 +406,7 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/validation/__init__.py` | `ffd1e278dfed0ca6e15528f6a1ad46f31a580995c1f63e45ee40797bd7a51c99` |
 | `src/m1/validation/cohort.py` | `d6d9bc3057aed9916a23e4634324dd6a08f193b819f6f29dea4c5e2eeac298e6` |
 | `src/m1/validation/markdown.py` | `72fa182837c5e5ce930ca61e7606492a856b9997be183bd8e7adc1e52c147797` |
-| `src/m1/validation/models.py` | `fef0196704c67a61d215fdf57e627bf01de45e950da3817be4dd8055bbdcd634` |
+| `src/m1/validation/models.py` | `bf244f1a1aff6ecb8ef4ba90b95a8a68e9b41458f5b7244d3d84e15237367a38` |
 | `src/m1/validation/paper.py` | `62f27c6676947d81750adf1a1d72343a3f05a5a85e3d771e65a7133fd3ae0bc3` |
 | `src/m1/validation/version.py` | `784f23d8a74bb48b418a1d430923384f31d51b6edeadcc5b7298da4a8ff7751d` |
 | `src/m1/validation/withdrawal_classifier.py` | `a184d2271bc3c3ff5c06bf35df49eb3452bc6e682c1028e2247422720e43ec61` |

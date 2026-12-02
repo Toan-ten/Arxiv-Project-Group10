@@ -1400,3 +1400,38 @@ class TestStructuredIntegrityClassification(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _withdrawn_record(arxiv_id, **changes):
+    record = {
+        "versioned_id": f"{arxiv_id}v2",
+        "status": "withdrawn_version",
+        "files": [],
+        "file_checksums": {},
+        "kept_bytes": 0,
+        "completed_at": "2026-12-01T00:00:00Z",
+        "withdrawal_evidence": {
+            "classification": "withdrawn_version",
+            "original_http_status": 404,
+            "details": {
+                "arxiv_id": arxiv_id,
+                "versioned_id": f"{arxiv_id}v2",
+                "official_url": f"https://export.arxiv.org/abs/{arxiv_id}v2",
+                "withdrawal_reason": "This paper has been withdrawn by the author.",
+            },
+        },
+    }
+    record.update(changes)
+    return record
+
+
+def test_valid_withdrawn_version_has_no_violation(tmp_path):
+    assert audit_version_integrity(tmp_path, "2501.02642", "v2", _withdrawn_record("2501.02642")) == []
+
+
+def test_withdrawn_version_listing_files_is_a_violation_not_a_crash(tmp_path):
+    """Trước đây mã UNEXPECTED_SOURCE_FILES chưa khai báo nên audit văng AttributeError."""
+    record = _withdrawn_record("2501.02642", files=["main.tex"])
+    violations = audit_version_integrity(tmp_path, "2501.02642", "v2", record)
+    assert [v.code for v in violations] == [IntegrityCode.UNEXPECTED_SOURCE_FILES]
+    assert violations[0].to_dict()["actual"] == ["main.tex"]
