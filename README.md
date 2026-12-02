@@ -131,7 +131,7 @@ tests/       Kiểm thử ngoại tuyến
 
 Notebook nhập các API từ `src.m1_workflow`. Module này xuất lại các điểm vào của `src.m1_phases`; phần xử lý nằm trong `src/m1/phases/`. Hàm tuần tự `run_m1_member()` dùng cùng chiến lược S2 và chính sách tiếp tục 429 như notebook.
 
-Xem [hướng dẫn vận hành Colab](docs/guides/colab.md), [quy trình M1](docs/operations/m1_production.md) và [kiến trúc các pha M1](docs/architecture/repository-structure.md).
+Xem [hướng dẫn vận hành Colab](docs/guides/colab.md), [quy trình M1](docs/operations/m1_production.md), [kiến trúc các pha M1](docs/architecture/repository-structure.md) và [hướng dẫn M2 lấy BBL artifact từ Hugging Face](docs/guides/m2_bbl_from_hf.md).
 
 ## Đóng góp và giấy phép
 

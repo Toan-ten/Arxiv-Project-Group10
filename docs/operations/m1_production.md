@@ -149,7 +149,7 @@ Mặc định `M1Config().s2.reference_strategy` là `batch_m1`, gom metadata c�
 
 ### Chính sách `.bbl`
 
-Corpus giữ các tệp `.tex`, `.bib` và `.bbl` theo hợp đồng dữ liệu. Bộ chuyển đổi thử tạo `.bib` dẫn xuất khi nhận diện được cấu trúc an toàn; artifact dẫn xuất nằm ngoài corpus và không thay thế tệp nguồn.
+Corpus giữ các tệp `.tex`, `.bib` và `.bbl` theo hợp đồng dữ liệu. Bộ chuyển đổi thử tạo `.bib` dẫn xuất khi nhận diện được cấu trúc an toàn; artifact dẫn xuất nằm ngoài corpus và không thay thế tệp nguồn. Khi bàn giao sang M2 qua Hugging Face theo tag, xem [hướng dẫn M2 đọc BBL artifact từ Hugging Face](../guides/m2_bbl_from_hf.md).
 
 ## Phép đo
 
