@@ -56,7 +56,7 @@ _KAGGLE_INDEX_CACHE = {}
 
 def _load_kaggle_index(index_path):
     """Load and checksum a candidate index once, rechecking only file stats per ID."""
-    from src.m1.arxiv.kaggle_candidates import _verified_file_sha256
+    from src.m1.arxiv.kaggle.snapshot import _verified_file_sha256
 
     path = Path(index_path).expanduser().resolve()
     snapshot_path = os.environ.get("M1_KAGGLE_SNAPSHOT_PATH")
@@ -244,7 +244,7 @@ def _record_kaggle_comparison(paper, discovery):
         return
     evidence_required = False
     try:
-        from src.m1.arxiv.kaggle_candidates import (
+        from src.m1.arxiv.kaggle.discrepancy import (
             compare_candidate_to_discovery,
             persist_discrepancy_evidence,
         )
@@ -517,7 +517,7 @@ def _run_history(store, paper, options):
                     and re.fullmatch(r"[0-9a-f]{64}", index.get("snapshot_sha256", ""))
                 )
                 if policy_version:
-                    from src.m1.arxiv.kaggle_candidates import apply_verified_history
+                    from src.m1.arxiv.kaggle.history import apply_verified_history
                     snapshot_sha256 = os.environ.get("M1_KAGGLE_SNAPSHOT_SHA256")
                     if (not valid_index or index.get("schema_version") != 2
                             or index.get("snapshot_sha256") != snapshot_sha256

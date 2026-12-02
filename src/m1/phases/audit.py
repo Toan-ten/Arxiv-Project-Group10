@@ -419,7 +419,7 @@ def _kaggle_snapshot_path(drive: Path) -> tuple[Path | None, str | None]:
 
 def _load_venues(drive: Path, selection: dict) -> tuple[dict, dict]:
     """``journal-ref`` theo ID từ snapshot Kaggle; không có snapshot thì báo rõ."""
-    from src.m1.arxiv.kaggle_candidates import reuse_or_build_venue_index
+    from src.m1.arxiv.kaggle.index import reuse_or_build_venue_index
     snapshot, sha = _kaggle_snapshot_path(drive)
     if snapshot is None:
         return {}, {"status": "unavailable", "reason": "kaggle_snapshot_missing"}

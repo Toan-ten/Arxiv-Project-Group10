@@ -73,10 +73,10 @@ def test_arxiv_policy_preserves_stop_and_resume_boundaries(
             }}}}))
         stack.enter_context(patch.object(benchmark_runner, "_load", return_value=({}, history)))
         stack.enter_context(patch("src.m1.archive.sidecars.validate_archive_sidecars"))
-        stack.enter_context(patch("src.m1.arxiv.kaggle_candidates.prepare_snapshot", return_value={
+        stack.enter_context(patch("src.m1.arxiv.kaggle.snapshot.prepare_snapshot", return_value={
             "status": "ready", "snapshot_path": str(snapshot), "snapshot_sha256": snapshot_sha,
         }))
-        stack.enter_context(patch("src.m1.arxiv.kaggle_candidates.reuse_or_build_index", return_value={
+        stack.enter_context(patch("src.m1.arxiv.kaggle.index.reuse_or_build_index", return_value={
             "index_path": str(index), "reused": True, "index": {"candidates": {}},
         }))
         stack.enter_context(patch.object(batch, "check_arxiv_cooldown", side_effect=

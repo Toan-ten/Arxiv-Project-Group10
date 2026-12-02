@@ -227,11 +227,9 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("/api/query", self.requests[0])
 
     def test_active_kaggle_mismatch_writes_referenced_evidence_before_fallback(self):
-        from src.m1.arxiv.kaggle_candidates import (
-            build_candidate_index,
-            file_sha256,
-            validate_discrepancy_checkpoint,
-        )
+        from src.m1.arxiv.kaggle.index import build_candidate_index
+        from src.m1.arxiv.kaggle.snapshot import file_sha256
+        from src.m1.arxiv.kaggle.discrepancy import validate_discrepancy_checkpoint
         snapshot = self.root.parent / "snapshot.json"
         snapshot.write_text(json.dumps({
             "id": PAIR[1],

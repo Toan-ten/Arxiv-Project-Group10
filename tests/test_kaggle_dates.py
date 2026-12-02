@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from src.m1.arxiv.kaggle_discovery import _parse_iso_date
+from src.m1.arxiv.kaggle.dates import _parse_iso_date
 from src.m1.storage.corpus import CorpusStorage, StorageError
 
 

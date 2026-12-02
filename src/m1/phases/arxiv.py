@@ -337,12 +337,9 @@ def run_m1_arxiv_member(
     budget = SessionBudget(budget_seconds)
     session_id, envelope, started = _session_start(runner, selection, "arxiv", config)
     phase_root = _persist_selection(drive, selection)
-    from src.m1.arxiv.kaggle_candidates import (
-        file_sha256,
-        prepare_snapshot,
-        reuse_or_build_index,
-        validate_discrepancy_checkpoints,
-    )
+    from src.m1.arxiv.kaggle.snapshot import file_sha256, prepare_snapshot
+    from src.m1.arxiv.kaggle.index import reuse_or_build_index
+    from src.m1.arxiv.kaggle.discrepancy import validate_discrepancy_checkpoints
     evidence_root = phase_root / "arxiv" / "kaggle_discrepancies"
     discrepancy_checkpoint_root = phase_root / "arxiv" / "kaggle_discrepancy_checkpoints"
     kaggle_cache = runner.layout.shared_kaggle_snapshot

@@ -24,7 +24,8 @@ Arxiv-Project-Group10/
 │   └── m1/
 │       ├── config.py                 # M1Config: mọi tham số chạy
 │       ├── phases/                   # arxiv, s2, s2_evidence, audit, checkpoint, common, benchmark_summary
-│       ├── arxiv/                    # client Atom, discovery, lịch sử, source, Kaggle, trang version
+│       ├── arxiv/                    # client Atom, discovery, lịch sử, source, trang version
+│       │   └── kaggle/               # snapshot, index ứng viên/venue, history, discrepancy, dates
 │       ├── http/                     # Retry-After và lịch backoff dùng chung
 │       ├── s2/                       # client, batch, integration, quality
 │       ├── runtime/                  # cohort runner, batch, paper_pipeline, đo đạc, phiên, xuất xứ
@@ -112,3 +113,17 @@ Gói `src/m1/http/` dùng chung parser Retry-After và phép tính backoff có c
 Các module dịch vụ truyền hàm thời gian/random để giữ hook monkeypatch.
 Limiter vẫn nằm tại dịch vụ: arXiv giữ khóa toàn cục suốt request; S2 có cửa sổ,
 cooldown và ngân sách chờ riêng. Các vòng retry giữ nguyên thứ tự log, metric và sự kiện.
+
+Gói `src/m1/arxiv/kaggle/` giữ snapshot, chỉ mục ứng viên và provenance Kaggle.
+Kaggle không tự chứng minh bài hoặc phiên bản tồn tại; discovery arXiv xác nhận
+định danh trước khi đối chiếu. Chỉ chính sách `m1-kaggle-reconcile-v2` được nhận.
+
+| Module Kaggle | Trách nhiệm |
+|---|---|
+| `snapshot.py` | Chuẩn bị snapshot, hash/copy có tiến độ và cache checksum dùng chung |
+| `index.py` | Dựng hoặc dùng lại chỉ mục ứng viên và venue đúng snapshot/tập ID |
+| `history.py` | Áp dụng lịch sử sau khi đối chiếu discovery arXiv; giữ nguyên chính sách ngày hiện hành |
+| `discrepancy.py` | So sánh, ghi bằng chứng bất biến và kiểm tra/khôi phục checkpoint |
+| `dates.py` | Đọc ngày ISO hoặc email trong snapshot |
+
+Các bên gọi nhập trực tiếp từ module phụ trách; package không xuất lại API qua shim.

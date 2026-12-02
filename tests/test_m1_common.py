@@ -8,7 +8,7 @@ import pytest
 
 from src.m1 import common
 from src.m1.archive.backup import CohortArchiveMixin
-from src.m1.arxiv import kaggle_candidates
+from src.m1.arxiv.kaggle import snapshot as kaggle_candidates
 from src.m1.phases import checkpoint
 from src.m1.runtime import batch, benchmark, sessions
 from src.m1.storage import contract

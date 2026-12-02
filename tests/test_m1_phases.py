@@ -594,8 +594,8 @@ class TestArxivAndAuditGates(unittest.TestCase):
             patch.object(FastProductionRunner, "count_source_completed_papers", return_value=100),
             patch.object(m1_phases, "_mark_archive_arxiv_only"),
             patch.object(semantic_scholar, "fetch_metadata", side_effect=AssertionError("S2 must stay separate")),
-            patch("src.m1.arxiv.kaggle_candidates.prepare_snapshot", return_value=prepared),
-            patch("src.m1.arxiv.kaggle_candidates.reuse_or_build_index", return_value=indexed),
+            patch("src.m1.arxiv.kaggle.snapshot.prepare_snapshot", return_value=prepared),
+            patch("src.m1.arxiv.kaggle.index.reuse_or_build_index", return_value=indexed),
         ):
             result = m1_phases.run_m1_arxiv_member(
                 MSSV,
@@ -624,7 +624,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
 
     def test_arxiv_stops_without_discovery_when_required_kaggle_snapshot_is_unavailable(self):
         with (
-            patch("src.m1.arxiv.kaggle_candidates.prepare_snapshot", return_value={
+            patch("src.m1.arxiv.kaggle.snapshot.prepare_snapshot", return_value={
                 "status": "fallback", "reason": "kaggle_download_failed",
             }),
             patch.object(FastProductionRunner, "run_cohort") as run_cohort,

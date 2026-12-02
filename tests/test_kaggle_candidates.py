@@ -5,14 +5,13 @@ from pathlib import Path
 import pytest
 from unittest.mock import patch
 
-from src.m1.arxiv.kaggle_candidates import (
-    build_candidate_index,
+from src.m1.arxiv.kaggle.index import build_candidate_index
+from src.m1.arxiv.kaggle.discrepancy import (
     compare_candidate_to_discovery,
-    file_sha256,
-    prepare_snapshot,
     persist_discrepancy_evidence,
     validate_discrepancy_checkpoint,
 )
+from src.m1.arxiv.kaggle.snapshot import file_sha256, prepare_snapshot
 from test_pipeline_history import HistoryIntegrationTests, PAIR
 import test_pipeline as fx
 
@@ -70,7 +69,7 @@ def test_real_kaggle_rfc2822_version_dates_are_normalized_to_utc_days(tmp_path):
 
 
 def test_rfc_date_parser_version_does_not_reuse_legacy_invalid_index(tmp_path):
-    from src.m1.arxiv.kaggle_candidates import reuse_or_build_index
+    from src.m1.arxiv.kaggle.index import reuse_or_build_index
 
     identifier = '2501.00001'
     snapshot = tmp_path / 'snapshot.json'
@@ -126,7 +125,7 @@ def test_discrepancy_evidence_is_immutable_and_checkpointed(tmp_path):
         checkpoint_root=tmp_path / 'checkpoints', session_id='session-a',
     )
     Path(pointer['checkpoint_path']).unlink()
-    from src.m1.arxiv.kaggle_candidates import validate_discrepancy_checkpoints
+    from src.m1.arxiv.kaggle.discrepancy import validate_discrepancy_checkpoints
     recovered = validate_discrepancy_checkpoints(tmp_path / 'checkpoints', tmp_path / 'evidence')
     assert recovered[0]['recovered_from_orphan'] is True
     checked = validate_discrepancy_checkpoint(pointer['checkpoint_path'])
@@ -358,7 +357,8 @@ def test_manual_stop_terminates_kaggle_process_and_removes_temporary_files(tmp_p
 
 
 def test_index_reuse_requires_matching_snapshot_and_scope(tmp_path):
-    from src.m1.arxiv.kaggle_candidates import file_sha256, reuse_or_build_index
+    from src.m1.arxiv.kaggle.snapshot import file_sha256
+    from src.m1.arxiv.kaggle.index import reuse_or_build_index
     import pytest
     snapshot = tmp_path / 'snapshot.json'
     snapshot.write_text(json.dumps(record('2501.00001'))+'\n')
