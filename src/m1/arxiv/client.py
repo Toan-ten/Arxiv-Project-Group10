@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree as ET
 
+from src.m1.common import log_progress
 from src.m1.http.backoff import backoff_delay
 from src.m1.http.retry_after import parse_retry_after
 from src.m1.runtime import http_metrics
@@ -45,7 +46,7 @@ _BACKOFF_SCHEDULE = ContextVar("arxiv_backoff_schedule", default=None)
 
 
 class _BackoffPolicy:
-    """Configurable Golden-Ratio backoff schedule with optional cumulative wait budget."""
+    """Lịch backoff theo tỷ lệ vàng có thể cấu hình kèm tùy chọn hạn mức thời gian chờ cộng dồn."""
 
     def __init__(
         self,
@@ -94,7 +95,7 @@ def golden_ratio_backoff_policy(
     cap_seconds: float = 60.0,
     wait_budget_seconds: float | None = None,
 ):
-    """Opt-in Golden-Ratio / Fibonacci backoff schedule w_k = min(base * phi^(k-1), cap) + U(0, 1)."""
+    """Tùy chọn lịch backoff tỷ lệ vàng / Fibonacci `w_k = min(base * phi^(k-1), cap) + U(0, 1)`."""
     policy = _BackoffPolicy(
         base_seconds=base_seconds,
         cap_seconds=cap_seconds,
@@ -108,7 +109,7 @@ def golden_ratio_backoff_policy(
 
 
 class ArxivCooldownError(RuntimeError):
-    """A persisted server deadline forbids a new attempt; no request was sent."""
+    """Mốc cooldown đã lưu từ máy chủ cấm gửi lượt thử mới; chưa có request nào được gửi."""
 
     def __init__(self, retry_at_utc):
         self.retry_at_utc = retry_at_utc
@@ -117,7 +118,7 @@ class ArxivCooldownError(RuntimeError):
 
 @contextmanager
 def record_requests(callback):
-    """Optional Batch audit sink; write failures propagate before another HTTP."""
+    """Kênh ghi log kiểm toán HTTP tùy chọn theo batch; lỗi ghi sẽ nổi lên trước request kế tiếp."""
     token = _REQUEST_LOG.set(callback)
     try:
         yield
@@ -139,7 +140,7 @@ def _parse_utc(value):
 
 
 def _retry_deadline(value, received_at_utc):
-    """Server deadline only; absent/invalid headers never invent a cooldown."""
+    """Chỉ dùng mốc hạn do máy chủ gửi; thiếu hoặc sai header không tự bịa cooldown."""
     if not isinstance(value, str):
         return None
     value = value.strip()
@@ -311,7 +312,7 @@ def _request_arxiv(
             }
             if not retry or attempt == max_attempts:
                 if http_status == 429:
-                    print(
+                    log_progress(
                         f"[arXiv Rate Limit] HTTP 429 on attempt {attempt}/{max_attempts} for {url}. "
                         f"Retries exhausted; stopping.",
                         flush=True,
@@ -323,7 +324,7 @@ def _request_arxiv(
                     if planned is None:
                         last_failure["error"] = f"Retry wait budget exhausted ({backoff_policy.waited:.1f}s >= {backoff_policy.budget:.1f}s)"
                         if http_status == 429:
-                            print(
+                            log_progress(
                                 f"[arXiv Rate Limit] HTTP 429 on attempt {attempt}/{max_attempts} for {url}. "
                                 f"Wait budget exhausted ({backoff_policy.waited:.1f}s >= {backoff_policy.budget:.1f}s); stopping.",
                                 flush=True,
@@ -340,7 +341,7 @@ def _request_arxiv(
 
             if http_status == 429:
                 rem_str = f"{backoff_policy.remaining:.1f}s" if isinstance(backoff_policy, _BackoffPolicy) and backoff_policy.budget is not None else "unlimited"
-                print(
+                log_progress(
                     f"[arXiv Rate Limit] HTTP 429 on attempt {attempt}/{max_attempts} for {url}. "
                     f"Retry-After: {retry_after}s. Waiting {backoff:.1f}s (budget remaining: {rem_str}).",
                     flush=True,
@@ -359,7 +360,7 @@ def _request_arxiv_range(
     read_chunk,
     max_attempts: int = 1,
 ) -> dict:
-    """Execute paced, audited HTTP Range request(s) with backoff retries on 429/5xx while _request_lock is held."""
+    """Thực thi HTTP `Range` theo nhịp và có ghi nhận kiểm toán, retry backoff khi gặp 429/5xx trong khi giữ `_request_lock`."""
     global _next_request_at
     backoff_policy = _BACKOFF_SCHEDULE.get()
     last_failure = None
@@ -455,7 +456,7 @@ def _request_arxiv_range(
         }
         if not retryable or range_try >= max_attempts:
             if http_status == 429:
-                print(
+                log_progress(
                     f"[arXiv Rate Limit] HTTP 429 on Range request (attempt {range_try}/{max_attempts}) for {url}. "
                     f"Retries exhausted; stopping.",
                     flush=True,
@@ -468,7 +469,7 @@ def _request_arxiv_range(
                 if planned is None:
                     last_failure["error"] = f"Retry wait budget exhausted ({backoff_policy.waited:.1f}s >= {backoff_policy.budget:.1f}s)"
                     if http_status == 429:
-                        print(
+                        log_progress(
                             f"[arXiv Rate Limit] HTTP 429 on Range request (attempt {range_try}/{max_attempts}) for {url}. "
                             f"Wait budget exhausted ({backoff_policy.waited:.1f}s >= {backoff_policy.budget:.1f}s); stopping.",
                             flush=True,
@@ -485,7 +486,7 @@ def _request_arxiv_range(
 
         if http_status == 429:
             rem_str = f"{backoff_policy.remaining:.1f}s" if isinstance(backoff_policy, _BackoffPolicy) and backoff_policy.budget is not None else "unlimited"
-            print(
+            log_progress(
                 f"[arXiv Rate Limit] HTTP 429 on Range request (attempt {range_try}/{max_attempts}) for {url}. "
                 f"Retry-After: {retry_after}s. Waiting {backoff:.1f}s (budget remaining: {rem_str}).",
                 flush=True,
@@ -534,7 +535,7 @@ def query_arxiv_batch(
     max_attempts: int = 3,
     user_agent: str = USER_AGENT,
 ) -> dict:
-    """Query up to 20 IDs through the shared limiter; leave absent IDs unresolved."""
+    """Truy vấn tối đa 20 ID qua limiter dùng chung; giữ trạng thái chưa giải quyết cho các ID không có trong phản hồi."""
     if not isinstance(mssv, str) or not re.fullmatch(r"[0-9]+", mssv):
         raise ValueError("mssv must be digits")
     if (not isinstance(arxiv_ids, list) or not 1 <= len(arxiv_ids) <= 20

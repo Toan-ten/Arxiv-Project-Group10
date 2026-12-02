@@ -170,7 +170,7 @@ def parse_arxiv_response(xml: str | bytes, mssv: str, arxiv_id: str) -> dict:
 
 
 def parse_arxiv_batch_response(xml: str | bytes, mssv: str, arxiv_ids: list[str]) -> dict[str, dict]:
-    """Map an Atom feed to exact requested base IDs without inferring missing IDs."""
+    """Ánh xạ feed Atom tới đúng các ID gốc được yêu cầu mà không suy diễn ID vắng mặt."""
     if not arxiv_ids or len(arxiv_ids) != len(set(arxiv_ids)):
         raise ValueError("Batch IDs must be nonempty and unique")
     requested = set(arxiv_ids)

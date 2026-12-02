@@ -15,16 +15,11 @@ SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _inspect_path(path: Path) -> Tuple[bool, bool, bool]:
-    """Inspect path existence and type, strictly distinguishing FileNotFoundError from access/IO errors.
+    """Kiểm tra sự tồn tại và loại đường dẫn, phân biệt rõ `FileNotFoundError` với lỗi quyền/I/O.
 
-    Returns:
-        (is_symlink, is_dir, is_file)
-
-    Raises:
-        FileNotFoundError: If the path does not exist.
-        PermissionError: If access is denied by filesystem permissions.
-        OSError: If a low-level filesystem or I/O error occurs.
-        RuntimeError: If path resolution or recursion fails.
+    Trả về `(is_symlink, is_dir, is_file)`. Ném `FileNotFoundError` khi không tồn tại,
+    `PermissionError` khi bị từ chối quyền, `OSError` cho lỗi hệ thống tệp/I/O mức thấp,
+    và `RuntimeError` nếu phân giải đường dẫn hoặc đệ quy thất bại.
     """
     st = os.lstat(path)
     is_link = stat.S_ISLNK(st.st_mode)
@@ -34,12 +29,10 @@ def _inspect_path(path: Path) -> Tuple[bool, bool, bool]:
 
 
 def _read_bytes_safely(path: Path) -> bytes:
-    """Read file content via descriptor with O_NOFOLLOW and validate it is a regular unlinked file.
+    """Đọc nội dung tệp qua descriptor với `O_NOFOLLOW` và xác minh đây là tệp thường không có hardlink.
 
-    Raises:
-        FileNotFoundError: If the file does not exist.
-        PermissionError: If access is denied.
-        OSError: If an I/O error occurs or the file is a symlink/non-regular file.
+    Ném `FileNotFoundError` khi thiếu tệp, `PermissionError` khi bị từ chối quyền,
+    và `OSError` cho lỗi I/O hoặc khi đường dẫn là symlink/tệp không thông thường.
     """
     flags = os.O_RDONLY
     if hasattr(os, "O_NOFOLLOW"):
@@ -64,13 +57,10 @@ def _read_bytes_safely(path: Path) -> bytes:
 def _open_and_hash_source_file(
     fpath: Path,
 ) -> Tuple[Optional[str], Optional[os.stat_result], Optional[str]]:
-    """Open a source file safely with O_NOFOLLOW, validate descriptor with fstat, and hash directly.
+    """Mở an toàn tệp nguồn bằng `O_NOFOLLOW`, kiểm định descriptor bằng `fstat` và băm trực tiếp.
 
-    Closes the symlink TOCTOU replacement window (R9) by ensuring the file object
-    is validated and hashed from the single opened descriptor, without reopening the path.
-
-    Returns:
-        (sha256_hex, fstat_result, error_message)
+    Đóng cửa sổ TOCTOU thay thế symlink (R9) bằng cách kiểm định và băm trên cùng một
+    descriptor đã mở mà không mở lại đường dẫn. Trả về `(sha256_hex, fstat_result, error_message)`.
     """
     flags = os.O_RDONLY
     has_nofollow = hasattr(os, "O_NOFOLLOW")
@@ -121,7 +111,7 @@ def _open_and_hash_source_file(
 
 
 def _compute_sha256(path: Path) -> str:
-    """Descriptor-based fallback for computing SHA-256."""
+    """Hàm dự phòng tính SHA-256 dựa trên file descriptor."""
     sha, _, err = _open_and_hash_source_file(path)
     if err or sha is None:
         raise OSError(err or "Failed to compute sha256 via descriptor")

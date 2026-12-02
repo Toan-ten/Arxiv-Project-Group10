@@ -1,7 +1,7 @@
-"""Sequential integration for explicitly selected assigned papers.
+"""Tích hợp tuần tự cho danh sách bài được chọn tường minh.
 
-No requests or output are produced on import. Calls use the existing HTTP
-client; offline callers/tests must provide fake HTTP. Single writer only.
+Không gửi request hay xuất dữ liệu lúc import. Lời gọi dùng HTTP client hiện có;
+bên gọi/test ngoại tuyến phải truyền HTTP giả. Chỉ cho phép một writer.
 """
 import copy
 from datetime import datetime, timedelta, timezone
@@ -21,7 +21,7 @@ from src.m1.arxiv.version_page import verify_version_withdrawal
 
 
 class PipelineStopped(RuntimeError):
-    """A fatal error stopped the run; summary contains progress so far."""
+    """Lỗi nghiêm trọng đã dừng lượt chạy; `summary` chứa tiến độ đến thời điểm dừng."""
 
     def __init__(self, message, summary):
         super().__init__(message)
@@ -29,7 +29,7 @@ class PipelineStopped(RuntimeError):
 
 
 class _HttpPolicyStop(Exception):
-    """Internal signal to stop the batch for a final 403/429 result."""
+    """Tín hiệu nội bộ dừng batch khi gặp kết quả HTTP 403/429 cuối cùng."""
 
     def __init__(self, paper, stage, http_status, version, *, checkpoint_saved=True,
                  attempts=None, retry_wait_budget_seconds=None):
@@ -55,7 +55,7 @@ _KAGGLE_INDEX_CACHE = {}
 
 
 def _load_kaggle_index(index_path):
-    """Load and checksum a candidate index once, rechecking only file stats per ID."""
+    """Nạp và kiểm checksum chỉ mục ứng viên một lần, các ID sau chỉ kiểm tra stat tệp."""
     from src.m1.arxiv.kaggle.snapshot import _verified_file_sha256
 
     path = Path(index_path).expanduser().resolve()
@@ -89,7 +89,7 @@ def _load_kaggle_index(index_path):
 
 
 def cached_discovery_is_fresh(metadata, *, now=None):
-    """Return whether cached arXiv discovery evidence is valid for 30 days."""
+    """Kiểm tra bằng chứng discovery arXiv đã cache còn hạn 30 ngày hay không."""
     provenance = metadata.get("provenance", {}).get("arxiv") if isinstance(metadata, dict) else None
     retrieved_at = provenance.get("retrieved_at") if isinstance(provenance, dict) else None
     if not isinstance(retrieved_at, str):
@@ -192,7 +192,7 @@ def _cached_snapshot(store, paper):
 
 
 def _verify_withdrawal_404(store, paper, version, options):
-    """Resolve a source 404 only from the exact official arXiv version page."""
+    """Chỉ kết luận HTTP 404 của source dựa trên đúng trang phiên bản chính thức của arXiv."""
     started = time.perf_counter()
     evidence = verify_version_withdrawal(
         paper["arxiv_id"], version, timeout=options["timeout"],
@@ -237,7 +237,7 @@ def _record_http_result(paper, stage, result, save, version=None):
 
 
 def _record_kaggle_comparison(paper, discovery):
-    """Persist a per-ID mismatch before discovery can fail checkpoint reconciliation."""
+    """Lưu sai lệch theo ID trước khi discovery có thể làm thất bại đối soát checkpoint."""
     policy_version = os.environ.get("M1_KAGGLE_POLICY_VERSION")
     index_path = os.environ.get("M1_KAGGLE_CANDIDATE_INDEX")
     if not policy_version or not index_path or discovery.get("http_status") != 200:
@@ -583,30 +583,26 @@ def run_selected(
     revision_history=True, should_stop=None, bbl_artifact_dir=None,
     discovery_batch_size=1, force_discovery_refresh=False,
 ):
-    """Process a caller-supplied list of (MSSV, base ID), in order.
+    """Xử lý lần lượt danh sách `(MSSV, base_id)` do bên gọi truyền vào.
 
-    All selections/options are checked before any HTTP or checkpoint writes.
-    Duplicate IDs are rejected. There is no range expansion, outer retry loop,
-    or CLI. Semantic Scholar runs only in the separate S2 phase. A resolved checkpoint is reused as-is.
-    versions=None processes all versions; a nonempty list/tuple of distinct vN
-    names limits source requests while retaining the full discovery/checkpoint.
-    An unconfirmed selected name blocks source requests for that paper.
-    revision_history=True enriches confirmed version dates after source,
-    including when versions limits only the source selection. False
-    preserves the bounded legacy profile. History shares arXiv pacing/retries
-    and HTTP metrics; the history step itself emits no progress events.
+    Mọi lựa chọn/tùy chọn được kiểm tra trước khi gọi HTTP hay ghi checkpoint.
+    Từ chối ID trùng, không tự mở rộng dải, không vòng retry ngoài và không CLI.
+    Semantic Scholar chỉ chạy ở pha S2 riêng. Checkpoint đã giải quyết được tái sử dụng nguyên trạng.
+    `versions=None` xử lý mọi phiên bản; danh sách/tuple không rỗng các `vN` phân biệt sẽ
+    giới hạn lượt tải source trong khi vẫn giữ đủ discovery/checkpoint. Tên phiên bản chưa
+    được xác nhận sẽ chặn tải source của bài đó. `revision_history=True` bổ sung ngày phiên bản
+    đã xác nhận sau bước source (kể cả khi `versions` giới hạn phần source); `False` giữ cấu hình
+    cũ. Bước history dùng chung nhịp/retry arXiv và chỉ số HTTP, không phát sự kiện tiến độ riêng.
 
-    The returned summary separates operations from contract states: skipped,
-    blocked and failed actions never replace a stored version's actual status.
-    A final HTTP 403/429 result stops the batch after attempting persistence.
-    The summary has stopped=True and stop_reason; intermediate retries are client-owned.
-    StorageError blocks one paper/version; fatal I/O or unexpected exceptions
-    raise PipelineStopped with a partial summary. KeyboardInterrupt propagates.
-    on_progress(event, summary_copy) runs before/after each paper.
-    on_discovery_progress(event, detail) reports actual Atom request boundaries.
-    Callback exceptions propagate immediately and prevent the next HTTP operation.
-    should_stop is checked between papers. A true result returns a resumable
-    session_budget stop without starting another paper or issuing another request.
+    `summary` trả về tách biệt thao tác khỏi trạng thái hợp đồng: hành động bị bỏ qua, bị chặn
+    hay thất bại không bao giờ ghi đè trạng thái thực của phiên bản đã lưu. Kết quả HTTP 403/429
+    cuối cùng dừng batch sau khi cố gắng lưu bền vững (`stopped=True` và `stop_reason`); các retry
+    trung gian do client đảm nhiệm. `StorageError` chặn một bài/phiên bản; lỗi I/O nghiêm trọng
+    hoặc ngoại lệ bất ngờ ném `PipelineStopped` kèm `summary` từng phần; `KeyboardInterrupt` nổi lên.
+    `on_progress(event, summary_copy)` chạy trước/sau mỗi bài; `on_discovery_progress(event, detail)`
+    báo ranh giới request Atom thực tế. Ngoại lệ từ callback nổi lên ngay và chặn thao tác HTTP kế tiếp.
+    `should_stop` được kiểm giữa các bài; khi đúng sẽ trả điểm dừng `session_budget` có thể nối lại
+    mà không bắt đầu bài mới hay gửi thêm request.
     """
     if type(revision_history) is not bool:
         raise ValueError("revision_history must be bool")

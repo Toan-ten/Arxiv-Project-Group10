@@ -19,7 +19,7 @@ def audit_cohort_integrity(
     pairs: Iterable[Tuple[str, str]],
     cohort_number: Optional[int] = None,
 ) -> CohortIntegrityReport:
-    """Audit every candidate paper in a cohort or list of assigned pairs."""
+    """Kiểm toán toàn vẹn mọi bài ứng viên trong một cohort hoặc danh sách cặp được giao."""
     papers_dict: Dict[str, PaperIntegrityResult] = {}
     valid_count = 0
     invalid_count = 0

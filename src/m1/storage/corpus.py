@@ -47,10 +47,10 @@ from src.m1.storage.contract import (  # noqa: F401
 
 
 class CorpusStorage:
-    """Persist assigned papers under a caller-selected corpus root.
+    """Lưu trữ các bài được giao dưới thư mục gốc corpus do bên gọi chọn.
 
-    Methods read/validate the current checkpoint before mutation. Use resume()
-    after an interrupted session; a plan never performs a download.
+    Các phương thức đọc/kiểm định checkpoint hiện tại trước khi sửa đổi. Dùng `resume()`
+    sau phiên bị gián đoạn; bước lập kế hoạch không bao giờ tải mạng.
     """
 
     def __init__(self, root, *, run_id=None, bbl_artifact_root=None):
@@ -562,10 +562,10 @@ class CorpusStorage:
         return self._commit(manifest)
 
     def refresh_discovery(self, result):
-        """Append newly confirmed arXiv versions without replacing source or S2.
+        """Bổ sung các phiên bản arXiv mới xác nhận mà không thay thế source hay S2.
 
-        Metadata is atomically written before the manifest. The existing
-        resume reconciliation recovers an interruption between those writes.
+        `metadata.json` được ghi nguyên tử trước `manifest.json`; cơ chế đối soát khi
+        `resume()` sẽ khôi phục nếu gián đoạn xảy ra giữa hai thao tác ghi này.
         """
         result = _clone(result)
         _keys(result, ["mssv", "arxiv_id", "status", "http_status", "version_status", "version_ids", "latest_version_id"])
@@ -829,7 +829,7 @@ class CorpusStorage:
         return self._commit(manifest)
 
     def confirm_withdrawn_version(self, mssv, arxiv_id, version, evidence):
-        """Promote a source 404 only after exact official-page evidence validates."""
+        """Chỉ nâng trạng thái source 404 thành `withdrawn_version` sau khi bằng chứng trang chính thức đạt chuẩn."""
         version = _version(version)
         manifest = self.read_manifest(mssv, arxiv_id)
         _require(version in manifest["versions"], "Unknown source version")
@@ -856,7 +856,7 @@ class CorpusStorage:
         return self._commit(manifest)
 
     def resume(self, mssv, arxiv_id):
-        """Return skip/retry/blocked version sets; preserve all existing source."""
+        """Trả về các tập phiên bản skip/retry/blocked; giữ nguyên mọi source hiện có."""
         manifest = self.read_manifest(mssv, arxiv_id)
         # Kiểm tra mọi JSON bắt buộc trước khi thay đổi trạng thái của pha bị gián đoạn.
         stages = {
@@ -960,11 +960,11 @@ class CorpusStorage:
         return {**plan, "manifest": manifest}
 
     def audit_paper(self, mssv, arxiv_id):
-        """Perform comprehensive storage contract and data integrity audit on a paper."""
+        """Thực hiện kiểm toán toàn diện hợp đồng lưu trữ và tính toàn vẹn dữ liệu cho một bài."""
         from src.m1.validation.paper import audit_paper_integrity
         return audit_paper_integrity(self, mssv, arxiv_id)
 
     def audit_cohort(self, pairs, *, cohort_number=None):
-        """Perform comprehensive storage contract and data integrity audit on a cohort or paper list."""
+        """Thực hiện kiểm toán toàn diện hợp đồng lưu trữ và tính toàn vẹn dữ liệu cho một cohort hoặc danh sách bài."""
         from src.m1.validation.cohort import audit_cohort_integrity
         return audit_cohort_integrity(self, pairs, cohort_number=cohort_number)

@@ -1,7 +1,7 @@
-"""Transport-attempt counters scoped to one sequential Batch invocation.
+"""Bộ đếm lượt thử vận chuyển HTTP gắn với một lời gọi batch tuần tự.
 
-No URLs, payloads, identifiers, headers or exception messages are retained.
-These count opener calls, not proof that a server received the request.
+Không lưu URL, payload, định danh, header hay thông điệp ngoại lệ.
+Các bộ đếm phản ánh số lần gọi opener, không chứng minh máy chủ đã nhận request.
 """
 from contextlib import contextmanager
 from contextvars import ContextVar

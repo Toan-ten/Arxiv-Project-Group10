@@ -10,14 +10,14 @@ def validate_exported_tables(
     papers_rows: List[Dict],
     references_rows: List[Dict],
 ) -> Dict[str, Any]:
-    """Validate exported datasets against M1 canonical schema rules.
+    """Kiểm định các bảng xuất ra theo quy tắc schema chuẩn của M1.
 
-    Checks:
-    - Non-null arxiv_id in papers and references.
-    - No duplicate arxiv_id in papers.
-    - Required keys present in every record.
-    - Valid nullable list semantics (authors/revised_dates/ref_authors can be None or list of strings).
-    - Foreign key consistency and duplicate edge prevention.
+    Kiểm tra:
+    - `arxiv_id` không null trong `papers` và `references`.
+    - Không trùng `arxiv_id` trong `papers`.
+    - Đủ các khóa bắt buộc trong mọi bản ghi.
+    - Ngữ nghĩa danh sách nullable hợp lệ (`authors`/`revised_dates`/`ref_authors` là `None` hoặc list chuỗi).
+    - Nhất quán khóa ngoại và không trùng cạnh `(arxiv_id, ref_arxiv_id)`.
     """
     issues: List[str] = []
     paper_keys = {"arxiv_id", "title", "authors", "submission_date", "revised_dates", "venue"}
@@ -94,7 +94,7 @@ def validate_exported_tables(
 
 
 def export_to_parquet(records: List[Dict], destination: str | Path) -> None:
-    """Save records to Parquet format using pyarrow (with jsonl fallback)."""
+    """Lưu các bản ghi ra định dạng Parquet bằng `pyarrow` (fallback sang JSONL)."""
     dest = Path(destination)
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:

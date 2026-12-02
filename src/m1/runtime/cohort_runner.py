@@ -15,6 +15,7 @@ from typing import (
     Tuple,
 )
 
+from src.m1.common import log_progress
 from src.m1.arxiv import client as arxiv_client
 from src.m1.runtime import measured_run
 from src.m1.archive.backup import CohortArchiveMixin
@@ -27,7 +28,7 @@ from src.m1.storage.safe_io import _inspect_path, _read_bytes_safely
 
 
 class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestoreMixin):
-    """High-throughput cohort runner with SSD acceleration and automated Drive backup."""
+    """Runner cohort thông lượng cao với tăng tốc SSD cục bộ và sao lưu Drive tự động."""
 
     def __init__(
         self,
@@ -78,7 +79,7 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
         discovery_batch_size: int = 1,
         force_discovery_refresh: bool = False,
     ) -> Tuple[str, bool]:
-        """Resolve a non-destructive batch_id and determine if it can safely resume."""
+        """Xác định `batch_id` không ghi đè và kiểm tra xem có thể nối lại an toàn không."""
         effective_timeout = timeout if timeout is not None else self.timeout
 
         def _is_compatible_definition(saved_def: dict) -> bool:
@@ -102,7 +103,7 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
         batch_json_path = base_dir / "batch.json"
 
         def _can_resume(batch_id, directory):
-            """Resume only when the complete benchmark history passes validation."""
+            """Chỉ nối lại khi toàn bộ lịch sử benchmark vượt qua kiểm định."""
             try:
                 saved_def, history = measured_run._load(
                     directory, batch_id, self.corpus_dir,
@@ -158,7 +159,7 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
         discovery_batch_size: int = 1,
         force_discovery_refresh: bool = False,
     ) -> dict:
-        """Execute one cohort (100 papers) with SSD acceleration, backoff retries, Drive sync, and revision history."""
+        """Chạy một cohort (100 bài) với tăng tốc SSD, retry backoff, đồng bộ Drive và lịch sử phiên bản."""
         if should_stop is not None and not callable(should_stop):
             raise ValueError("should_stop must be callable or None")
         if on_progress is not None and not callable(on_progress):
@@ -179,7 +180,7 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
 
         already_done = self.count_completed_papers(number)
         if already_done > 0:
-            print(f"Lô {number}: Đã có {already_done}/{len(pairs)} bài báo hoàn thành từ phiên trước, tiếp tục thu thập các bài còn lại.")
+            log_progress(f"Lô {number}: Đã có {already_done}/{len(pairs)} bài báo hoàn thành từ phiên trước, tiếp tục thu thập các bài còn lại.")
 
         started = time.time()
         archive_name = f"cohort_{number:04d}_corpus.tar.gz"
@@ -211,7 +212,7 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
         except KeyboardInterrupt:
             interrupted = True
             done_now = self.count_completed_papers(number)
-            print(f"\nĐã tạm dừng lô {number} tại bài báo {done_now}/{len(pairs)}. Chạy lại ô lệnh để tiếp tục từ bài {done_now + 1}.")
+            log_progress(f"\nĐã tạm dừng lô {number} tại bài báo {done_now}/{len(pairs)}. Chạy lại ô lệnh để tiếp tục từ bài {done_now + 1}.")
         finally:
             tempfile.tempdir = old_temp
             if old_tmpdir is None:

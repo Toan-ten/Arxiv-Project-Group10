@@ -44,11 +44,11 @@ PAPER_STATES = {
 
 
 class StorageError(ValueError):
-    """Invalid input, identity, contract, or checkpoint."""
+    """Đầu vào, danh tính, hợp đồng hoặc checkpoint không hợp lệ."""
 
 
 class IntegrityError(StorageError):
-    """Existing output cannot safely be trusted or overwritten."""
+    """Đầu ra hiện có không đủ tin cậy để dùng hoặc ghi đè an toàn."""
 
 
 def _now():
@@ -135,7 +135,7 @@ def _pairs(pairs):
 
 
 def _atomic_json(path, payload):
-    """A failed write/replace leaves the previous JSON intact."""
+    """Ghi/thay thế nguyên tử; nếu thất bại thì tệp JSON trước đó vẫn nguyên vẹn."""
     descriptor, temporary = tempfile.mkstemp(
         prefix=f".{path.name}.", suffix=".tmp", dir=path.parent,
     )

@@ -53,3 +53,23 @@ def test_utc_formats_remain_distinct(monkeypatch, microsecond: int):
     assert contract._now() == expected.replace("+00:00", "Z")
     assert benchmark._utc_now() == "2026-12-03T01:02:03Z"
     assert datetime.fromisoformat(expected).utcoffset().total_seconds() == 0
+
+
+def test_log_progress_forwards_all_args_and_honors_print_patch(monkeypatch):
+    import builtins
+    import io
+    from contextlib import redirect_stdout
+
+    buf = io.StringIO()
+    common.log_progress("a", "b", sep="|", end="!\n", file=buf, flush=True)
+    assert buf.getvalue() == "a|b!\n"
+
+    captured_stdout = io.StringIO()
+    with redirect_stdout(captured_stdout):
+        common.log_progress("tien-do", 42)
+    assert captured_stdout.getvalue() == "tien-do 42\n"
+
+    calls = []
+    monkeypatch.setattr(builtins, "print", lambda *a, **kw: calls.append((a, kw)))
+    common.log_progress("x", 1, sep=":", end="", flush=True, file=buf)
+    assert calls == [(("x", 1), {"sep": ":", "end": "", "flush": True, "file": buf})]

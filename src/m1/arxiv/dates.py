@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 
 
 def _calendar_day_utc(value: str | None) -> str | None:
-    """Normalize an ISO date/timestamp to the common UTC calendar-day precision."""
+    """Chuẩn hóa chuỗi ngày hoặc timestamp ISO về độ chính xác ngày lịch UTC (`YYYY-MM-DD`)."""
     if not isinstance(value, str) or not value.strip():
         return None
     value = value.strip()

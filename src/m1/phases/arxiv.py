@@ -1,4 +1,4 @@
-"""Resumable arXiv and Kaggle source phase."""
+"""Pha thu thập arXiv và nguồn Kaggle có thể nối lại (resumable)."""
 from __future__ import annotations
 
 import math
@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from src.m1.common import log_progress
 from src.m1.runtime.cohort import cohort_pairs
 from src.m1.runtime.cohort_runner import FastProductionRunner
 from src.m1.runtime.sessions import (
@@ -169,7 +170,7 @@ def _kaggle_source_provenance_issue(
 
 
 def _mark_archive_arxiv_only(runner: FastProductionRunner, cohort: int) -> None:
-    """Keep source-phase archive metadata from certifying M1 through cached S2."""
+    """Ngăn metadata archive của pha nguồn tự chứng nhận M1 nhờ dữ liệu S2 cache sẵn."""
     archive = runner.archives_dir / f"cohort_{cohort:04d}_corpus.tar.gz"
     manifest_path = archive.with_name(archive.name.replace(".tar.gz", ".manifest.json"))
     if not archive.is_file() or not manifest_path.is_file():
@@ -193,7 +194,7 @@ def _auto_resume_429_policy(
     *,
     retry_wait_budget_seconds: float = 300.0,
 ) -> dict:
-    """Validate the opt-in, bounded discovery-429 resume settings."""
+    """Kiểm định cấu hình tùy chọn tự nối lại có giới hạn khi gặp discovery 429."""
     if type(enabled) is not bool:
         raise ValueError("auto_resume_429 phải là bool.")
     for name, value in (("max_per_cohort", max_per_cohort),
@@ -226,7 +227,7 @@ def _durable_discovery_429_checkpoint(
     runner: FastProductionRunner, mssv: str, arxiv_id: str, cohort: int,
     batch_id: str,
 ) -> bool:
-    """Require the exact 429 attempt, valid paper checkpoint and archive."""
+    """Yêu cầu đúng lượt thử 429, checkpoint bài hợp lệ và archive tương ứng."""
     from src.m1.runtime import measured_run
     from src.m1.archive.sidecars import validate_archive_sidecars
 
@@ -286,7 +287,7 @@ def _durable_discovery_429_checkpoint(
 
 
 def _provider_cooldown_from_logs(runner: FastProductionRunner) -> tuple[float, str | None]:
-    """Return a still-active server Retry-After deadline, if one was recorded."""
+    """Trả về mốc `Retry-After` từ máy chủ còn hiệu lực nếu đã được ghi nhận."""
     from src.m1.arxiv import client as arxiv_client
     from src.m1.runtime import batch
 
@@ -488,14 +489,14 @@ def run_m1_arxiv_member(
                     ]
                     if any(path.exists() for path in sidecars):
                         runner.backup_cohort_archive(cohort_number, require_sidecars=True)
-                    print(
+                    log_progress(
                         f"[M1/arXiv] Lô {cohort_number}: đang khôi phục và kiểm tra checkpoint source.",
                         flush=True,
                     )
                     restored = runner.restore_cohort(cohort_number)
                     cohort_started = time.perf_counter()
                     cohort_total = len(cohort_pairs(cohort_number))
-                    print(
+                    log_progress(
                         f"[M1/arXiv] Lô {cohort_number}: bắt đầu discovery/source; "
                         f"phạm vi {cohort_total} ID, đã khôi phục {restored}; "
                         "Atom batch tối đa 20 ID.",
@@ -511,7 +512,7 @@ def run_m1_arxiv_member(
                                     item.get("paper_status") in {"complete", "not_found"}
                                     for item in detail.get("papers", [])
                                 )
-                                print(
+                                log_progress(
                                     f"[M1/arXiv] Lô {cohort_number}: đã xử lý "
                                     f"{processed}/{cohort_total} paper trong lượt này; "
                                     f"{terminal_in_attempt} paper ở trạng thái source kết thúc trong lượt này.",
@@ -520,14 +521,14 @@ def run_m1_arxiv_member(
 
                     def discovery_progress(event, detail):
                         if event == "request_started":
-                            print(
+                            log_progress(
                                 f"[M1/arXiv] Atom {detail['request_type']}: "
                                 f"{detail['first_arxiv_id']}..{detail['last_arxiv_id']} "
                                 f"({detail['requested_count']} ID); đang chờ phản hồi.",
                                 flush=True,
                             )
                         elif event == "request_finished":
-                            print(
+                            log_progress(
                                 f"[M1/arXiv] Atom {detail['request_type']} xong: "
                                 f"HTTP {detail.get('http_status')}, "
                                 f"{detail.get('returned_count', 0)}/"
@@ -552,7 +553,7 @@ def run_m1_arxiv_member(
                     mark_archive_arxiv_only(runner, cohort_number)
                     source_count = runner.count_source_completed_papers(cohort_number)
                     complete = source_count == len(cohort_pairs(cohort_number))
-                    print(
+                    log_progress(
                         f"[M1/arXiv] Lô {cohort_number}: kết thúc lượt trong "
                         f"{time.perf_counter() - cohort_started:.1f}s; "
                         f"source hoàn tất {source_count}/{cohort_total}; "
@@ -719,7 +720,7 @@ def run_m1_arxiv_member(
                     cohort_events.append(event)
                     saved_auto_state["events"].append(event)
                     _write_json(state_path, state)
-                    print(
+                    log_progress(
                         f"[arXiv 429] Discovery {reason.get('arxiv_id')}: "
                         f"checkpoint đã xác minh; tự resume sau {cooldown_seconds:.0f}s "
                         f"(lần {cohort_resume_count + 1}/{retry_policy['max_per_cohort']}, "

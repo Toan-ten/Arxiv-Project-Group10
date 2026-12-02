@@ -1,4 +1,4 @@
-"""Resumable Semantic Scholar batching, references and rate-limit handling."""
+"""Gom lô Semantic Scholar, tải references và xử lý rate limit có thể nối lại."""
 from __future__ import annotations
 
 import math
@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from src.m1.common import log_progress
 from src.m1.runtime.cohort import cohort_pairs
 from src.m1.runtime.cohort_runner import FastProductionRunner
 from src.m1.runtime.sessions import SessionBudget, finish_session_envelope, observe_stage
@@ -57,7 +58,7 @@ def _scope_settings() -> S2Settings:
 
 @contextmanager
 def _s2_request_scope(settings: S2Settings):
-    """Keep authenticated pacing/cooldown across cohorts and automatic resumes."""
+    """Giữ nhịp gửi có xác thực và cooldown xuyên suốt các cohort và lần tự nối lại."""
     from src.m1.s2 import client as semantic_scholar
 
     limiter = semantic_scholar.RateLimiter(
@@ -76,7 +77,7 @@ def _fetch_s2_enrichment_batch(
     on_split: Callable[[str], None] | None = None,
     identity_reference: Callable[[str], dict | None] | None = None,
 ) -> tuple[bool, int | None, int, list[str]]:
-    """Persist only fully validated rows; stop without splitting 403/429."""
+    """Chỉ lưu các dòng đã kiểm định đầy đủ; dừng ngay không tách lô khi gặp 403/429."""
     from src.m1.s2 import batch as s2_batch
     from src.m1.s2 import integration as s2_integration
 
@@ -149,7 +150,7 @@ def _auto_resume_s2_429_policy(
     *,
     retry_wait_budget_seconds: float = S2Settings().max_retry_wait_seconds,
 ) -> dict:
-    """Validate bounded automatic resume for terminal S2 429 policy stops."""
+    """Kiểm định cấu hình tự nối lại có giới hạn cho các điểm dừng 429 của S2."""
     if type(enabled) is not bool:
         raise ValueError("auto_resume_429 phải là bool.")
     for name, value in (("max_per_cohort", max_per_cohort),
@@ -187,7 +188,7 @@ def _durable_s2_429_checkpoint(
     cohort: int,
     stop_reason: dict,
 ) -> bool:
-    """Verify the S2 checkpoint and the evidence that caused the 429 stop."""
+    """Kiểm chứng checkpoint S2 và bằng chứng gây dừng do 429."""
     if (not isinstance(stop_reason, dict)
             or stop_reason.get("type") != "http_policy"
             or stop_reason.get("stage") not in {"s2_metadata", "s2_references"}
@@ -233,7 +234,7 @@ def _durable_s2_429_checkpoint(
 
 
 def _s2_provider_cooldown_seconds(limiter: Any) -> float:
-    """Read the limiter's remaining Retry-After wait without trusting bad values."""
+    """Đọc thời gian chờ `Retry-After` còn lại của limiter mà không tin giá trị sai lệch."""
     value = getattr(limiter, "cooldown_remaining_seconds", 0.0)
     if (isinstance(value, bool) or not isinstance(value, (int, float))
             or not math.isfinite(value) or value < 0):
@@ -254,7 +255,7 @@ def _corpus_identity_reference(runner: FastProductionRunner, mssv: str, arxiv_id
 
 
 def _reuse_corpus_s2(runner: FastProductionRunner, mssv: str, arxiv_id: str) -> tuple[dict | None, dict | None]:
-    """Return only v2 S2 evidence that passes the same validators as fresh data."""
+    """Chỉ tái sử dụng bằng chứng S2 v2 vượt qua cùng bộ kiểm định như dữ liệu tải mới."""
     from src.m1.s2 import integration as s2_integration
 
     try:
@@ -289,7 +290,7 @@ def _fetch_s2_metadata_batch(
     on_split: Callable[[str], None] | None = None,
     identity_reference: Callable[[str], dict | None] | None = None,
 ) -> tuple[bool, int | None, int, list[str]]:
-    """Fetch and commit one identity-checked metadata batch, one ID at a time."""
+    """Tải và ghi nhận một lô metadata đã kiểm chứng danh tính, lần lượt từng ID."""
     from src.m1.s2 import integration as s2_integration
     from src.m1.s2 import client as semantic_scholar
 
@@ -365,7 +366,7 @@ def _fetch_s2_metadata_batch(
         return rows
 
     batch_started = time.perf_counter()
-    print(
+    log_progress(
         f"[M1/S2] Metadata batch: bắt đầu {len(identifiers)} ID "
         f"({identifiers[0]}..{identifiers[-1]}).",
         flush=True,
@@ -373,7 +374,7 @@ def _fetch_s2_metadata_batch(
     try:
         responses = request(identifiers)
     except Exception as exc:
-        print(
+        log_progress(
             f"[M1/S2] Metadata batch thất bại sau {time.perf_counter() - batch_started:.1f}s "
             f"({type(exc).__name__}); checkpoint trước đó vẫn được giữ.",
             flush=True,
@@ -396,7 +397,7 @@ def _fetch_s2_metadata_batch(
     for row in responses:
         status = row.get("status", "unknown")
         status_counts[status] = status_counts.get(status, 0) + 1
-    print(
+    log_progress(
         f"[M1/S2] Metadata batch xong: {len(identifiers)} ID, {calls} request, "
         f"{time.perf_counter() - batch_started:.1f}s; trạng thái {status_counts}.",
         flush=True,
@@ -472,7 +473,7 @@ def _process_s2_cohort(
         record.get("references_status") in {"complete", "not_found"}
         for record in manifest["papers"].values()
     )
-    print(
+    log_progress(
         f"[M1/S2] Lô {cohort}: bắt đầu/tiếp tục {len(pairs)} ID; "
         f"đã có metadata {initially_metadata_complete}, references "
         f"{initially_references_complete}; metadata batch tối đa "
@@ -493,7 +494,7 @@ def _process_s2_cohort(
                     item.get("references_status") in {"complete", "not_found"}
                     for item in manifest["papers"].values()
                 )
-                print(
+                log_progress(
                     f"[M1/S2] Lô {cohort}: đang xử lý ID {index}/{len(pairs)} "
                     f"({arxiv_id}); metadata {metadata_done}/{len(pairs)}, "
                     f"references {references_done}/{len(pairs)}.",
@@ -713,7 +714,7 @@ def _process_s2_cohort(
         reference_quality=quality,
     )
     _write_json(checkpoint_path, manifest)
-    print(
+    log_progress(
         f"[M1/S2] Lô {cohort}: kết thúc lượt trong "
         f"{time.perf_counter() - cohort_started:.1f}s; metadata "
         f"{metadata_complete}/{len(pairs)}, references "
@@ -941,7 +942,7 @@ def run_m1_s2_member(
                         if reason["stage"] == "s2_metadata"
                         else ", ".join(display_ids)
                     )
-                    print(
+                    log_progress(
                         f"[Semantic Scholar 429] {reason['stage']} ({affected_label}): "
                         f"checkpoint đã xác minh; tự resume sau {cooldown_seconds:.0f}s "
                         f"(lần {cohort_resume_count + 1}/{retry_policy['max_per_cohort']} "

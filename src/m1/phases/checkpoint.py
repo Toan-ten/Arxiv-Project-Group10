@@ -1,4 +1,4 @@
-"""M1 checkpoint I/O, selection, locking and session bookkeeping."""
+"""Đọc/ghi checkpoint M1, phạm vi chọn bài, khóa ghi và theo dõi phiên."""
 from __future__ import annotations
 
 import hashlib
@@ -30,7 +30,7 @@ def _phase_root(drive_root: Path, selection: dict) -> Path:
 
 def _ensure_starting_state(runner: FastProductionRunner, phase_root: Path,
                            selection: dict) -> dict:
-    """Persist the initial member state once so benchmark resumes stay comparable."""
+    """Lưu trạng thái khởi đầu của thành viên một lần để các lần chạy nối lại benchmark so sánh được."""
     path = phase_root / "starting_state.json"
     if path.exists():
         state = _read_json(path)
@@ -100,7 +100,7 @@ def _validate_starting_state(state: Any, selection: dict, path: Path) -> dict:
 
 
 def _ensure_directory(path: Path, root: Path) -> None:
-    """Create a path under root and reject symlinked components."""
+    """Tạo thư mục dưới `root` và từ chối mọi thành phần đường dẫn là symlink."""
     root = root.resolve()
     path = Path(path)
     try:
@@ -188,7 +188,7 @@ def _record_session(phase_root: Path, selection: dict, session_id: str, stage: s
 
 @contextmanager
 def _member_writer_lock(drive_root: Path, selection: dict):
-    """Enforce one writer for this member and selected assignment scope."""
+    """Thực thi cơ chế một writer duy nhất cho thành viên và phạm vi được chọn."""
     layout = DriveLayout(drive_root)
     _ensure_directory(layout.locks, layout.root)
     lock = layout.lock(f"phase_writer_{selection['mssv']}")

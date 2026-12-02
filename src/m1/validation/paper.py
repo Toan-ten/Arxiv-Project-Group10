@@ -22,7 +22,7 @@ def audit_paper_integrity(
     mssv: str,
     arxiv_id: str,
 ) -> PaperIntegrityResult:
-    """Perform exhaustive Storage Contract and cross-file integrity verification on a paper."""
+    """Thực hiện kiểm chứng đầy đủ hợp đồng lưu trữ và tính toàn vẹn liên tệp cho một bài."""
     violations: List[IntegrityViolation] = []
     warnings: List[IntegrityViolation] = []
 

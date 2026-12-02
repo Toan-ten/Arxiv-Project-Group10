@@ -16,21 +16,21 @@ def verify_cohort_handoff(
     *,
     inspect_members: bool = True,
 ) -> dict:
-    """Verify that a cohort archive is fully compliant for M1 final handoff.
+    """Kiểm chứng archive cohort đáp ứng đầy đủ điều kiện bàn giao cuối M1.
 
-    Requires:
-    1. Archive .tar.gz exists and is a regular file.
-    2. Checksum sidecar .sha256 exists and matches archive sha256.
-    3. Accounting manifest .manifest.json exists and sha256 matches.
-    4. archive_state is 'm1_handoff_verified' or 'handoff_verified'.
-    5. included_count equals the full cohort count (100 papers).
-    6. When inspect_members=True:
-       - All tar members are safe (no absolute paths, no ../ traversal, no symlinks, no devices).
-       - All top-level folders match expected cohort paper folders with zero foreign IDs.
-       - Every paper's manifest.json inside the archive is verified:
-         - found papers must have status complete/complete_with_no_tex/complete_with_withdrawn, version_status resolved,
-           metadata_status complete, and references_status complete.
-         - not_found papers must have status not_found.
+    Yêu cầu:
+    1. Tệp `.tar.gz` tồn tại và là tệp thông thường.
+    2. Sidecar `.sha256` tồn tại và khớp SHA-256 của archive.
+    3. Sidecar `.manifest.json` tồn tại và khớp SHA-256.
+    4. `archive_state` là `m1_handoff_verified` hoặc `handoff_verified`.
+    5. `included_count` bằng đủ số bài của cohort (100 bài).
+    6. Khi `inspect_members=True`:
+       - Mọi entry trong tar đều an toàn (không đường dẫn tuyệt đối, không `../`, không symlink/device).
+       - Mọi thư mục cấp cao nhất khớp đúng thư mục bài của cohort, không có ID ngoài phạm vi.
+       - Kiểm chứng `manifest.json` của từng bài trong archive:
+         - Bài tìm thấy phải có `status` thuộc `complete`/`complete_with_no_tex`/`complete_with_withdrawn`,
+           `version_status` là `resolved`, `metadata_status` là `complete`, `references_status` là `complete`.
+         - Bài `not_found` phải có `status` là `not_found`.
     """
     pairs = cohort_pairs(number)
     archive_path = runner.archives_dir / f"cohort_{number:04d}_corpus.tar.gz"

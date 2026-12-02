@@ -1,8 +1,8 @@
-"""Strict, version-scoped proof for arXiv withdrawn source versions.
+"""Bằng chứng rút bài nghiêm ngặt theo đúng phiên bản cho source arXiv.
 
-A keyword in a paper-wide title, abstract or comments is NOT sufficient.
-Only explicit official evidence with an exact version identity is promotable.
-No I/O or HTTP calls occur in this module.
+Từ khóa trong tiêu đề, tóm tắt hay ghi chú cấp bài là CHƯA đủ.
+Chỉ bằng chứng chính thức tường minh gắn đúng định danh phiên bản mới được nâng trạng thái.
+Module này không thực hiện I/O hay gọi HTTP.
 """
 from __future__ import annotations
 
@@ -25,16 +25,16 @@ _EXPLICIT_WITHDRAWAL = re.compile(
 
 
 def confirmed_withdrawal(meta: Any, arxiv_id: str, version: str) -> bool:
-    """Return True *only* for version-scoped official withdrawal evidence.
+    """Chỉ trả `True` khi có bằng chứng rút bài chính thức gắn đúng phiên bản.
 
-    Accepted record requires:
-      - exact paper and versioned IDs;
-      - URL https://export.arxiv.org/abs/<exact-versioned-id> (no query/fragment);
-      - explicit withdrawal statement in reason/comment/abstract (flag alone is insufficient);
-      - no contradictory version inventory when provided.
+    Bản ghi hợp lệ yêu cầu:
+      - đúng ID bài và ID phiên bản;
+      - URL `https://export.arxiv.org/abs/<exact-versioned-id>` (không query/fragment);
+      - câu xác nhận rút bài tường minh trong `reason`/`comment`/`abstract` (chỉ cờ boolean là không đủ);
+      - không mâu thuẫn với danh mục phiên bản khi được cung cấp.
 
-    An incomplete record must be reviewed and cannot become a terminal status.
-    This is intentionally stricter than paper-wide arXiv/Kaggle flags.
+    Bản ghi chưa đầy đủ phải được rà soát và không thể thành trạng thái kết thúc;
+    quy tắc này cố ý chặt hơn cờ rút bài cấp bài của arXiv/Kaggle.
     """
     if not isinstance(meta, dict) or not isinstance(arxiv_id, str) or not isinstance(version, str):
         return False

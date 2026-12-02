@@ -15,7 +15,7 @@ _VERIFIED_INDEXES = {}
 
 
 def compare_candidate_to_discovery(candidate: dict | None, discovery: dict) -> dict:
-    """Compare exact version coverage and endpoint dates at UTC calendar-day precision."""
+    """So sánh độ phủ đúng từng phiên bản và hai mốc ngày đầu/cuối ở mức ngày lịch UTC."""
     if (not isinstance(discovery, dict) or discovery.get('status') != 'found'
             or discovery.get('http_status') != 200
             or discovery.get('version_status') != 'resolved'):
@@ -49,7 +49,7 @@ def compare_candidate_to_discovery(candidate: dict | None, discovery: dict) -> d
 
 def persist_discrepancy_evidence(evidence: dict, *, evidence_root: str | Path,
                                  checkpoint_root: str | Path, session_id: str) -> dict:
-    """Write immutable per-session JSON evidence and an atomic latest-ID pointer."""
+    """Ghi bằng chứng JSON bất biến theo phiên và con trỏ mới nhất theo ID một cách nguyên tử."""
     from src.m1.storage.corpus import _atomic_json
 
     identifier = evidence.get('arxiv_id')
@@ -99,7 +99,7 @@ def _write_exclusive(path: Path, payload: bytes) -> None:
 
 
 def validate_discrepancy_checkpoint(pointer_path: str | Path) -> dict:
-    """Verify pointer, immutable JSON, and checksum sidecar before resume."""
+    """Kiểm chứng con trỏ, JSON bất biến và sidecar checksum trước khi resume."""
     pointer_path = Path(pointer_path)
     value = json.loads(pointer_path.read_text(encoding='utf-8'))
     artifact = Path(value['artifact_path'])
@@ -166,7 +166,7 @@ def validate_discrepancy_checkpoint(pointer_path: str | Path) -> dict:
 
 def validate_discrepancy_checkpoints(checkpoint_root: str | Path,
                                     evidence_root: str | Path | None = None) -> list[dict]:
-    """Validate pointers and recover a missing pointer from durable orphan evidence."""
+    """Kiểm chứng các con trỏ và khôi phục con trỏ thiếu từ bằng chứng bền vững mồ côi."""
     root = Path(checkpoint_root)
     root.mkdir(parents=True, exist_ok=True)
     if evidence_root is not None:

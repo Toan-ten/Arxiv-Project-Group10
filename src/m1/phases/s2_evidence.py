@@ -1,4 +1,4 @@
-"""S2 checkpoint manifests and identity-checked evidence persistence."""
+"""Manifest checkpoint S2 và lưu trữ bằng chứng đã kiểm chứng danh tính."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -134,7 +134,7 @@ def _quality_payload(manifest: dict, cohort_root: Path, arxiv_id: str) -> dict:
 
 
 def _save_s2_quality(manifest: dict, cohort_root: Path, arxiv_id: str) -> dict:
-    """Persist a derived assessment without rewriting historical API evidence."""
+    """Lưu đánh giá chất lượng dẫn xuất mà không ghi đè bằng chứng API lịch sử."""
     payload = _quality_payload(manifest, cohort_root, arxiv_id)
     path, relative = _evidence_file(cohort_root, arxiv_id, "quality")
     _ensure_directory(path.parent, cohort_root)

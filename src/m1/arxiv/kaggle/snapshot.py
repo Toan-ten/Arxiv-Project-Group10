@@ -9,7 +9,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 
-from src.m1.common import file_sha256 as _file_sha256
+from src.m1.common import file_sha256 as _file_sha256, log_progress
 from src.m1.storage.contract import _atomic_json
 
 SNAPSHOT_DOWNLOAD_TIMEOUT_SECONDS = 3600
@@ -18,7 +18,7 @@ _VERIFIED_FILE_HASHES = {}
 
 
 def _file_signature(info) -> tuple[int, int, int, int]:
-    """Identify a file instance and its observed content generation."""
+    """Nhận diện một thể hiện tệp và thế hệ nội dung đang quan sát."""
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
 
 
@@ -28,7 +28,7 @@ def file_sha256(path: str | Path) -> str:
 
 
 def _format_bytes(value: int) -> str:
-    """Format a byte count for progress messages."""
+    """Định dạng số byte cho thông báo tiến độ."""
     amount = float(value)
     for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
         if amount < 1024.0 or unit == "TiB":
@@ -52,7 +52,7 @@ def _progress_message(label: str, processed: int, total: int | None,
 
 
 def _directory_file_bytes(root: Path) -> int:
-    """Return current regular-file bytes under a temporary download directory."""
+    """Trả về tổng số byte tệp thường hiện có dưới thư mục tải tạm."""
     total = 0
     for target in root.rglob("*"):
         try:
@@ -64,30 +64,30 @@ def _directory_file_bytes(root: Path) -> int:
 
 
 def _sha256_with_progress(path: str | Path, label: str) -> tuple[str, float]:
-    """Hash a file and emit periodic byte progress without buffering the file."""
+    """Tính SHA-256 của tệp và phát log tiến độ định kỳ theo byte mà không nạp cả tệp vào RAM."""
     target = Path(path)
     total = target.stat().st_size
     started = time.monotonic()
     last_report = started
     processed = 0
     digest = hashlib.sha256()
-    print(f"Kaggle: {label}: bắt đầu ({_format_bytes(total)}).", flush=True)
+    log_progress(f"Kaggle: {label}: bắt đầu ({_format_bytes(total)}).", flush=True)
     with target.open("rb") as stream:
         for block in iter(lambda: stream.read(4 * 1024 * 1024), b""):
             digest.update(block)
             processed += len(block)
             now = time.monotonic()
             if now - last_report >= SNAPSHOT_PROGRESS_INTERVAL_SECONDS:
-                print(_progress_message(label, processed, total, started), flush=True)
+                log_progress(_progress_message(label, processed, total, started), flush=True)
                 last_report = now
     elapsed = time.monotonic() - started
-    print(f"Kaggle: {label}: hoàn tất ({_format_bytes(processed)} trong {elapsed:.1f}s).",
+    log_progress(f"Kaggle: {label}: hoàn tất ({_format_bytes(processed)} trong {elapsed:.1f}s).",
           flush=True)
     return digest.hexdigest(), elapsed
 
 
 def _copy_with_progress(source, destination, total: int, label: str) -> tuple[int, float]:
-    """Copy a stream in bounded chunks and report extraction progress."""
+    """Sao chép luồng theo khối giới hạn và báo cáo tiến độ giải nén."""
     started = time.monotonic()
     last_report = started
     copied = 0
@@ -99,16 +99,16 @@ def _copy_with_progress(source, destination, total: int, label: str) -> tuple[in
         copied += len(block)
         now = time.monotonic()
         if now - last_report >= SNAPSHOT_PROGRESS_INTERVAL_SECONDS:
-            print(_progress_message(label, copied, total, started), flush=True)
+            log_progress(_progress_message(label, copied, total, started), flush=True)
             last_report = now
     elapsed = time.monotonic() - started
-    print(f"Kaggle: {label}: hoàn tất ({_format_bytes(copied)} trong {elapsed:.1f}s).",
+    log_progress(f"Kaggle: {label}: hoàn tất ({_format_bytes(copied)} trong {elapsed:.1f}s).",
           flush=True)
     return copied, elapsed
 
 
 def _verified_file_sha256(path: str | Path, expected: str) -> str:
-    """Reuse a verified hash while device, inode, size and mtime remain unchanged."""
+    """Tái sử dụng mã băm đã xác minh khi device, inode, kích thước và `mtime` không đổi."""
     resolved = Path(path).expanduser().resolve()
     info = resolved.stat()
     signature = _file_signature(info)
@@ -131,7 +131,7 @@ def _verified_file_sha256(path: str | Path, expected: str) -> str:
 def _remember_verified_file_sha256(
     path: str | Path, digest: str, *, verified_signature: tuple[int, int, int, int] | None = None,
 ) -> bool:
-    """Remember a digest just computed from this exact file instance."""
+    """Ghi nhớ mã băm vừa tính cho chính thể hiện tệp này."""
     resolved = Path(path).expanduser().resolve()
     signature = _file_signature(resolved.stat())
     if verified_signature is not None and signature != verified_signature:
@@ -173,7 +173,7 @@ def prepare_snapshot(cache_dir: str | Path, *, token: str) -> dict:
             _remember_verified_file_sha256(
                 path, actual_sha, verified_signature=hash_signature,
             )
-            print('Kaggle: snapshot cache hợp lệ; dùng lại bản đã xác minh.', flush=True)
+            log_progress('Kaggle: snapshot cache hợp lệ; dùng lại bản đã xác minh.', flush=True)
             return dict(status='ready', source='cached', snapshot_path=str(path),
                         snapshot_sha256=saved['sha256'], snapshot_time=saved.get('snapshot_time', 'unknown'),
                         downloaded_at=saved.get('downloaded_at'),
@@ -184,7 +184,7 @@ def prepare_snapshot(cache_dir: str | Path, *, token: str) -> dict:
                         snapshot_prepare_seconds=time.monotonic()-overall_started,
                         download_seconds=0.0)
         except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
-            print('Kaggle: snapshot cache không hợp lệ; giữ nguyên tệp và chuyển sang arXiv.', flush=True)
+            log_progress('Kaggle: snapshot cache không hợp lệ; giữ nguyên tệp và chuyển sang arXiv.', flush=True)
             return dict(status='fallback', reason='invalid_existing_cache', download_seconds=None,
                         validation_seconds=time.monotonic()-overall_started,
                         snapshot_prepare_seconds=time.monotonic()-overall_started)
@@ -196,7 +196,7 @@ def prepare_snapshot(cache_dir: str | Path, *, token: str) -> dict:
             download_started = time.monotonic()
             command = [sys.executable, '-c', 'from kaggle.cli import main; main()', 'datasets', 'download',
                        '-d', 'Cornell-University/arxiv', '-f', path.name, '-p', str(temporary)]
-            print('Kaggle: bắt đầu tải snapshot arXiv; giới hạn thời gian là 60 phút.', flush=True)
+            log_progress('Kaggle: bắt đầu tải snapshot arXiv; giới hạn thời gian là 60 phút.', flush=True)
             proc = subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL)
             deadline = download_started + SNAPSHOT_DOWNLOAD_TIMEOUT_SECONDS
@@ -216,7 +216,7 @@ def prepare_snapshot(cache_dir: str | Path, *, token: str) -> dict:
                         downloaded_bytes = _directory_file_bytes(temporary)
                         progress = _progress_message('dung lượng tệp tạm', downloaded_bytes,
                                                      None, download_started)
-                        print('Kaggle: vẫn đang tải snapshot; '
+                        log_progress('Kaggle: vẫn đang tải snapshot; '
                               + progress.removeprefix('Kaggle: '), flush=True)
             except KeyboardInterrupt:
                 if proc.poll() is None:
@@ -232,16 +232,16 @@ def prepare_snapshot(cache_dir: str | Path, *, token: str) -> dict:
                         except OSError:
                             pass
                         proc.wait()
-                print('Kaggle: đã dừng tiến trình tải; tệp tạm sẽ được dọn.', flush=True)
+                log_progress('Kaggle: đã dừng tiến trình tải; tệp tạm sẽ được dọn.', flush=True)
                 raise
             download_seconds = time.monotonic()-download_started
             if proc.returncode:
-                print('Kaggle: tải snapshot thất bại; quy trình sẽ dùng arXiv dự phòng.', flush=True)
+                log_progress('Kaggle: tải snapshot thất bại; quy trình sẽ dùng arXiv dự phòng.', flush=True)
                 return dict(status='fallback', reason='kaggle_download_failed',
                             error_type='KaggleDownloadError', download_seconds=download_seconds,
                             validation_seconds=None,
                             snapshot_prepare_seconds=time.monotonic()-overall_started)
-            print('Kaggle: tải xong; đang kiểm tra snapshot và tính SHA-256.', flush=True)
+            log_progress('Kaggle: tải xong; đang kiểm tra snapshot và tính SHA-256.', flush=True)
             validation_started = time.monotonic()
             extraction_seconds = 0.0
             json_validation_seconds = 0.0
@@ -250,7 +250,7 @@ def prepare_snapshot(cache_dir: str | Path, *, token: str) -> dict:
             raw = temporary / path.name
             archive = temporary / (path.name + '.zip')
             if not raw.is_file() and archive.is_file():
-                print(f'Kaggle: snapshot là ZIP; bắt đầu giải nén JSON '
+                log_progress(f'Kaggle: snapshot là ZIP; bắt đầu giải nén JSON '
                       f'({_format_bytes(archive.stat().st_size)} nén).', flush=True)
                 extraction_started = time.monotonic()
                 with zipfile.ZipFile(archive) as zf:
@@ -263,7 +263,7 @@ def prepare_snapshot(cache_dir: str | Path, *, token: str) -> dict:
                 extraction_seconds = time.monotonic() - extraction_started
             if not raw.is_file():
                 raise ValueError('snapshot file missing')
-            print('Kaggle: kiểm tra bản ghi JSONL đầu tiên.', flush=True)
+            log_progress('Kaggle: kiểm tra bản ghi JSONL đầu tiên.', flush=True)
             json_validation_started = time.monotonic()
             with raw.open('rb') as stream:
                 first = json.loads(stream.readline().decode('utf-8'))
@@ -290,7 +290,7 @@ def prepare_snapshot(cache_dir: str | Path, *, token: str) -> dict:
             publish_seconds = time.monotonic() - publish_started
             validation_seconds = time.monotonic() - validation_started
             snapshot_prepare_seconds = time.monotonic() - overall_started
-            print(f'Kaggle: snapshot đã xác minh và lưu vào cache; '
+            log_progress(f'Kaggle: snapshot đã xác minh và lưu vào cache; '
                   f'tổng xử lý sau tải {validation_seconds:.1f}s.', flush=True)
             return dict(status='ready', source='downloaded', snapshot_path=str(path),
                         snapshot_sha256=digest, snapshot_time='unknown',
@@ -303,14 +303,14 @@ def prepare_snapshot(cache_dir: str | Path, *, token: str) -> dict:
                         validation_seconds=validation_seconds,
                         snapshot_prepare_seconds=snapshot_prepare_seconds)
     except subprocess.TimeoutExpired:
-        print('Kaggle: quá thời hạn tải 60 phút; chuyển sang xác minh trực tiếp bằng arXiv.', flush=True)
+        log_progress('Kaggle: quá thời hạn tải 60 phút; chuyển sang xác minh trực tiếp bằng arXiv.', flush=True)
         return dict(status='fallback', reason='download_timeout', error_type='TimeoutExpired',
                     download_seconds=(time.monotonic() - download_started
                                       if 'download_started' in locals() else None),
                     validation_seconds=None,
                     snapshot_prepare_seconds=time.monotonic()-overall_started)
     except (OSError, ValueError, UnicodeError, json.JSONDecodeError, zipfile.BadZipFile) as exc:
-        print('Kaggle: không tải hoặc xác minh được snapshot; chuyển sang arXiv.', flush=True)
+        log_progress('Kaggle: không tải hoặc xác minh được snapshot; chuyển sang arXiv.', flush=True)
         scope = locals()
         return dict(status='fallback', reason='download_or_validation_failed',
                     error_type=type(exc).__name__,

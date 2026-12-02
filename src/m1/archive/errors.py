@@ -4,4 +4,4 @@ from __future__ import annotations
 
 
 class RestoreRollbackError(RuntimeError):
-    """A failed restore left the original paper in the named backup directory."""
+    """Lỗi khôi phục thất bại và đã giữ lại bài gốc trong thư mục sao lưu được nêu tên."""

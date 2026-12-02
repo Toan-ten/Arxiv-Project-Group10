@@ -1,6 +1,6 @@
-"""Validate immutable cohort archive sidecars before backup reuse or restore.
+"""Kiểm chứng các sidecar bất biến của archive cohort trước khi tái sử dụng bản sao lưu hoặc khôi phục.
 
-This module never mutates files, and can be exercised without Google Drive.
+Module này không sửa đổi tệp và có thể kiểm thử mà không cần Google Drive.
 """
 from __future__ import annotations
 

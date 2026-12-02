@@ -1,4 +1,4 @@
-"""Read-only M1 validation and explicit working/official table generation."""
+"""Kiểm định M1 chỉ đọc và sinh bảng làm việc/chính thức tách biệt."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Callable
 
+from src.m1.common import log_progress
 from src.m1.runtime.cohort import cohort_pairs
 from src.m1.runtime.cohort_runner import FastProductionRunner
 from src.m1.storage.layout import DriveLayout
@@ -141,7 +142,7 @@ def _validate_source_paper(runner: FastProductionRunner, mssv: str, arxiv_id: st
 
 
 def _verify_source_archive(runner: FastProductionRunner, cohort: int) -> dict:
-    """Verify archive accounting for validation without requiring an M1 handoff state."""
+    """Kiểm chứng kiểm đếm archive cho pha kiểm định mà không đòi hỏi trạng thái bàn giao M1."""
     from src.m1.storage.safe_io import _inspect_path, _read_bytes_safely
 
     archive = runner.archives_dir / f"cohort_{cohort:04d}_corpus.tar.gz"
@@ -192,7 +193,7 @@ def run_m1_validation_member(mssv: str, *, drive_root: str | Path,
                              local_root: str | Path, cohort_limit: int | None = None,
                              config: M1Config | None = None,
                              runner_factory: Callable[..., FastProductionRunner] = FastProductionRunner) -> dict:
-    """Inspect arXiv and S2 checkpoints and write a report without merging or exporting."""
+    """Kiểm tra checkpoint arXiv và S2 rồi ghi báo cáo mà không hợp nhất hay xuất bảng."""
     config = config or M1Config()
     budget_seconds = config.session_budget_seconds
     from src.m1.validation.cohort import audit_cohort_integrity
@@ -229,7 +230,7 @@ def run_m1_validation_member(mssv: str, *, drive_root: str | Path,
         run_status = "completed"
         total_cohorts = len(selection["cohorts"])
         report_path = progress_path
-        print(f"[M1/kiểm định] Bắt đầu: {selection['expected_count']} ID, {total_cohorts} lô; tiếp tục từ {len(completed_cohorts)} lô đã kiểm tra.")
+        log_progress(f"[M1/kiểm định] Bắt đầu: {selection['expected_count']} ID, {total_cohorts} lô; tiếp tục từ {len(completed_cohorts)} lô đã kiểm tra.")
         for cohort_index, cohort in enumerate(selection["cohorts"], start=1):
             previous_cohort = cohorts.get(str(cohort))
             previous_handoff = (previous_cohort or {}).get("handoff") or {}
@@ -238,7 +239,7 @@ def run_m1_validation_member(mssv: str, *, drive_root: str | Path,
             if (cohort in completed_cohorts and previous_sha
                     and (previous_cohort or {}).get("s2_checkpoint_sha256") == current_s2_sha):
                 try:
-                    print(f"[M1/kiểm định] Lô {cohort_index}/{total_cohorts}: xác minh archive đã lưu để tiếp tục.")
+                    log_progress(f"[M1/kiểm định] Lô {cohort_index}/{total_cohorts}: xác minh archive đã lưu để tiếp tục.")
                     current_handoff = _verify_source_archive(runner, cohort)
                 except KeyboardInterrupt:
                     run_status = "interrupted"
@@ -247,7 +248,7 @@ def run_m1_validation_member(mssv: str, *, drive_root: str | Path,
                 except Exception:
                     current_handoff = None
                 if current_handoff and current_handoff.get("archive_sha256") == previous_sha:
-                    print(f"[M1/kiểm định] Lô {cohort_index}/{total_cohorts}: archive không đổi; dùng kết quả đã lưu.")
+                    log_progress(f"[M1/kiểm định] Lô {cohort_index}/{total_cohorts}: archive không đổi; dùng kết quả đã lưu.")
                     try:
                         s2_manifest, evidence = _validate_s2_cohort(phase_root, selection, cohort)
                         s2_by_id.update(evidence)
@@ -269,23 +270,23 @@ def run_m1_validation_member(mssv: str, *, drive_root: str | Path,
             if budget.should_stop():
                 run_status = "budget_exhausted"
                 issues.append({"issue": "validation_budget_exhausted", "next_cohort": cohort})
-                print(f"[M1/kiểm định] Hết ngân sách trước lô {cohort_index}/{total_cohorts}; đã lưu tiến độ.")
+                log_progress(f"[M1/kiểm định] Hết ngân sách trước lô {cohort_index}/{total_cohorts}; đã lưu tiến độ.")
                 break
-            print(f"[M1/kiểm định] Lô {cohort_index}/{total_cohorts} (số {cohort}): kiểm tra nguồn.")
+            log_progress(f"[M1/kiểm định] Lô {cohort_index}/{total_cohorts} (số {cohort}): kiểm tra nguồn.")
             state = _source_state_manifest(phase_root / "arxiv" / f"cohort_{cohort:04d}.json", selection, cohort)
             kaggle_issue = _kaggle_source_provenance_issue(runner, state, cohort)
             if kaggle_issue:
                 issues.append(kaggle_issue)
             try:
-                print(f"[M1/kiểm định] Lô {cohort}: khôi phục an toàn và kiểm tra archive.")
+                log_progress(f"[M1/kiểm định] Lô {cohort}: khôi phục an toàn và kiểm tra archive.")
                 restored = runner.restore_cohort(
                     cohort, require_manifest=True, verify_bbl_artifacts=False,
                 )
-                print(f"[M1/kiểm định] Lô {cohort}: khôi phục xong ({restored} thư mục bài).")
+                log_progress(f"[M1/kiểm định] Lô {cohort}: khôi phục xong ({restored} thư mục bài).")
             except KeyboardInterrupt:
                 run_status = "interrupted"
                 issues.append({"cohort": cohort, "issue": "validation_interrupted_during_restore"})
-                print(f"[M1/kiểm định] Đã nhận yêu cầu dừng ở lô {cohort}; thao tác khôi phục có rollback an toàn.")
+                log_progress(f"[M1/kiểm định] Đã nhận yêu cầu dừng ở lô {cohort}; thao tác khôi phục có rollback an toàn.")
                 break
             try:
                 s2_manifest, evidence = _validate_s2_cohort(phase_root, selection, cohort)
@@ -295,13 +296,13 @@ def run_m1_validation_member(mssv: str, *, drive_root: str | Path,
                 s2_status = "invalid_or_incomplete"
                 issues.append({"cohort": cohort, "issue": "s2_checkpoint_invalid", "detail": str(exc)})
             cohort_papers = [(member, aid) for member, aid in cohort_pairs(cohort) if member == mssv]
-            print(f"[M1/kiểm định] Lô {cohort}: kiểm tra {len(cohort_papers)} bài và checkpoint S2.")
+            log_progress(f"[M1/kiểm định] Lô {cohort}: kiểm tra {len(cohort_papers)} bài và checkpoint S2.")
             for paper_index, (member, aid) in enumerate(cohort_papers, start=1):
                 if paper_index == 1 or paper_index % 10 == 0 or paper_index == len(cohort_papers):
-                    print(f"[M1/kiểm định] Lô {cohort}: bài {paper_index}/{len(cohort_papers)}.")
+                    log_progress(f"[M1/kiểm định] Lô {cohort}: bài {paper_index}/{len(cohort_papers)}.")
                 papers[aid] = _paper_validation_row(runner, member, aid, s2_by_id.get(aid))
             integrity = audit_cohort_integrity(runner.store, cohort_papers, cohort_number=cohort)
-            print(f"[M1/kiểm định] Lô {cohort}: xác minh archive nguồn và tính toàn vẹn corpus.")
+            log_progress(f"[M1/kiểm định] Lô {cohort}: xác minh archive nguồn và tính toàn vẹn corpus.")
             handoff = _verify_source_archive(runner, cohort)
             cohorts[str(cohort)] = {"integrity": integrity.to_dict(), "handoff": handoff, "s2_status": s2_status,
                                     "s2_checkpoint_sha256": current_s2_sha}
@@ -316,7 +317,7 @@ def run_m1_validation_member(mssv: str, *, drive_root: str | Path,
                         "next_cohort_index": cohort_index + 1,
                         "updated_at": datetime.now(timezone.utc).isoformat()}
             _write_json(report_path, progress)
-            print(f"[M1/kiểm định] Hoàn tất lô {cohort_index}/{total_cohorts}; đã lưu tiến độ.")
+            log_progress(f"[M1/kiểm định] Hoàn tất lô {cohort_index}/{total_cohorts}; đã lưu tiến độ.")
         ready_m2 = [aid for aid, row in papers.items() if row["source_status"] == "found_source_complete"]
         ready_m3 = [aid for aid, row in papers.items() if row["source_status"] == "found_source_complete"
                     and row["metadata_status"] == "complete"
@@ -338,7 +339,7 @@ def run_m1_validation_member(mssv: str, *, drive_root: str | Path,
                   "updated_at": datetime.now(timezone.utc).isoformat()}
         _write_json(report_path, report)
         report["report_path"] = str(report_path)
-        print(f"[M1/kiểm định] Kết thúc: {run_status}; đã xử lý {len(completed_cohorts)}/{total_cohorts} lô.")
+        log_progress(f"[M1/kiểm định] Kết thúc: {run_status}; đã xử lý {len(completed_cohorts)}/{total_cohorts} lô.")
         return report
 
     try:
@@ -353,7 +354,7 @@ def run_m1_validation_member(mssv: str, *, drive_root: str | Path,
                 result.setdefault("issues", []).append({"issue": "validation_interrupted_by_user"})
                 result["updated_at"] = datetime.now(timezone.utc).isoformat()
                 _write_json(progress_path, result)
-                print("[M1/kiểm định] Đã lưu tiến độ. Chạy lại ô kiểm định với cùng phạm vi để tiếp tục.")
+                log_progress("[M1/kiểm định] Đã lưu tiến độ. Chạy lại ô kiểm định với cùng phạm vi để tiếp tục.")
             finish_session_envelope(envelope, started_monotonic=started)
             result["benchmark"] = _member_benchmark_summary(runner, phase_root, selection, result)
             return result
@@ -459,7 +460,7 @@ def _build_member_tables(runner: FastProductionRunner, selection: dict, evidence
     total = selection["expected_count"]
     for index, (member, aid) in enumerate(selection["pairs"], start=1):
         if index == 1 or index % 500 == 0 or index == total:
-            print(f"[M1/chuẩn hóa] Dựng bảng {index}/{total}.")
+            log_progress(f"[M1/chuẩn hóa] Dựng bảng {index}/{total}.")
         source_status, manifest = _validate_source_paper(runner, member, aid)
         s2 = evidence.get(aid)
         entry = {"arxiv_id": aid, "source_status": source_status,
@@ -516,7 +517,7 @@ def _write_coverage(rows: list[dict], path: Path) -> None:
 def run_m1_normalization_member(mssv: str, *, drive_root: str | Path,
                                 local_root: str | Path, output_dir: str | Path | None = None,
                                 cohort_limit: int | None = None) -> dict:
-    """Create explicitly labeled working M1 tables from separate arXiv and S2 evidence."""
+    """Tạo bảng M1 làm việc có nhãn rõ ràng từ bằng chứng arXiv và S2 riêng biệt."""
     from src.m1.tables.export import export_to_parquet
     from src.m1.tables.projection import TABLES_CONTRACT, file_sha256, validate_tables
     selection = build_member_selection(mssv, cohort_limit)
@@ -524,8 +525,8 @@ def run_m1_normalization_member(mssv: str, *, drive_root: str | Path,
     runner = FastProductionRunner(local_root=local, drive_root=drive)
     phase_root = _persist_selection(drive, selection)
     from src.m1.archive.bbl import audit_bbl_sources
-    print(f"[M1/chuẩn hóa] Bắt đầu: {selection['expected_count']} ID.")
-    print("[M1/chuẩn hóa] Kiểm tra chính sách BBL và tạo artifact thư mục dẫn xuất.")
+    log_progress(f"[M1/chuẩn hóa] Bắt đầu: {selection['expected_count']} ID.")
+    log_progress("[M1/chuẩn hóa] Kiểm tra chính sách BBL và tạo artifact thư mục dẫn xuất.")
     bbl_report = audit_bbl_sources(
         runner.store,
         selection["pairs"],
@@ -535,12 +536,12 @@ def run_m1_normalization_member(mssv: str, *, drive_root: str | Path,
     )
     fingerprint = _evidence_fingerprint(runner, phase_root, selection)
     evidence, s2_cohorts = _load_evidence(phase_root, selection)
-    print(f"[M1/chuẩn hóa] Đã đọc bằng chứng S2 cho {len(evidence)} ID.")
+    log_progress(f"[M1/chuẩn hóa] Đã đọc bằng chứng S2 cho {len(evidence)} ID.")
     incomplete = sorted(int(c) for c, info in s2_cohorts.items() if info["status"] != "complete")
     if incomplete:
-        print(f"[M1/chuẩn hóa] CẢNH BÁO: {len(incomplete)} lô S2 chưa hoàn tất: {incomplete}.")
+        log_progress(f"[M1/chuẩn hóa] CẢNH BÁO: {len(incomplete)} lô S2 chưa hoàn tất: {incomplete}.")
     journal_refs, venue_report = _load_venues(drive, selection)
-    print(f"[M1/chuẩn hóa] Nguồn journal-ref Kaggle: {venue_report['status']}.")
+    log_progress(f"[M1/chuẩn hóa] Nguồn journal-ref Kaggle: {venue_report['status']}.")
     built = _build_member_tables(runner, selection, evidence, journal_refs)
     expected_ids = [aid for _, aid in selection["pairs"]]
     check = validate_tables(built["papers"], built["references"], expected_ids=expected_ids)
@@ -567,7 +568,7 @@ def run_m1_normalization_member(mssv: str, *, drive_root: str | Path,
               "reference_conflicts": len(built["conflicts"]),
               "table_validation": check, "bbl_audit": bbl_report}
     _atomic_json(out / "normalization_report.json", report)
-    print(f"[M1/chuẩn hóa] Hoàn tất: {len(built['papers'])} bài, {len(built['references'])} tài liệu "
+    log_progress(f"[M1/chuẩn hóa] Hoàn tất: {len(built['papers'])} bài, {len(built['references'])} tài liệu "
           f"tham khảo; kiểm tra bảng {'đạt' if check['is_valid'] else 'CHƯA ĐẠT'}; lưu tại {out}.")
     return report
 
@@ -602,7 +603,7 @@ def _official_blockers(selection: dict, validation: dict, normalized: dict) -> l
 def run_m1_official_export_member(mssv: str, *, drive_root: str | Path,
                                   local_root: str | Path, output_dir: str | Path | None = None,
                                   cohort_limit: int | None = None) -> dict:
-    """Publish official M1 tables only when every assigned paper passes validation."""
+    """Chỉ xuất bản bảng M1 chính thức khi mọi bài được giao đều đạt kiểm định."""
     import pyarrow.parquet as pq
     import shutil
     from src.m1.tables.export import validate_exported_tables

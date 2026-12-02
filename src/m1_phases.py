@@ -1,13 +1,13 @@
-"""Backward-compatible entry points for the independent M1 phases.
+"""Điểm vào tương thích ngược cho các pha M1 độc lập.
 
-Implementation lives in src.m1.phases. The historical names remain here for
-callers and test patches; wrappers resolve runner and archive callbacks at call
-time. The sequential compatibility workflow intentionally stays in this module.
+Triển khai nằm trong `src.m1.phases`. Các tên lịch sử được giữ lại tại đây cho
+bên gọi và test patch; wrapper phân giải runner và callback archive tại thời điểm gọi.
+Luồng tuần tự tương thích cũng được giữ lại trong module này.
 """
 from __future__ import annotations
 
-# Retain historical import bindings as well as helpers for existing callers and
-# monkeypatches. Phase wrappers pass the patched dependencies at invocation time.
+# Giữ các import và helper lịch sử cho bên gọi hiện có cùng test monkeypatch.
+# Các wrapper pha truyền phụ thuộc đã patch tại thời điểm gọi.
 import hashlib
 import json
 import math
@@ -154,7 +154,7 @@ def run_m1_validation_member(
     cohort_limit: int | None = None,
     config: M1Config | None = None,
 ) -> dict:
-    """Read and report phase evidence without reconciling or exporting it."""
+    """Đọc và báo cáo bằng chứng các pha mà không đối soát lại hay xuất bảng."""
     return _run_m1_validation_member_impl(
         mssv,
         drive_root=drive_root,

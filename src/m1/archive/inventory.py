@@ -21,12 +21,12 @@ from src.m1.storage.safe_io import _inspect_path
 
 
 def _is_pid_alive(pid: int) -> bool:
-    """Return True if a process with given PID is active or cannot be confirmed dead.
+    """Trả `True` nếu tiến trình có PID tương ứng đang chạy hoặc không thể xác nhận đã dừng.
 
-    Fail-safe policy:
-    - PID <= 0 is invalid and cannot be confirmed dead (returns True to protect files).
-    - Only confirmed ESRCH (No such process) returns False (confirmed dead).
-    - EPERM, EACCES, or any other OS/probing error returns True (assumed alive / preserved).
+    Chính sách an toàn (fail-safe):
+    - `PID <= 0` không hợp lệ và không xác nhận đã dừng (trả `True` để bảo vệ tệp).
+    - Chỉ khi chắc chắn `ESRCH` (không có tiến trình) mới trả `False`.
+    - `EPERM`, `EACCES` hoặc lỗi hệ điều hành khác trả `True` (coi như còn chạy để giữ tệp).
     """
     import errno
     if not isinstance(pid, int) or pid <= 0:
@@ -48,14 +48,13 @@ def cleanup_orphaned_archive_tmp(
     directory: Path,
     archive_name: str,
 ) -> List[Path]:
-    """Safely clean up orphaned temporary files for archive_name in directory.
+    """Dọn an toàn các tệp tạm mồ côi của `archive_name` trong thư mục.
 
-    Guarantees:
-    - Files with active PIDs are preserved.
-    - Files with unparseable/unknown PID patterns are preserved (fail-safe).
-    - Files with PID <= 0 are preserved (fail-safe).
-    - Probing with permission denied (EPERM, EACCES) or unknown errors preserves files (fail-safe).
-    - Only files belonging to confirmed dead PIDs (ESRCH) are removed.
+    Đảm bảo:
+    - Giữ lại tệp gắn với PID đang chạy.
+    - Giữ lại tệp có mẫu PID không phân tích được hoặc `PID <= 0` (fail-safe).
+    - Giữ lại tệp khi kiểm tra gặp lỗi phân quyền (`EPERM`, `EACCES`) hoặc lỗi không xác định.
+    - Chỉ xóa tệp thuộc PID đã xác nhận kết thúc (`ESRCH`).
     """
     removed: List[Path] = []
     try:
@@ -89,19 +88,19 @@ def audit_cohort_archive_payload(
     *,
     require_full: bool = True,
 ) -> Dict[str, Any]:
-    """Audit the internal members and files of a cohort archive.
+    """Kiểm toán các entry và tệp bên trong archive của một cohort.
 
-    Verifies:
-    1. Safe members: no symlinks, hardlinks, device nodes, fifos, absolute paths, traversal, unsafe characters.
-    2. Paper top folders belong strictly to expected cohort members.
-    3. Every paper folder has valid manifest.json with matching MSSV and arxiv_id.
-    4. Complete papers have metadata.json and references.json as valid JSON files in tar.
-    5. Version files match file_checksums with SHA-256 computation on extracted bytes.
-    6. no_tex_source contract is enforced (no .tex files, only .bib/.bbl, 0 kept bytes if empty).
-    7. success versions contain at least one .tex file.
-    8. Zero unmanaged files exist in any paper directory.
-    9. not_found papers have valid empty version contract and only the standard
-       manifest/metadata/references checkpoint files.
+    Kiểm tra:
+    1. Entry an toàn: không symlink, hardlink, device node, FIFO, đường dẫn tuyệt đối, traversal hay ký tự nguy hiểm.
+    2. Thư mục bài cấp cao nhất chỉ thuộc đúng danh sách bài của cohort.
+    3. Mỗi thư mục bài có `manifest.json` hợp lệ, khớp MSSV và `arxiv_id`.
+    4. Bài hoàn tất có `metadata.json` và `references.json` là JSON hợp lệ trong tar.
+    5. Tệp theo phiên bản khớp `file_checksums` khi tính SHA-256 trên byte giải nén.
+    6. Áp dụng hợp đồng `no_tex_source` (không `.tex`, chỉ `.bib`/`.bbl`, 0 byte giữ lại nếu rỗng).
+    7. Phiên bản `success` có ít nhất một tệp `.tex`.
+    8. Không có tệp ngoài quản lý trong thư mục bài.
+    9. Bài `not_found` giữ hợp đồng phiên bản rỗng và chỉ có các tệp checkpoint chuẩn
+       `manifest.json`/`metadata.json`/`references.json`.
     """
     pairs = cohort_pairs(number)
     expected_folders = {arxiv_id_to_folder_key(aid): (mssv, aid) for mssv, aid in pairs}

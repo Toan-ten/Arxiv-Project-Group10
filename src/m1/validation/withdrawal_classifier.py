@@ -1,19 +1,19 @@
-"""Evidence-Based Classification for arXiv Paper & Version Outcomes.
+"""Phân loại kết quả bài và phiên bản arXiv dựa trên bằng chứng.
 
-Implements the official evidence hierarchy from crawling.md and Phase 4:
-1. arXiv API metadata and version history.
-2. Official arXiv abstract / version comments.
-3. Source endpoint response as supporting evidence only.
+Triển khai thứ bậc bằng chứng chính thức từ `crawling.md` và Phase 4:
+1. Metadata và lịch sử phiên bản từ arXiv API.
+2. Trang tóm tắt / ghi chú phiên bản chính thức của arXiv.
+3. Phản hồi từ endpoint source chỉ dùng làm bằng chứng bổ trợ.
 
-Distinguishes:
-- success: valid TeX/bib source files present.
-- no_tex_source: HTTP 200 with PDF-only or non-convertible content.
-- withdrawn_version: confirmed withdrawn by author/arXiv with documented evidence.
-- version_not_found: confirmed by metadata that version does not exist.
-- http_error_404_unverified: HTTP 404 without confirmed metadata justification.
-- rate_limited: HTTP 429 rate limiting.
-- transient_error: HTTP 5xx or connection timeout.
-- permanent_error: unrecoverable client or storage error.
+Phân biệt:
+- `success`: có tệp nguồn TeX/Bib hợp lệ.
+- `no_tex_source`: HTTP 200 nhưng chỉ có PDF hoặc nội dung không chuyển đổi được.
+- `withdrawn_version`: đã xác nhận rút bài bởi tác giả/arXiv kèm bằng chứng.
+- `version_not_found`: metadata xác nhận phiên bản không tồn tại.
+- `http_error_404_unverified`: HTTP 404 chưa có bằng chứng metadata xác nhận.
+- `rate_limited`: giới hạn tốc độ HTTP 429.
+- `transient_error`: HTTP 5xx hoặc timeout kết nối.
+- `permanent_error`: lỗi client hoặc lưu trữ không thể phục hồi.
 """
 
 from __future__ import annotations
@@ -40,16 +40,10 @@ def classify_version_outcome(
     has_tex_files: bool = False,
     file_list: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """Classify the terminal or intermediate outcome of a version source download.
+    """Phân loại kết quả cuối hoặc trung gian của lượt tải source một phiên bản.
 
-    Returns a dictionary containing:
-        - classification: str (one of the canonical states)
-        - is_terminal: bool
-        - evidence_source: str
-        - evidence_timestamp: str (ISO-8601 UTC)
-        - original_http_status: Optional[int]
-        - reason: str
-        - details: dict
+    Trả về dict gồm `classification`, `is_terminal`, `evidence_source`,
+    `evidence_timestamp` (ISO-8601 UTC), `original_http_status`, `reason` và `details`.
     """
     now_iso = datetime.now(timezone.utc).isoformat()
     version_clean = version if version.startswith("v") else f"v{version}"

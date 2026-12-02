@@ -1,7 +1,7 @@
-"""Opt-in version-date enrichment using version-specific Atom entries.
+"""Bổ sung ngày phiên bản tùy chọn từ các mục Atom theo từng phiên bản.
 
-No import-time I/O, no source writes, and no implicit Pipeline refresh. Call
-only for an existing, resolved checkpoint, with one corpus writer at a time.
+Không đọc/ghi lúc import, không ghi source và không tự làm mới pipeline ngầm.
+Chỉ gọi cho checkpoint đã tồn tại, đã giải quyết, với một writer mỗi corpus tại một thời điểm.
 """
 import copy
 from datetime import datetime, timezone
@@ -48,10 +48,10 @@ def _entry_identity(value):
 
 
 def parse_version_response(xml, versioned_id):
-    """Validate one exact version, returning dates and the original XML evidence.
+    """Kiểm chứng đúng một phiên bản, trả về các ngày và bằng chứng XML gốc.
 
-    Atom published describes v1; updated describes the version actually returned.
-    Reject latest-version fallback instead of attributing its date to another vN.
+    Trường `published` của Atom mô tả `v1`; `updated` mô tả phiên bản thực sự trả về.
+    Từ chối phản hồi fallback về bản mới nhất thay vì gán ngày đó cho `vN` khác.
     """
     base, number = _identifier(versioned_id)
     if isinstance(xml, str):
@@ -209,13 +209,13 @@ def _single_version_cached(metadata):
 
 def enrich_version_history(store, mssv, arxiv_id, *, timeout=30.0, max_attempts=1,
                            user_agent=arxiv_client.USER_AGENT):
-    """Fetch each confirmed vN via the existing shared arXiv HTTP transport.
+    """Tải từng `vN` đã xác nhận qua lớp HTTP arXiv dùng chung hiện có.
 
-    All dates are checked before a single save_metadata call. Failed, mismatched
-    or partial retrieval never writes checkpoint JSON. 403/429 stops this call;
-    a caller processing multiple papers must honor stopped=True. Complete
-    verified history and a verified single-version discovery are reused without
-    requests or writes. Pipeline invokes this when revision_history is enabled.
+    Kiểm tra toàn bộ ngày trước khi gọi `save_metadata` một lần. Lỗi, sai khớp hoặc
+    lấy thiếu không bao giờ ghi checkpoint JSON. Gặp 403/429 sẽ dừng lời gọi này;
+    bên gọi xử lý nhiều bài phải tôn trọng `stopped=True`. Lịch sử đã xác minh đầy đủ
+    và discovery một phiên bản đã xác minh được tái sử dụng mà không gửi request hay ghi đĩa.
+    Pipeline gọi hàm này khi `revision_history` được bật.
     """
     if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
             or not math.isfinite(timeout) or timeout <= 0):
@@ -282,11 +282,10 @@ def enrich_version_history(store, mssv, arxiv_id, *, timeout=30.0, max_attempts=
 
 
 def paper_row(store, mssv, arxiv_id):
-    """Project known fields into the final papers schema; no Parquet writer.
+    """Chiếu các trường đã biết sang schema bảng `papers` cuối; không ghi Parquet.
 
-    Missing required metadata raises StorageError instead of turning unknown
-    revision history into []. This projection does not certify publication
-    completeness, sources, references or M1 acceptance.
+    Thiếu metadata bắt buộc sẽ ném `StorageError` thay vì biến lịch sử chưa rõ thành `[]`.
+    Phép chiếu này không chứng nhận tính đầy đủ của bài, source, references hay nghiệm thu M1.
     """
     value = _checkpoint(store, mssv, arxiv_id)
     _require(bool(value["title"]) and bool(value["authors"]) and value["submission_date"] is not None

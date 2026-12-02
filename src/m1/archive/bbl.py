@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from src.m1.common import log_progress
 from src.m1.storage.contract import _atomic_json
 from src.id_ranges import arxiv_id_to_folder_key
 
@@ -197,7 +198,7 @@ def _tex_has_bibitem(version_dir: Path, files: list[str]) -> tuple[bool | None, 
 
 
 def _atomic_bytes(path: Path, data: bytes) -> None:
-    """Create an immutable artifact, accepting an identical prior write."""
+    """Tạo artifact bất biến, chấp nhận nếu tệp đích đã có cùng nội dung byte."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() or path.is_symlink():
         if path.is_symlink() or not path.is_file() or path.read_bytes() != data:
@@ -281,10 +282,10 @@ def apply_bbl_source_policy(
     arxiv_id: str,
     version: str,
 ) -> tuple[list[str], dict]:
-    """Filter BBL files before publishing a source version.
+    """Lọc các tệp BBL trước khi xuất bản một phiên bản source.
 
-    Removed BBL bytes and successful BibTeX conversions are stored under an
-    immutable, version-scoped artifact index outside the source corpus.
+    Các byte BBL bị tách và kết quả chuyển đổi BibTeX thành công được lưu dưới
+    chỉ mục artifact bất biến theo phiên bản bên ngoài source corpus.
     """
     bbl_files = sorted(
         name for name in files if PurePosixPath(name).suffix.lower() == ".bbl"
@@ -410,7 +411,7 @@ def validate_bbl_source_policy(
     arxiv_id: str,
     version: str,
 ) -> dict:
-    """Verify corpus BBL checksums and its external decision index."""
+    """Kiểm chứng checksum BBL trong corpus và chỉ mục quyết định ngoài corpus."""
     if policy is None:
         return {"status": "legacy_unverified"}
     if (not isinstance(policy, dict)
@@ -535,10 +536,10 @@ def audit_bbl_sources(
     items: list[dict] = []
 
     total_papers = len(pairs)
-    print(f"[M1/chuẩn hóa] Kiểm tra BBL cho {total_papers} bài.")
+    log_progress(f"[M1/chuẩn hóa] Kiểm tra BBL cho {total_papers} bài.")
     for paper_index, (mssv, arxiv_id) in enumerate(pairs, start=1):
         if paper_index == 1 or paper_index % 100 == 0 or paper_index == total_papers:
-            print(f"[M1/chuẩn hóa] Kiểm tra BBL: bài {paper_index}/{total_papers}.")
+            log_progress(f"[M1/chuẩn hóa] Kiểm tra BBL: bài {paper_index}/{total_papers}.")
         try:
             manifest = store.read_manifest(mssv, arxiv_id)
         except (OSError, ValueError, KeyError, AttributeError) as exc:

@@ -273,7 +273,7 @@ def extract_source(
 
 
 def _valid_content_range(header_val: str | None, expected_start: int, total_expected: int) -> tuple[bool, int]:
-    """Validate Content-Range: bytes <start>-<end>/<total> against expected offset and total."""
+    """Kiểm chứng header `Content-Range: bytes <start>-<end>/<total>` theo offset và tổng kỳ vọng."""
     if not header_val:
         return False, 0
     m = re.fullmatch(r"bytes\s+([0-9]+)-([0-9]+)/([0-9]+)", header_val.strip(), re.IGNORECASE)

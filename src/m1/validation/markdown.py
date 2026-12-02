@@ -6,7 +6,7 @@ from src.m1.validation.models import CohortIntegrityReport
 
 
 def format_integrity_report_markdown(report: CohortIntegrityReport) -> str:
-    """Format cohort integrity audit results into a structured Markdown document."""
+    """Định dạng kết quả kiểm toán toàn vẹn cohort thành tài liệu Markdown có cấu trúc."""
     lines = [
         f"### Storage Contract & Data Integrity Audit Report" + (f" — Cohort {report.cohort_number:04d}" if report.cohort_number is not None else ""),
         "",

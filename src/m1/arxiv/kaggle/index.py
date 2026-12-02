@@ -11,6 +11,7 @@ import time
 from datetime import datetime, timezone
 from typing import Iterable
 
+from src.m1.common import log_progress
 from src.m1.arxiv.dates import _calendar_day_utc
 from src.m1.arxiv.kaggle.snapshot import (
     SNAPSHOT_PROGRESS_INTERVAL_SECONDS,
@@ -27,10 +28,10 @@ VENUE_INDEX_SCHEMA_VERSION = 1
 
 def build_candidate_index(snapshot: str | Path, pairs: Iterable[tuple[str, str]],
                           output: str | Path, *, expected_sha256: str | None = None) -> dict:
-    """Scan one snapshot for exact assigned IDs; write an atomic candidate index.
+    """Quét một snapshot tìm đúng các ID được giao và ghi chỉ mục ứng viên nguyên tử.
 
-    Duplicate/malformed records are never accepted as candidates. An interrupted
-    scan leaves no completed index and existing corpus files are untouched.
+    Bản ghi trùng hoặc sai định dạng không bao giờ được chấp nhận làm ứng viên.
+    Quá trình quét bị ngắt không để lại chỉ mục hoàn tất và không đụng tệp corpus hiện có.
     """
     snapshot, output = Path(snapshot), Path(output)
     selected = list(pairs)
@@ -77,7 +78,7 @@ def build_candidate_index(snapshot: str | Path, pairs: Iterable[tuple[str, str]]
     scanned_bytes = 0
     scanned_lines = 0
     snapshot_size = snapshot_signature.st_size if not compressed else None
-    print(f"Kaggle: bắt đầu quét snapshot để dựng index ({len(ids):,} ID mục tiêu).",
+    log_progress(f"Kaggle: bắt đầu quét snapshot để dựng index ({len(ids):,} ID mục tiêu).",
           flush=True)
     opener = gzip.open if compressed else open
     with opener(snapshot, 'rb') as stream:
@@ -93,7 +94,7 @@ def build_candidate_index(snapshot: str | Path, pairs: Iterable[tuple[str, str]]
             scanned_lines += 1
             now = time.monotonic()
             if now - last_report >= SNAPSHOT_PROGRESS_INTERVAL_SECONDS:
-                print(_progress_message('quét snapshot để dựng index', scanned_bytes,
+                log_progress(_progress_message('quét snapshot để dựng index', scanned_bytes,
                                         snapshot_size, started)
                       + f" Dòng: {scanned_lines:,}; ID khớp: {len(candidates):,}/{len(ids):,}.",
                       flush=True)
@@ -131,7 +132,7 @@ def build_candidate_index(snapshot: str | Path, pairs: Iterable[tuple[str, str]]
                                    authors=authors, authors_raw=record.get('authors'),
                                    title=record.get('title'), withdrawal_hint=record.get('comments'))
     scan_seconds = time.monotonic() - started
-    print(f"Kaggle: quét snapshot hoàn tất ({scanned_lines:,} dòng; "
+    log_progress(f"Kaggle: quét snapshot hoàn tất ({scanned_lines:,} dòng; "
           f"{len(candidates):,}/{len(ids):,} ID khớp trong {scan_seconds:.1f}s).",
           flush=True)
     final_signature = snapshot.stat()
@@ -169,7 +170,7 @@ def build_candidate_index(snapshot: str | Path, pairs: Iterable[tuple[str, str]]
 
 def reuse_or_build_index(snapshot: str | Path, pairs: Iterable[tuple[str, str]],
                          cache_dir: str | Path, expected_sha256: str) -> dict:
-    """Reuse a completed index only for the exact snapshot and target IDs."""
+    """Chỉ tái sử dụng chỉ mục hoàn tất khi khớp chính xác snapshot và tập ID mục tiêu."""
     if not isinstance(expected_sha256, str) or re.fullmatch(r'[0-9a-f]{64}', expected_sha256) is None:
         raise ValueError('expected snapshot checksum is invalid')
     selected = list(pairs)

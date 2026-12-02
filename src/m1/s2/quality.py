@@ -1,9 +1,9 @@
-"""Pure reference-quality assessment, independent of API pagination status."""
+"""Đánh giá chất lượng references thuần túy, độc lập với trạng thái phân trang API."""
 from __future__ import annotations
 
 
 def assess_references(metadata: dict | None, snapshot: dict | None) -> dict:
-    """Describe observed counts without claiming complete source bibliography."""
+    """Mô tả các số đếm quan sát được mà không khẳng định đủ danh mục tài liệu tham khảo nguồn."""
     paper = (metadata or {}).get("paper") or {}
     count = paper.get("referenceCount")
     valid_count = type(count) is int and count >= 0
@@ -38,7 +38,7 @@ def assess_references(metadata: dict | None, snapshot: dict | None) -> dict:
 
 
 def summarize_quality(assessments: dict[str, dict]) -> dict:
-    """Aggregate row counts and unique missing-date IDs separately."""
+    """Tổng hợp số dòng và tập ID duy nhất bị thiếu ngày một cách tách biệt."""
     values = list(assessments.values())
     return {
         "papers_assessed": len(values),

@@ -1,4 +1,4 @@
-"""M1 member benchmark aggregation from recorded phase observations."""
+"""Tổng hợp benchmark M1 theo thành viên từ các quan sát pha đã ghi nhận."""
 from __future__ import annotations
 
 import hashlib

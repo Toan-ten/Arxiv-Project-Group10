@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Optional
 
+from src.m1.common import log_progress
 from src.m1.archive.errors import RestoreRollbackError
 from src.m1.archive.inventory import audit_cohort_archive_payload
 from src.m1.runtime.cohort import cohort_pairs
@@ -30,7 +31,7 @@ class CohortRestoreMixin:
         *,
         expected_arxiv_id: Optional[str] = None,
     ) -> bool:
-        """Validate source folder manifest and checksums before staging and replacing target folder."""
+        """Kiểm chứng manifest và checksum của thư mục nguồn trước khi dàn dựng và thay thế thư mục đích."""
         src_mf = src_folder / "manifest.json"
         try:
             is_link, _, is_f = _inspect_path(src_mf)
@@ -153,12 +154,10 @@ class CohortRestoreMixin:
         require_handoff: bool = False,
         verify_bbl_artifacts: bool = True,
     ) -> int:
-        """Unpack an existing cohort archive back to local SSD safely.
+        """Giải nén an toàn archive cohort hiện có trở lại SSD cục bộ.
 
-        Enables seamless resumption across Colab runtime reconnects in seconds.
-        Extracts tar archive members without overwriting newer local files.
-        Restricts restoration strictly to the cohort's assigned papers.
-        Returns the count of restored paper folders.
+        Giúp nối lại nhanh sau khi kết nối lại runtime Colab mà không ghi đè tệp cục bộ mới hơn.
+        Chỉ giới hạn khôi phục đúng các bài thuộc cohort và trả về số thư mục bài đã khôi phục.
         """
         restored = 0
         from src.m1.storage.corpus import arxiv_id_to_folder_key
@@ -242,7 +241,7 @@ class CohortRestoreMixin:
                 raise ValueError(f"Missing accounting manifest for {archive_path.name}")
 
         if verify_bbl_artifacts and isinstance(m_payload, dict) and "bbl_artifact_archive" in m_payload:
-            print(f"[khôi phục] Lô {number}: đang xác minh archive artifact BBL.")
+            log_progress(f"[khôi phục] Lô {number}: đang xác minh archive artifact BBL.")
             self._validate_bbl_artifact_archive(
                 number, m_payload.get("bbl_artifact_archive"), restore=True,
             )
@@ -288,10 +287,10 @@ class CohortRestoreMixin:
 
 
     def reconcile_cohort_manifest(self, number: int) -> bool:
-        """Reconstruct or reconcile the cohort accounting manifest from an existing valid archive.
+        """Dựng lại hoặc đối soát manifest kiểm đếm của cohort từ archive hợp lệ hiện có.
 
-        Handles crash scenarios where .tar.gz and .sha256 were published but the process was
-        interrupted before the accounting manifest was committed or updated.
+        Xử lý trường hợp tiến trình dừng đột ngột sau khi đã xuất bản `.tar.gz` và `.sha256`
+        nhưng chưa kịp ghi hoặc cập nhật manifest kiểm đếm.
         """
         archive_name = f"cohort_{number:04d}_corpus.tar.gz"
         archive_dest = self.archives_dir / archive_name

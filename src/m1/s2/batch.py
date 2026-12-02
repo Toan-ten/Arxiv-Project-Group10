@@ -1,8 +1,8 @@
-"""Identity-checked S2 paper batches with the reference fields required by M1.
+"""Lô bài S2 đã kiểm chứng danh tính kèm các trường reference bắt buộc của M1.
 
-Transport, retries and normalization remain owned by semantic_scholar. A nested
-reference list is complete only when it agrees with an explicit referenceCount.
-Relation annotations belong to the paginated endpoint and are not fabricated.
+Lớp truyền tải, retry và chuẩn hóa vẫn do `src.m1.s2.client` đảm nhiệm. Danh sách
+reference lồng chỉ coi là hoàn tất khi khớp `referenceCount` tường minh. Chú thích
+quan hệ thuộc endpoint phân trang và không được tự bịa.
 """
 from __future__ import annotations
 
@@ -67,14 +67,14 @@ def fetch_enrichment(
     on_split: Callable[[str], None] | None = None,
     identity_reference: Callable[[str], dict | None] | None = None,
 ) -> list[dict]:
-    """Return metadata plus verified M1 references, splitting size and identity errors.
+    """Trả về metadata kèm references M1 đã xác minh, tự tách lô khi gặp lỗi kích thước hoặc danh tính.
 
-    A None references value requests a paginated fallback, never an empty result.
-    All identities in a response are verified before returning any of its rows.
-    403/429 halt recursion/chunking; unsent rows have attempts=0. No disk writes.
-    ``identity_reference`` has the same meaning as in ``s2.fetch_metadata``.
-    A metadata row carrying ``identity_conflict`` has references None but must
-    not fall back to pagination: ``ARXIV:<id>`` resolves to the other work.
+    Giá trị `references=None` yêu cầu fallback phân trang, không bao giờ là kết quả rỗng.
+    Mọi danh tính trong phản hồi được kiểm chứng trước khi trả về bất kỳ dòng nào.
+    HTTP 403/429 dừng đệ quy/chia lô; các dòng chưa gửi có `attempts=0`. Không ghi đĩa.
+    `identity_reference` có cùng ý nghĩa như trong `s2.fetch_metadata`. Dòng metadata
+    mang `identity_conflict` có `references=None` nhưng không được fallback phân trang vì
+    `ARXIV:<id>` trỏ sang bài khác.
     """
     if identity_reference is not None and not callable(identity_reference):
         raise ValueError("identity_reference must be callable")

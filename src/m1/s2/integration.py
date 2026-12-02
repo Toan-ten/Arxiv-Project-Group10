@@ -1,7 +1,7 @@
-"""S2/v2 adaptation and read-only cache validation; no HTTP or Storage writer.
+"""Chuyển đổi S2/v2 và kiểm định cache chỉ đọc; không gọi HTTP hay ghi `CorpusStorage`.
 
-The client owns identity parsing/normalization. Reusing its validators keeps
-saved raw records under the same policy as fresh responses. One writer only.
+Client chịu trách nhiệm phân tích/chuẩn hóa danh tính; tái sử dụng bộ kiểm định của client
+giúp bản ghi thô đã lưu tuân cùng chính sách như phản hồi mới. Chỉ một writer.
 """
 import copy
 import json
@@ -12,7 +12,7 @@ from src.m1.storage.contract import StorageError
 
 
 def configuration(value):
-    """None disables S2. An explicit dict enables it; secrets are never options."""
+    """`None` tắt S2; dict tường minh bật S2 và không bao giờ nhận secret qua tùy chọn."""
     if value is None:
         return None
     defaults = dict(timeout=30.0, max_attempts=1, min_interval=1.0,
@@ -61,7 +61,7 @@ def _safe(value):
 
 
 def metadata_result(result, identifier):
-    """Validate the envelope before treating any response/cache as evidence."""
+    """Kiểm định phong bì dữ liệu trước khi coi phản hồi hoặc cache là bằng chứng."""
     _safe(result)
     _require(isinstance(result, dict) and result.get("arxiv_id") == identifier,
              "metadata_identity")
@@ -193,7 +193,7 @@ def identity_conflict_references(identifier, rule=s2.IDENTITY_CONFLICT_RULE):
 
 
 def references_evidence(value, identifier, *, for_resume=False):
-    """Validate identity/raw normalization in addition to Storage's v2 schema."""
+    """Kiểm định danh tính và chuẩn hóa dữ liệu thô bổ sung cho schema v2 của `CorpusStorage`."""
     _safe(value)
     _require(isinstance(value, dict) and value.get("arxiv_id") == identifier
              and value.get("contract_version") == 2, "reference_identity")
@@ -238,7 +238,7 @@ def references_evidence(value, identifier, *, for_resume=False):
 
 
 def validate_checkpoint(store, mssv, identifier, *, for_resume=True):
-    """Validate BOTH caches before recovery can write or any new request starts."""
+    """Kiểm định cả hai cache trước khi khôi phục được phép ghi hoặc gửi request mới."""
     store.paper_path(mssv, identifier)
     metadata = store.read_metadata(mssv, identifier)
     references = store.read_references(mssv, identifier)
@@ -247,7 +247,7 @@ def validate_checkpoint(store, mssv, identifier, *, for_resume=True):
 
 
 def metadata_snapshot(metadata, result):
-    """Preserve arXiv fields/dates/versions, filling only genuinely missing fields."""
+    """Giữ nguyên các trường/ngày/phiên bản arXiv, chỉ điền các trường thực sự còn thiếu."""
     result = copy.deepcopy(metadata_result(result, metadata["arxiv_id"]))
     value = copy.deepcopy(metadata)
     value["provenance"]["semantic_scholar"] = dict(

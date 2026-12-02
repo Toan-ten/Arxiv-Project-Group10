@@ -301,31 +301,31 @@ Cờ hiệu lực và toàn bộ vị trí phụ nằm trong [CSV đầy đủ](
 | notebook.M1_RUNTIME_COMMIT | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:47](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L47) | '0eef62656fdbccebff57e34c6df67fbc070859a3' | '0eef62656fdbccebff57e34c6df67fbc070859a3' | SHA | B | notebook và runtime chốt | Đã đối chiếu tĩnh; không thay cấu hình |  | cell 3, dòng code 8. |
 | config.S2Settings.reference_strategy | [src/m1/config.py:46](../../src/m1/config.py#L46) | "batch_m1" | "batch_m1" (M1Config mặc định) | chiến lược | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E2 | cell 7, dòng code 11; đối chiếu cả override cùng tên trong API. Notebook ghi đè default paginated thành batch_m1; hồ sơ so sánh batch_m1/paginated phải giữ identity, complete, tập ID và pacing có key. Từ commit M1Config: giá trị nằm trong src/m1/config.py; notebook tạo M1_CONFIG = M1Config() và truyền config=M1_CONFIG cho mọi pha; session.json ghi bản ghi cấu hình. |
 | config.AutoResume429.enabled | [src/m1/config.py:82](../../src/m1/config.py#L82) | True | True (M1Config mặc định; dùng chung pha arXiv và S2) | bool | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | cell 7, dòng code 12; đối chiếu cả override cùng tên trong API. Hồ sơ auto-resume S2: True; tối đa 1 lần/cohort, 2 lần/phiên; cooldown U(300,600) s, max với Retry-After; admission cần cooldown+600+30 s. Đếm riêng theo pha/phiên; các dòng con và wrapper ở P thuộc cùng hồ sơ. Từ commit M1Config: giá trị nằm trong src/m1/config.py; notebook tạo M1_CONFIG = M1Config() và truyền config=M1_CONFIG cho mọi pha; session.json ghi bản ghi cấu hình. |
-| arxiv.MIN_INTERVAL | [src/m1/arxiv/client.py:29](../../src/m1/arxiv/client.py#L29) | 3.0 | 3.0 | giây sau response | A | request/crawling.md:36; Q&A chung câu cuối | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu |  | Một khóa dùng chung cho Atom/source/history/Range trong process. |
-| arxiv.concurrent_connections | [src/m1/arxiv/client.py:41](../../src/m1/arxiv/client.py#L41) | 1 | 1 | kết nối/process | A | request/crawling.md:36; Q&A 22 | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu |  | Lock bao quanh cả read_response; không tạo 10 worker mạng. |
-| arxiv_client.golden_ratio_backoff_policy.base_seconds | [src/m1/arxiv/client.py:93](../../src/m1/arxiv/client.py#L93) | 8.0 | 8.0 | giây | C | src/m1/arxiv/client.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | Hồ sơ backoff arXiv: base 8 s, cap 60 s, budget 300 s/lượt run_cohort, attempts 6; min(8*PHI**(k-1),60)+U(0,1), max với Retry-After. Cap/budget/PHI/jitter và các tầng truyền tiếp ghi riêng ở P; không tính thành nhiều thí nghiệm độc lập. fast_production.py:816,837–841. |
+| arxiv.MIN_INTERVAL | [src/m1/arxiv/client.py:30](../../src/m1/arxiv/client.py#L30) | 3.0 | 3.0 | giây sau response | A | request/crawling.md:36; Q&A chung câu cuối | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu |  | Một khóa dùng chung cho Atom/source/history/Range trong process. |
+| arxiv.concurrent_connections | [src/m1/arxiv/client.py:42](../../src/m1/arxiv/client.py#L42) | 1 | 1 | kết nối/process | A | request/crawling.md:36; Q&A 22 | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu |  | Lock bao quanh cả read_response; không tạo 10 worker mạng. |
+| arxiv_client.golden_ratio_backoff_policy.base_seconds | [src/m1/arxiv/client.py:94](../../src/m1/arxiv/client.py#L94) | 8.0 | 8.0 | giây | C | src/m1/arxiv/client.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | Hồ sơ backoff arXiv: base 8 s, cap 60 s, budget 300 s/lượt run_cohort, attempts 6; min(8*PHI**(k-1),60)+U(0,1), max với Retry-After. Cap/budget/PHI/jitter và các tầng truyền tiếp ghi riêng ở P; không tính thành nhiều thí nghiệm độc lập. fast_production.py:816,837–841. |
 | source.MAX_DOWNLOAD_BYTES | [src/m1/arxiv/source.py:18](../../src/m1/arxiv/source.py#L18) | 104857600 (100 MiB) | 104857600 | byte/version | B | src/m1/arxiv/source.py:323; E5 archive_bytes | Đã có E5 trên 24259 số đo archive; max97956212 <104857600; chưa chứng minh tối ưu | E5 | Kiểm Content-Length và streaming; > mới từ chối, = vẫn được nhận. |
 | source.MAX_UNPACKED_BYTES | [src/m1/arxiv/source.py:21](../../src/m1/arxiv/source.py#L21) | 1073741824 (1 GiB) | 1073741824 | byte/version | B | src/m1/arxiv/source.py:78; E5 extracted_bytes | Đã có E5 trên 24258 số đo extracted; max374295210 <1073741824; thiếu header/padding gzip-tar | E5 | Cả gzip unpacked stream lẫn tổng member; header/padding tar không nằm trong extracted_bytes. |
 | source.MAX_MEMBERS | [src/m1/arxiv/source.py:22](../../src/m1/arxiv/source.py#L22) | 10000 | 10000 | member/archive | B | src/m1/arxiv/source.py:78; E5 source_files_lower_bound | E5 chỉ có cận dưới số file; chưa có bằng chứng số member gồm directory | E5 | TAR/ZIP tính directory; validation chưa có archive_members. |
 | source.KEPT_SUFFIXES | [src/m1/arxiv/source.py:23](../../src/m1/arxiv/source.py#L23) | .tex .bib .bbl | .tex .bib .bbl rồi chính sách BBL | đuôi tệp | B | request/crawling.md; src/m1/archive/bbl.py:331 | E5 có kept_bytes và số file; chưa chứng minh danh sách suffix là tối ưu |  | BBL đủ bằng chứng được tách artifact, không mất nguồn. |
 | source.path_length | [src/m1/arxiv/source.py:52](../../src/m1/arxiv/source.py#L52) | 4096 | 4096 | ký tự/path | B | src/m1/arxiv/source.py:52 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | Chưa có phân phối tên trong E5. |
-| batch.run_batch.discovery_batch_size | [src/m1/runtime/batch.py:273](../../src/m1/runtime/batch.py#L273) | 1 | 20 | ID/request | C | src/m1/runtime/batch.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | Đại diện lô Atom 20 ID; arxiv_phase.py:541–551 → run_cohort → run_benchmark → run_selected (open_attempt giữ nhật ký). API nền mặc định 1 bị ghi đè; cap 20 ở arxiv.batch_ids_cap. Fallback single vẫn chạy khi cần. FIN-C4: mã kiểm kê giữ tên API thư viện; khai báo production tại open_attempt. |
-| bbl.MAX_CONVERSION_BYTES | [src/m1/archive/bbl.py:23](../../src/m1/archive/bbl.py#L23) | 20971520 | 20971520 | byte/BBL | B | src/m1/archive/bbl.py:23 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | E5 chưa ghi size BBL riêng; quá cap giữ nguồn và lý do. |
+| batch.run_batch.discovery_batch_size | [src/m1/runtime/batch.py:272](../../src/m1/runtime/batch.py#L272) | 1 | 20 | ID/request | C | src/m1/runtime/batch.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | Đại diện lô Atom 20 ID; arxiv_phase.py:541–551 → run_cohort → run_benchmark → run_selected (open_attempt giữ nhật ký). API nền mặc định 1 bị ghi đè; cap 20 ở arxiv.batch_ids_cap. Fallback single vẫn chạy khi cần. FIN-C4: mã kiểm kê giữ tên API thư viện; khai báo production tại open_attempt. |
+| bbl.MAX_CONVERSION_BYTES | [src/m1/archive/bbl.py:24](../../src/m1/archive/bbl.py#L24) | 20971520 | 20971520 | byte/BBL | B | src/m1/archive/bbl.py:23 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | E5 chưa ghi size BBL riêng; quá cap giữ nguồn và lý do. |
 | fast.COHORT_SIZE | [src/m1/runtime/cohort.py:10](../../src/m1/runtime/cohort.py#L10) | 100 | 100 | vị trí ID/cohort | C | src/m1/phases/arxiv.py:543 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | 50 cohort/thành viên theo dải 5000 vị trí; không phải 100 request. Cohort 100 vị trí ID theo phân công; 50 cohort/thành viên khi COHORT_LIMIT=None. |
-| fast_production.FastProductionRunner.__init__.timeout | [src/m1/runtime/cohort_runner.py:40](../../src/m1/runtime/cohort_runner.py#L40) | 30.0 | 30.0 | giây | C | src/m1/runtime/cohort_runner.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | Timeout arXiv 30 s/request được truyền xuyên runner → benchmark → batch → pipeline → client/source/history/Range. S2_DEFAULTS.timeout cũng 30 s/request, áp cho enrichment/metadata/fallback; các dòng ở P giữ vị trí thực thi. Không phải deadline toàn bài/phiên. |
+| fast_production.FastProductionRunner.__init__.timeout | [src/m1/runtime/cohort_runner.py:41](../../src/m1/runtime/cohort_runner.py#L41) | 30.0 | 30.0 | giây | C | src/m1/runtime/cohort_runner.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | Timeout arXiv 30 s/request được truyền xuyên runner → benchmark → batch → pipeline → client/source/history/Range. S2_DEFAULTS.timeout cũng 30 s/request, áp cho enrichment/metadata/fallback; các dòng ở P giữ vị trí thực thi. Không phải deadline toàn bài/phiên. |
 | config.S2Settings.min_interval_seconds | [src/m1/config.py:51](../../src/m1/config.py#L51) | 1.0 | 1.0 | giây | A | request/crawling.md:217; 1 req/s có key | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu |  | Luật S2 có key 1 req/s, tính sau response hoàn tất; _s2_request_scope truyền max_requests_per_window=None. Bắt buộc SEMANTIC_SCHOLAR_API_KEY; không áp cửa sổ không key 100/300. Từ commit M1Config: giá trị nằm trong src/m1/config.py; notebook tạo M1_CONFIG = M1Config() và truyền config=M1_CONFIG cho mọi pha; session.json ghi bản ghi cấu hình. |
 | config.S2Settings.reference_page_limit | [src/m1/config.py:52](../../src/m1/config.py#L52) | 100 | 100 | item/trang | C | src/m1/config.py:52 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E2 | Lô phân trang fallback 100 item/trang, cap endpoint 1000 item/trang; không cắt danh sách để khớp referenceCount. max_pages=1000 là guard B riêng. Từ commit M1Config: giá trị nằm trong src/m1/config.py; notebook tạo M1_CONFIG = M1Config() và truyền config=M1_CONFIG cho mọi pha; session.json ghi bản ghi cấu hình. |
 | config.S2Settings.max_pages | [src/m1/config.py:53](../../src/m1/config.py#L53) | 1000 | 1000 | trang/collection | B | src/m1/config.py:53 | Guard có trong code; E5 chưa chứng minh ngưỡng này | E2 |  Từ commit M1Config: giá trị nằm trong src/m1/config.py; notebook tạo M1_CONFIG = M1Config() và truyền config=M1_CONFIG cho mọi pha; session.json ghi bản ghi cấu hình. |
 | config.S2Settings.backoff_base_seconds | [src/m1/config.py:56](../../src/m1/config.py#L56) | 3.0 | 3.0 | giây | C | src/m1/config.py:56 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | Hồ sơ backoff S2: base 3 s, cap 60 s, max_retry_wait 600 s/lời gọi _request_json, attempts 8; jitter trước cap, max với Retry-After. Pacing/cooldown cũng tiêu wait budget. Cap/budget/attempts ở P thuộc cùng hồ sơ, không phải cấu hình độc lập trong Book. Từ commit M1Config: giá trị nằm trong src/m1/config.py; notebook tạo M1_CONFIG = M1Config() và truyền config=M1_CONFIG cho mọi pha; session.json ghi bản ghi cấu hình. |
 | config.S2Settings.metadata_batch_size | [src/m1/config.py:47](../../src/m1/config.py#L47) | 50 | 50 (nhánh chỉ thiếu metadata trong batch_m1) | ID/request | C | src/m1/config.py:47 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E2 | M1Config mặc định reference_strategy batch_m1. Metadata batch50 không phải cấu hình chính. Đại diện lô metadata 50 ID: batch_m1 vẫn gọi _fetch_s2_metadata_batch khi references đã complete/not_found nhưng metadata còn thiếu; s2_phase.py:572–601 → dòng 304. Từ commit M1Config: giá trị nằm trong src/m1/config.py; notebook tạo M1_CONFIG = M1Config() và truyền config=M1_CONFIG cho mọi pha; session.json ghi bản ghi cấu hình. |
 | config.S2Settings.enrichment_batch_size | [src/m1/config.py:48](../../src/m1/config.py#L48) | 100 | 100 | ID/request | C | src/m1/config.py:48 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E2 | M1Config mặc định reference_strategy batch_m1. Metadata batch50 không phải cấu hình chính. Đại diện lô metadata+references 100 ID trong batch_m1; s2_phase.py:94 → s2_batch.fetch_enrichment. Split vẫn tuân cap 500 ID/10 MB. Từ commit M1Config: giá trị nằm trong src/m1/config.py; notebook tạo M1_CONFIG = M1Config() và truyền config=M1_CONFIG cho mọi pha; session.json ghi bản ghi cấu hình. |
-| s2_phase._s2_request_scope.max_requests_per_window | [src/m1/phases/s2.py:64](../../src/m1/phases/s2.py#L64) | RateLimiter mặc định None; pha có key truyền None | None | request/cửa sổ (tắt cửa sổ không key) | A | request/crawling.md:217; s2_phase.py:68–70,766,805; notebook bắt buộc SEMANTIC_SCHOLAR_API_KEY | Cấu hình bắt buộc có key đã đối chiếu code; không phải tham số tối ưu | Luật S2 có key là 1 req/s; không thử bỏ key hoặc hạ dưới luật. | Một limiter có key dùng xuyên cohort/auto-resume; min_interval=1.0 s sau response. _process_s2_cohort bắt buộc request scope đã xác thực; không còn fallback tạo limiter tại cohort. RateLimiter và DEFAULT_LIMITER mặc định không bật cửa sổ. |
+| s2_phase._s2_request_scope.max_requests_per_window | [src/m1/phases/s2.py:65](../../src/m1/phases/s2.py#L65) | RateLimiter mặc định None; pha có key truyền None | None | request/cửa sổ (tắt cửa sổ không key) | A | request/crawling.md:217; s2_phase.py:68–70,766,805; notebook bắt buộc SEMANTIC_SCHOLAR_API_KEY | Cấu hình bắt buộc có key đã đối chiếu code; không phải tham số tối ưu | Luật S2 có key là 1 req/s; không thử bỏ key hoặc hạ dưới luật. | Một limiter có key dùng xuyên cohort/auto-resume; min_interval=1.0 s sau response. _process_s2_cohort bắt buộc request scope đã xác thực; không còn fallback tạo limiter tại cohort. RateLimiter và DEFAULT_LIMITER mặc định không bật cửa sổ. |
 | s2.MAX_RESPONSE_BYTES | [src/m1/s2/client.py:34](../../src/m1/s2/client.py#L34) | 10000000 (10 MB) | 10000000 | byte/response | A | BRIEF_D.md mục 3; docs/guides/semantic_scholar.md:138 | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu | E2 | E5: chưa có bằng chứng; 10 MB khác 10 MiB. |
 | semantic_scholar.RateLimiter.__init__.window_seconds | [src/m1/s2/client.py:77](../../src/m1/s2/client.py#L77) | 300.0 | 300.0 được lưu; không áp cửa sổ vì max_requests_per_window=None | giây/cửa sổ | A | request/crawling.md:217: 100 req/300 s không key | Default đã đối chiếu src hiện tại; cửa sổ không bật trong luồng notebook có key | Notebook bắt buộc API key; cấu hình pacing tuân theo luật S2. | RateLimiter mặc định max_requests_per_window=None; chỉ bật cửa sổ khi bên gọi đặt giới hạn cụ thể. window_seconds=300.0 vẫn được lưu nhưng không ràng buộc request khi cửa sổ tắt. Pha có key truyền None tường minh và dùng pacing 1 req/s; cờ no mô tả default cửa sổ không được áp dụng. |
 | semantic_scholar.RateLimiter.__init__.max_requests_per_window | [src/m1/s2/client.py:78](../../src/m1/s2/client.py#L78) | None | None (pha có key truyền tường minh; trùng default) | request/cửa sổ | A | request/crawling.md:217: 100 req/300 s không key | Default đã đối chiếu src hiện tại; cửa sổ không bật trong luồng notebook có key | Notebook bắt buộc API key; cấu hình pacing tuân theo luật S2. | RateLimiter mặc định max_requests_per_window=None; chỉ bật cửa sổ khi bên gọi đặt giới hạn cụ thể. window_seconds=300.0 vẫn được lưu nhưng không ràng buộc request khi cửa sổ tắt. Pha có key truyền None tường minh và dùng pacing 1 req/s; cờ no mô tả default cửa sổ không được áp dụng. |
 | s2.identity_title_min_length | [src/m1/s2/client.py:312](../../src/m1/s2/client.py#L312) | 10 | 10 | ký tự khóa tiêu đề | B | src/m1/s2/client.py:326,384 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | Alias cần tiêu đề chuẩn hóa bằng nhau và ít nhất 1 họ chung; chưa hiệu chuẩn ngưỡng bằng E5. |
 | s2.IDENTITY_CONFLICT_MAX_SIMILARITY | [src/m1/s2/client.py:332](../../src/m1/s2/client.py#L332) | 0.5 | 0.5 | SequenceMatcher ratio | B | src/m1/s2/client.py:383–385 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | So ratio đã round 4 chữ số; <0.5 là foreign; các ID khác còn lại vẫn other/not_found. |
-| s2.batch_maximum | [src/m1/s2/client.py:616](../../src/m1/s2/client.py#L616) | 500 | batch 100 nằm dưới cap 500 | ID/request | A | BRIEF_D.md mục 3; docs/guides/semantic_scholar.md:82 | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu | E2 | s2_batch.py:82 có cùng cap, không bắt buộc dùng 500. |
+| s2.batch_maximum | [src/m1/s2/client.py:614](../../src/m1/s2/client.py#L614) | 500 | batch 100 nằm dưới cap 500 | ID/request | A | BRIEF_D.md mục 3; docs/guides/semantic_scholar.md:82 | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu | E2 | s2_batch.py:82 có cùng cap, không bắt buộc dùng 500. |
 | session_evidence.SessionBudget.__init__.seconds | [src/m1/runtime/sessions.py:25](../../src/m1/runtime/sessions.py#L25) | 10 * 60 * 60 | 10 * 60 * 60 | giây | C | src/m1/runtime/sessions.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | 10 giờ = 36000 s; ngân sách mềm, kiểm giữa bài/cohort; tính cả retry/delay theo Q&A 13. Ngân sách mềm 36.000 s cho từng pha arXiv/S2/validation; kiểm giữa bài/cohort, tính cả retry/delay. Không thử giảm scope để báo runtime tốt hơn; Normalization không có budget riêng 10 giờ. |
 
 ## Phụ lục — kiểm kê đầy đủ
@@ -355,77 +355,77 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | --- | --- |
 | `src/__init__.py` | `923b1d682f7156e7c758ff9837ea0e156014f24ddbc069004016c73bcdffda16` |
 | `src/bbl_handling.py` | `176858067328a619e91d589937197e42d4fb2d65c57b07c2aeca4dbbdc63068d` |
-| `src/id_ranges.py` | `15735bfda15da9c04d20085b5adc651cc214ea3b9f452737c4192a3c411104e6` |
-| `src/local_config.py` | `207f382e9beef221c48016a28a48d4a2e865d2a49c1492a8d5f69e0f6b11ad23` |
+| `src/id_ranges.py` | `4d067098e333cf6f108acf8d2ffc06ba50e24dc7df98713b3d56def48df60683` |
+| `src/local_config.py` | `3050b1fcfa2a4f9d3fb3d9c50adb44885a8b4d985a271ed456a3764c0c614c71` |
 | `src/m1/__init__.py` | `df2fd6189f42962f01b08a0ac81ed30461f42ea3f5dfa0a882f8620bca0efac8` |
 | `src/m1/archive/__init__.py` | `7a2e500e3c7e365e535bfbf568718c109a84941141868ce296f24063acc1a96e` |
-| `src/m1/archive/backup.py` | `b4b4bd89314bff4950b3a134c882bc5403a935bee2a51b5586530c8f3f092547` |
-| `src/m1/archive/bbl.py` | `e5e43e54f9a20d486fd30467ef9a6c64961383de952520877725db7d1f7d0e2c` |
-| `src/m1/archive/errors.py` | `cccb8131bcc9f8adefd8eedb0dc156405e1908a7667c6557d70ad851578a9c2b` |
-| `src/m1/archive/handoff.py` | `e4169213dfd1f9e8eb35ad701bf3452be386703d8aac17fa1ce79a744b65f590` |
-| `src/m1/archive/inventory.py` | `08861f2a39346cbb4c956e2085e87af8671467bd15cad1e1dada0da791e510aa` |
-| `src/m1/archive/restore.py` | `3760dea6056c4d258f6ef7bad3e2325aec368b037e1d1b6225c82a56a27183bf` |
-| `src/m1/archive/sidecars.py` | `1f722b53ae251a4de2d375e7ce947c50a1850969061e59f00a929d1219cf5a5c` |
+| `src/m1/archive/backup.py` | `26dbcce58472da7f1f3e3a1a1e6721df99721f713efe4adc92cd290d17c1298a` |
+| `src/m1/archive/bbl.py` | `ba5c2dbcd690fabac34549dc828a07c08b8dde78eead61534ead5e9436d70522` |
+| `src/m1/archive/errors.py` | `31fb6159dd39d54306e99ba161152815c0787d94ce1ffe85f478ccd62f149b96` |
+| `src/m1/archive/handoff.py` | `6a99dfae545098f456fb7477246986f07b45b7e6c7449c5da8e68616529eb1ca` |
+| `src/m1/archive/inventory.py` | `a4cea1fa3d7fb80b14f8c0d91f330e2be15673258455e6e665a57fe275fc78d9` |
+| `src/m1/archive/restore.py` | `233d0038326f8cc5ce1a9e5890619fead76985344b80968477a4b367d5e10721` |
+| `src/m1/archive/sidecars.py` | `ff99b8b392cd098b26211296e065ffa0552ebc4dff62239a6b42d5d3cf13a814` |
 | `src/m1/arxiv/__init__.py` | `ea10a8709b87d3b31204e426590fea08b492822d852c4c56e178ba221bfd79e8` |
-| `src/m1/arxiv/client.py` | `17edda0cb873cb7c39172e70cfabd4b15d90dd0567516b2ff91a201bd53cc4c8` |
-| `src/m1/arxiv/dates.py` | `ce592fa5f57bb03618026b1d0b22a1edc75c507eb71c822dff7ed184faa50fdc` |
-| `src/m1/arxiv/discovery.py` | `248e2467adb11aae58994350c41092d2105c8ce57df2e0cecb198ce332c7dcc0` |
-| `src/m1/arxiv/history.py` | `2ce4aa7189d81ae1b21b7a85e7183b1e6b3b4ead415928de6009c1c07a9b07a3` |
+| `src/m1/arxiv/client.py` | `c218a1b6f48e50c6e2c7c42c4b626bd06709971d744b638d1ada88bb6f025eb5` |
+| `src/m1/arxiv/dates.py` | `8ff43fa16f5682367c8e5543aa6f811909445d1625a296749aa7284ce0a512d2` |
+| `src/m1/arxiv/discovery.py` | `96126e8cd7706b80cc1d6e31283b2ed3232bd4810ff25f40e2f38ac7347428af` |
+| `src/m1/arxiv/history.py` | `4be17a2303feae760169c1b191ee37ed29ad27f078e139086b351c6fbeec5f5c` |
 | `src/m1/arxiv/kaggle/__init__.py` | `e1acde7be63a01537222793ddbb3af6183aac221377751b72e6fb78c8590af29` |
-| `src/m1/arxiv/kaggle/dates.py` | `dd34e2cd9dcf8b612eff1a863b4444ea6cc54cfb2f8c4c294329c678e039c9dd` |
-| `src/m1/arxiv/kaggle/discrepancy.py` | `ce1c0b0a8fae375e9df3e81b41dbf6b93cfbaffd371f39ec3b20a4f0f9f0341c` |
-| `src/m1/arxiv/kaggle/history.py` | `9403f976cc4ae0deec0e5f98aad458e92e8b273190963dec0196f653d8b3648f` |
-| `src/m1/arxiv/kaggle/index.py` | `4df200ea8b450e618460f01c1c8c5ec47e0e0ed978f57f305922ae9ed8519520` |
-| `src/m1/arxiv/kaggle/snapshot.py` | `81b383fb47b35697c9c18f718c821401b143a2a52ff0c96acb1cc46d9c352436` |
-| `src/m1/arxiv/source.py` | `b2cb7bd3b16536c2d04cb2c2f869917f11a56a55b65824d289387668a7718a1d` |
-| `src/m1/arxiv/version_page.py` | `1fcb0fd217e0a686a82cf2465600cf9e6dc8ed5c499439ff713d30b249e047c8` |
-| `src/m1/common.py` | `3b7cc7acd6c3d1dc1f7c8991429d876d7389485c191e2398ec2ae0dfbf3fa37d` |
+| `src/m1/arxiv/kaggle/dates.py` | `0df81d0c0e8cb6bf02eb15948dcd263d42fc49fb192ae2fddf8bd5802c9c95aa` |
+| `src/m1/arxiv/kaggle/discrepancy.py` | `5f76643029d1a3ea72690936c9d811037abfcecf25af47c543209c34c511dd43` |
+| `src/m1/arxiv/kaggle/history.py` | `e0475a709685ff8d4579c9e589dff1a720b6a516a6b24f6fa427ada9fed612e1` |
+| `src/m1/arxiv/kaggle/index.py` | `98a3fa23bee7712796e14427f1dd2e1b6fc43363fdd1fdf51db05bfeb188c22b` |
+| `src/m1/arxiv/kaggle/snapshot.py` | `f67f5d60654977d75f5b3e26d584ef766c66ecef520b817bf27d8d4756ffa76b` |
+| `src/m1/arxiv/source.py` | `c828632010fbfd6b9b0feb7bee66df522f544899bf302777b89083e061947b07` |
+| `src/m1/arxiv/version_page.py` | `21a2bfa5237c76318780207b58d9fe5840adedabfe234e078d9476e5df2a0425` |
+| `src/m1/common.py` | `27ba43427873fbe0a1b31332a1c4df93e3926f9d0e482f85d279e2b9fc410a2d` |
 | `src/m1/config.py` | `862b7d38c6a9667d2f607446c19fe893d945f9c004272a534ea30ad16087130b` |
 | `src/m1/http/__init__.py` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `src/m1/http/backoff.py` | `642ee04a8d4fd71034eee1be0f25193a37b9eb2a5e61736483192644e0b26061` |
 | `src/m1/http/retry_after.py` | `f11d4dc3a60eaf6c14bbd2f9ea0801196e299ab8dd12a2588df21dfb74dcd377` |
 | `src/m1/phases/__init__.py` | `8fb645882d059a7101a7538240cdc26d45591fb3c42cc18f548ecebcc0236078` |
-| `src/m1/phases/arxiv.py` | `fff80e8b575f62faa995f828a2f47f21288c34bc703d28be76dfa2b6995d11eb` |
-| `src/m1/phases/audit.py` | `3dec17c1fbfddf824652ce01fb31cb5483e020a0ad6a64d5c9e7249f9bb62966` |
-| `src/m1/phases/benchmark_summary.py` | `d8af8357d3d6ea28bfd0c60e513dcc94e230f6c8532b1f1def45100781af92a0` |
-| `src/m1/phases/checkpoint.py` | `b36bf65f3c27afaadd7a49012816855764ed5ed4fa7316077b947285d15eb627` |
-| `src/m1/phases/common.py` | `b4efe1d3927bfe6a7862269f52db6678324d12084d245a222387c0ab64d3942e` |
-| `src/m1/phases/s2.py` | `0fb53818530557b31df1eb4e4d274ad50693226505e80f2fbd38d11fb344f907` |
-| `src/m1/phases/s2_evidence.py` | `dc9580a654fa3ecce08b65af0422ebfaebe6f3501da434a3849063eedc635513` |
+| `src/m1/phases/arxiv.py` | `3d3d937d48881f382e87bf4fb9220dd9df0b90ecc48cf1098c4a4da20df19313` |
+| `src/m1/phases/audit.py` | `b3e8c22daaaf4bd00c801edf02716cabbfac0329f8ae2f91f17fa5e3ce60139a` |
+| `src/m1/phases/benchmark_summary.py` | `edece0c25b5d6e979a0e90c45238336d1e2f89765259b43060d5772917e2b4ba` |
+| `src/m1/phases/checkpoint.py` | `92647570714dd67cd300a2ffe538885f274e8c155c6f041e5353572901e88833` |
+| `src/m1/phases/common.py` | `f24976b40bb514edbc0ca8fa8626aa01964ce2055a7e7ed6fbf9a0528aeaf337` |
+| `src/m1/phases/s2.py` | `09992d588d48a262eaab74ee30707b133f881bbc0230462abb37a2ddff54ea8b` |
+| `src/m1/phases/s2_evidence.py` | `0235937a75da3e4bb3740f4acc8ef9ed9bbfe00bbfef787ec3bb86fc5c139a94` |
 | `src/m1/runtime/__init__.py` | `7bdb5dd486122aef20e812de18b6adbdc42b51f1c6b234b52ddb346ffa412033` |
-| `src/m1/runtime/batch.py` | `3852a6b0f7d238ba6858d6e5e7f12cbb51c4240f5bba761f25a336d5e4a44638` |
-| `src/m1/runtime/benchmark.py` | `77267cd36c0610fdd06abf87064da4f2359f3bc0ccde4de8c07829fb18d9995d` |
-| `src/m1/runtime/cohort.py` | `458add7b4dbb7cf1c2947c392d7c3b6cbe98d815c6d52c0692b15cedd5b90a5f` |
-| `src/m1/runtime/cohort_runner.py` | `ff1f304d384bf30c163b760d71aa5597516a0b61c4d86378b2d5636da47a46d4` |
-| `src/m1/runtime/http_metrics.py` | `0abcfbcdd390d015066a9a057e7b833957b38d1d8ac264a39eb59b28001625cb` |
-| `src/m1/runtime/measured_run.py` | `b2a4a3fe9af02e2bc0ecf8220df6f26e0deed871df0c25f48c8a68e70c3d2fdc` |
-| `src/m1/runtime/paper_pipeline.py` | `17ccb83f03b9b63265f5920fdbb450138a0b6913d696595c4c05a514e5c2342a` |
-| `src/m1/runtime/progress.py` | `372a30b30e13816897e52848b773fd53c0719b26e438a57113be2501452a384a` |
+| `src/m1/runtime/batch.py` | `d35b1d618721e4d7cb353d503ba382d08cd746211c7ff1fd7c8c8313447a6b53` |
+| `src/m1/runtime/benchmark.py` | `e55475e7467f8681928d52abe00234949273406a9b7c11a08e2fff6169bd5711` |
+| `src/m1/runtime/cohort.py` | `5cc8ee893e17a3d51f5102be98ad8e4272a25e62e8cfad592f3aacf9cd17a87f` |
+| `src/m1/runtime/cohort_runner.py` | `f19c182430d1943587e4b6fadba7b01643277a48ccf1be2c110229cf56caa38a` |
+| `src/m1/runtime/http_metrics.py` | `c30ed5faf5d71c1df8058a1bc107ec8f59e262776b93af4b74ded9e90be3bd74` |
+| `src/m1/runtime/measured_run.py` | `10bce51379fd73942b567a0cfb1529674016fe322798eeae45de393a37f43a70` |
+| `src/m1/runtime/paper_pipeline.py` | `d054dc963e0b3b994a18a01af722e9042665cdba80890d17011918ab877a0ed7` |
+| `src/m1/runtime/progress.py` | `ccf3a3c3739d57f2d1ce90b97ec6f162855cf49e0f8204b64d87011cd7ecce9f` |
 | `src/m1/runtime/provenance.py` | `322d5aa69dfd033ba79010edfb1e256790585957fa114d578cf854c831c5c6e7` |
-| `src/m1/runtime/resources.py` | `021c258f9d0370a760801d4417f752ab69d0dd433e6d8acbc6e9e5eece44e3df` |
-| `src/m1/runtime/sessions.py` | `4a064a8e0af88d7ba465c08ac90754d5cd6c9d36c593b9bf3e02fe0bbc289cd7` |
+| `src/m1/runtime/resources.py` | `9474cdf8188ad329e550515838c5aa8294e32821c966b9414710df912a06e036` |
+| `src/m1/runtime/sessions.py` | `a84949878b423497617165c9d2a09bc477c20111ace206f5f190354543388996` |
 | `src/m1/s2/__init__.py` | `76f860ae03c2b9fca97f1704e2415aa92d46255282adf0cfcb845d04c26ec104` |
-| `src/m1/s2/batch.py` | `35113e0a333ef558f820475251daf4838f9f61d64e4d9e60a328abd957ae2c35` |
-| `src/m1/s2/client.py` | `64dce46d78e14e210b8fa07bbff905463cc4955c0b43bf05bc8df12e5233ca92` |
-| `src/m1/s2/integration.py` | `59c23ffe6677e2135260e240921a143a0a9e682b579c9727314d9a6c292cafda` |
-| `src/m1/s2/quality.py` | `040e049bdcb247e32dd6b617925fe616bbfa15a2d780a5373424d886013b5390` |
+| `src/m1/s2/batch.py` | `3d45068b99661f8684aa91b69f0afad2b31deb94cd8969040760d0fbd10a9796` |
+| `src/m1/s2/client.py` | `8003303b83d0ba7c3ef17aa669573fd63b34c084888da92176b78a0b74a4d8e8` |
+| `src/m1/s2/integration.py` | `eda3b208f754f6f2016634490f62b3a913e01eb1cac40cf8399d745711b63b35` |
+| `src/m1/s2/quality.py` | `9f36a3a2da4b18d3b4c9d21df044e83c51b56dd92f2d292e3675786498113cf8` |
 | `src/m1/storage/__init__.py` | `92183004e11e60254a7285ccf6f20993205b2d310e715158681c093393c8ee5e` |
-| `src/m1/storage/contract.py` | `a57e282135683fbd1912e24dd58f6801586c038f90ba3c722f9c33d949bc181b` |
-| `src/m1/storage/corpus.py` | `173bdee313577f59d6f45e8af81a88a1f3ce9b782f6d79ae5271135e4cf1551e` |
+| `src/m1/storage/contract.py` | `f1883cd4d43f59d7efe67aba303132f57a465b10b917ef50e7c3da20d9db4b7b` |
+| `src/m1/storage/corpus.py` | `a21992d570af288cd7f0ce9287d8e19996618a60adc14e54f19ffd42ae6d2f66` |
 | `src/m1/storage/layout.py` | `e6a20c057a712b2d2d9ee5b809c6c1f6ec06290231f935a5987150a1ac4ece5e` |
-| `src/m1/storage/safe_io.py` | `b391f6bd061ff145bed0c7b6fef2c704fdc8e41709cd726257e47a78c5c74fee` |
+| `src/m1/storage/safe_io.py` | `8b7021728f156d5347d146994d48548475675f36b5569016d03fb79bf668a014` |
 | `src/m1/tables/__init__.py` | `582a4805b15852eadf149084104d31094efa2fe8a7cf65b9f33355b97d6f6fd7` |
-| `src/m1/tables/export.py` | `e5c4f5d5d83c57aaa8adb94877580e0f7de651f70ce086854df914d29479030d` |
+| `src/m1/tables/export.py` | `49c0e189e7c00c1b578b7dd5847ca25c048b260026f4c23f0adf2a2a846bf93d` |
 | `src/m1/tables/projection.py` | `e2fff90b22c78769643e7c81a4ece55eb5df97d808230b14978cbef5c188f7ee` |
 | `src/m1/validation/__init__.py` | `ffd1e278dfed0ca6e15528f6a1ad46f31a580995c1f63e45ee40797bd7a51c99` |
-| `src/m1/validation/cohort.py` | `d6d9bc3057aed9916a23e4634324dd6a08f193b819f6f29dea4c5e2eeac298e6` |
-| `src/m1/validation/markdown.py` | `72fa182837c5e5ce930ca61e7606492a856b9997be183bd8e7adc1e52c147797` |
-| `src/m1/validation/models.py` | `bf244f1a1aff6ecb8ef4ba90b95a8a68e9b41458f5b7244d3d84e15237367a38` |
-| `src/m1/validation/paper.py` | `62f27c6676947d81750adf1a1d72343a3f05a5a85e3d771e65a7133fd3ae0bc3` |
+| `src/m1/validation/cohort.py` | `6636495ec8ccb0bb01a540fe7c1a01b27eff3c9a795e21a0764119fda190833d` |
+| `src/m1/validation/markdown.py` | `b0088bfc598ef66df611d9790d34239ff369945c07ce081c45a2f74af9868209` |
+| `src/m1/validation/models.py` | `0a84f86e6161fa6b1913fe08b6c0c922c8aa2366a79161341b0ecd8bfacfbd3e` |
+| `src/m1/validation/paper.py` | `6c833157b767dca15ecc9e920791ee87b88bf57d1ee65da24a315a78d0306356` |
 | `src/m1/validation/version.py` | `784f23d8a74bb48b418a1d430923384f31d51b6edeadcc5b7298da4a8ff7751d` |
-| `src/m1/validation/withdrawal_classifier.py` | `a184d2271bc3c3ff5c06bf35df49eb3452bc6e682c1028e2247422720e43ec61` |
-| `src/m1/validation/withdrawal_evidence.py` | `907701489251e7bc53084655148a9047e3d15cbcbf7b80fe10fe3614511b417e` |
-| `src/m1_phases.py` | `49f192d1db03146719676dd9cdede38f71a5f81545ca9ec728f1e2f7464f863f` |
+| `src/m1/validation/withdrawal_classifier.py` | `61cb86c82c6819177bf5fc479e4bfb354f0d5a7c85d63720a73664d9002a82a9` |
+| `src/m1/validation/withdrawal_evidence.py` | `a16d47637f021e71cedd37783ce80f52240a006ca2282dd88078f4040511394b` |
+| `src/m1_phases.py` | `5a8ce72dae86446f1ed870a33f2c90e5d58585e1c42b2bffc9279f6207900814` |
 | `src/m1_workflow.py` | `232054107524123c510120360f12fbdd13dfc9531b9fc875177c886e7dbbdf54` |
-| `src/pilots.py` | `343459df194c2785ee6b24b56969b5a43bbae0a5bd49fc5029822ebdc97acdbb` |
+| `src/pilots.py` | `95890fe43e7046706a7291222065d091b12c353bd24f2e98db8bc6b6a79649b6` |
 | `notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb` | `98dcd8a8a65c0b314af8779b56c92e7f4b62c0e8ce82cbcce9b053f6d0cfadf8` |

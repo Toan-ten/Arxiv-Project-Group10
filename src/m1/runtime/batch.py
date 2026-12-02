@@ -1,6 +1,6 @@
-"""Sequential batches with durable audit logs; Storage alone verifies source.
+"""Các batch tuần tự kèm log kiểm toán bền vững; chỉ `CorpusStorage` mới xác minh source.
 
-Single process/writer. Importing this module performs no I/O or requests.
+Một tiến trình/một writer. Import module này không thực hiện I/O hay gọi mạng.
 """
 from collections.abc import Iterable, Iterator
 import copy
@@ -24,11 +24,11 @@ from src.m1.storage.corpus import CorpusStorage, _atomic_json, _pairs
 
 
 class BatchError(ValueError):
-    """Invalid input, changed batch definition, or invalid run history."""
+    """Đầu vào không hợp lệ, định nghĩa batch thay đổi hoặc lịch sử chạy không hợp lệ."""
 
 
 class BatchLogError(RuntimeError):
-    """Mandatory logging failed; no further paper may be requested."""
+    """Ghi log bắt buộc thất bại; không được phép gửi yêu cầu cho bài nào nữa."""
 
 
 _now = utc_now_iso
@@ -71,10 +71,10 @@ def _save(path, value):
 
 
 def check_arxiv_cooldown(log_root):
-    """Read provider-wide deadlines across batches, before any write/request.
+    """Đọc mốc cooldown toàn nhà cung cấp trên các batch trước mọi thao tác ghi hoặc gọi mạng.
 
-    Legacy attempts without the optional event list remain readable. Invalid
-    new evidence fails closed; no log/checkpoint is repaired or rewritten.
+    Các lượt chạy cũ không có danh sách sự kiện tùy chọn vẫn đọc được. Bằng chứng mới
+    không hợp lệ sẽ fail-closed; không tự sửa hay ghi đè log/checkpoint.
     """
     root = _safe(log_root)
     latest = None
@@ -213,16 +213,15 @@ def run_batch(
     on_discovery_progress: Callable[[str, dict], None] | None = None,
     bbl_artifact_dir=None, discovery_batch_size=1, force_discovery_refresh=False,
 ):
-    """Run the first max_ids validated pairs, preserving input order.
+    """Chạy `max_ids` cặp đầu tiên đã kiểm định, giữ nguyên thứ tự đầu vào.
 
-    Existing batches require resume=True, including an explicitly authorized
-    restart after 403/429. Every invocation uses Storage/checksum again.
-    Log failures and interrupts propagate. No automatic outer retries.
-    revision_history=None enables history for a new batch and inherits an
-    existing definition (missing flag means legacy/off). An explicit change
-    requires a new batch_id; no old definition or log is rewritten. If supplied,
-    on_progress(event, summary) runs after each durable paper-boundary update;
-    on_discovery_progress(event, detail) reports Atom request boundaries.
+    Batch đã tồn tại bắt buộc `resume=True`, kể cả lần chạy lại có chủ đích sau 403/429.
+    Mỗi lần gọi đều kiểm lại qua `CorpusStorage`/checksum. Lỗi ghi log và ngắt tiến trình
+    được nổi lên ngay; không tự retry vòng ngoài. `revision_history=None` bật lịch sử cho
+    batch mới và kế thừa định nghĩa cũ (thiếu cờ nghĩa là legacy/tắt). Thay đổi tường minh
+    cần `batch_id` mới; không ghi đè định nghĩa hay log cũ. Nếu truyền, `on_progress(event, summary)`
+    chạy sau mỗi cập nhật bền vững theo bài; `on_discovery_progress(event, detail)` báo ranh giới
+    request Atom.
     """
     with open_attempt(
         pairs, corpus_root, batch_id=batch_id, max_ids=max_ids, log_root=log_root,

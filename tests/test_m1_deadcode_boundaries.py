@@ -69,3 +69,41 @@ def test_arxiv_runtime_has_no_semantic_scholar_path():
         arguments = {arg.arg for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
                      for arg in node.args.args + node.args.kwonlyargs}
         assert "s2_config" not in arguments, name
+
+
+def test_no_direct_print_calls_in_m1_outside_log_progress():
+    """Mọi log tiến độ trong `src/m1/` phải đi qua `src.m1.common.log_progress`."""
+    import ast
+    from pathlib import Path
+
+    m1_root = Path(__file__).resolve().parents[1] / "src/m1"
+    common_path = (m1_root / "common.py").resolve()
+    violations = []
+    common_print_calls = 0
+
+    for path in sorted(m1_root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        allowed_node = None
+        if path.resolve() == common_path:
+            for item in tree.body:
+                if isinstance(item, ast.FunctionDef) and item.name == "log_progress":
+                    allowed_node = item
+                    break
+        allowed_ids = {id(n) for n in ast.walk(allowed_node)} if allowed_node is not None else set()
+
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            is_print = (
+                (isinstance(node.func, ast.Name) and node.func.id == "print")
+                or (isinstance(node.func, ast.Attribute) and node.func.attr == "print")
+            )
+            if not is_print:
+                continue
+            if id(node) in allowed_ids:
+                common_print_calls += 1
+            else:
+                violations.append(f"{path.relative_to(m1_root)}:{node.lineno}")
+
+    assert violations == [], f"Phát hiện lời gọi print() trực tiếp ngoài common.log_progress: {violations}"
+    assert common_print_calls == 1

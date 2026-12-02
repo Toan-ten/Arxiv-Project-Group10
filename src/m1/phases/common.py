@@ -1,4 +1,4 @@
-"""Shared M1 selection, schema and credential validation."""
+"""Phạm vi chọn bài, phiên bản schema và kiểm định credential dùng chung cho M1."""
 from __future__ import annotations
 
 import hashlib
@@ -11,7 +11,7 @@ PHASE_SCHEMA_VERSION = 1
 
 
 class M1PhaseError(RuntimeError):
-    """A phase checkpoint is absent, incompatible, or fails verification."""
+    """Checkpoint của pha bị thiếu, không tương thích hoặc không đạt kiểm chứng."""
 
 
 def _required_m1_secret(value: Any, name: str) -> str:
@@ -32,7 +32,7 @@ def _required_m1_secret(value: Any, name: str) -> str:
 
 
 def build_member_selection(mssv: str, cohort_limit: int | None = None) -> dict:
-    """Build the deterministic member selection shared by all M1 phases."""
+    """Dựng phạm vi chọn bài tất định của thành viên dùng chung cho mọi pha M1."""
     if not isinstance(mssv, str) or not mssv.strip():
         raise ValueError("MSSV không được để trống.")
     mssv = mssv.strip()

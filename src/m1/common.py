@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 
 def file_sha256(path: str | Path, chunk_size: int = 1024 * 1024) -> str:
@@ -14,6 +15,11 @@ def file_sha256(path: str | Path, chunk_size: int = 1024 * 1024) -> str:
         for block in iter(lambda: stream.read(chunk_size), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def log_progress(*args: Any, **kwargs: Any) -> None:
+    """Kênh log tiến độ duy nhất cho notebook M1; chuyển tiếp nguyên đối số tới `print`."""
+    print(*args, **kwargs)
 
 
 def utc_now_iso() -> str:

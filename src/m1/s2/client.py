@@ -1,7 +1,7 @@
-"""Semantic Scholar metadata/references client (Issues #5/#6), Python stdlib only.
+"""Client Semantic Scholar cho metadata/references (Issue #5/#6), chỉ dùng Python stdlib.
 
-No requests or environment key reads on import. No Storage or Pipeline writes.
-All S2 consumers share DEFAULT_LIMITER; reference snapshots stay in memory.
+Không gọi mạng hay đọc khóa môi trường lúc import. Không ghi `CorpusStorage` hay pipeline.
+Mọi bên dùng S2 chia sẻ `DEFAULT_LIMITER`; snapshot references giữ trong bộ nhớ.
 """
 import copy
 from collections import deque
@@ -102,7 +102,7 @@ class RateLimiter:
 
     @property
     def cooldown_remaining_seconds(self):
-        """Return the active provider Retry-After cooldown, if one is recorded."""
+        """Trả về thời gian cooldown `Retry-After` đang còn hiệu lực từ máy chủ nếu có."""
         with self._lock:
             return max(0.0, self._cooldown_until - time.monotonic())
 
@@ -203,7 +203,7 @@ _opener = build_opener(_NoRedirect())
 
 
 class _InvalidResponse(ValueError):
-    """A fixed diagnostic code; never the response body or credentials."""
+    """Mã chẩn đoán cố định; không bao giờ chứa nội dung phản hồi hay credential."""
 
 
 def _retry_after(value):
@@ -526,8 +526,8 @@ def _request_json(url, *, method, body, validate, timeout, max_attempts, limiter
                     status = "rate_limited" if http_status == 429 else "http_error"
                     error = "http_413_request_too_large" if http_status == 413 else "http_" + str(http_status)
                     if http_status == 400:
-                        # Classify only the documented size failure. Never expose
-                        # provider text, credentials or arbitrary payload details.
+                        # Chỉ phân loại lỗi kích thước đã tài liệu hóa; không bao giờ lộ
+                        # nội dung phản hồi máy chủ, credential hay chi tiết payload tùy ý.
                         try:
                             message = json.loads(exc.read(4096)).get("message", "")
                             if (isinstance(message, str)
@@ -595,17 +595,15 @@ def fetch_metadata(arxiv_ids, *, batch_size=100, timeout=30.0, max_attempts=3,
                    limiter=None, max_response_bytes=MAX_RESPONSE_BYTES,
                    require_arxiv_identity=True, max_retry_wait=60.0,
                    backoff_base=1.0, backoff_cap=60.0, identity_reference=None):
-    """Return one result per input position, preserving IDs/order and duplicates.
+    """Trả về đúng một kết quả cho mỗi vị trí đầu vào, giữ nguyên ID, thứ tự và phần tử trùng.
 
-    Rate-limit exhaustion stops the call. Remaining, unsent inputs are marked
-    rate_limited with http_status=None, attempts=0, and a not_attempted error.
-    Size/structure failures never auto-split/retry a chunk. No reference requests.
-    Identity is checked by default; False explicitly opts into unverified positional mapping.
-    ``identity_reference(arxiv_id) -> {"title", "authors"} | None`` (arXiv/Kaggle
-    metadata of that ID) lets a record S2 merged under another ArXiv ID be
-    accepted when ``identity_alias_evidence`` passes; the evidence is returned
-    in the row's ``identity_alias``. When ``identity_conflict_evidence`` passes
-    instead, the row is ``not_found`` with the evidence in ``identity_conflict``.
+    Hết hạn mức rate limit sẽ dừng lời gọi; các đầu vào còn lại chưa gửi được gắn `rate_limited`
+    với `http_status=None`, `attempts=0` và lỗi `not_attempted`. Lỗi kích thước/cấu trúc không
+    tự tách lô hay retry. Không gửi request references. Mặc định kiểm chứng danh tính; truyền
+    `False` để chọn ánh xạ theo vị trí chưa xác minh. `identity_reference(arxiv_id)` trả về
+    `{"title", "authors"} | None` từ metadata arXiv/Kaggle giúp nhận bản ghi S2 gộp dưới ArXiv ID
+    khác khi `identity_alias_evidence` đạt (lưu vào `identity_alias`); khi `identity_conflict_evidence`
+    đạt thì trả `not_found` kèm bằng chứng ở `identity_conflict`.
     """
     if identity_reference is not None and not callable(identity_reference):
         raise ValueError("identity_reference must be callable")
@@ -761,11 +759,11 @@ def _fetch_references(arxiv_id, *, fields=None, limit=100, max_pages=1000,
                      timeout=30.0, max_attempts=3, limiter=None,
                      max_response_bytes=MAX_RESPONSE_BYTES, max_retry_wait=60.0,
                      backoff_base=1.0, backoff_cap=60.0):
-    """Fetch a fresh v2 references snapshot in memory, starting at offset zero.
+    """Tải mới snapshot references v2 trong bộ nhớ, bắt đầu từ `offset=0`.
 
-    No corpus/checkpoint writes, no Pipeline integration and no deduplication.
-    'error' is an optional v2-compatible diagnostic extension (fixed codes only).
-    A complete snapshot proves API pagination coverage, not LaTeX coverage.
+    Không ghi corpus/checkpoint, không tích hợp pipeline và không khử trùng lặp.
+    `error` là trường mở rộng chẩn đoán tương thích v2 tùy chọn (chỉ dùng mã cố định).
+    Snapshot hoàn tất chứng minh độ phủ phân trang API, không phải độ phủ LaTeX.
     """
     _positive(timeout, "timeout")
     _retry_policy(max_retry_wait, backoff_base, backoff_cap)
@@ -875,7 +873,7 @@ def _fetch_references(arxiv_id, *, fields=None, limit=100, max_pages=1000,
         offset = next_offset
 
 def _validated_resume(arxiv_id, previous, key):
-    """Validate a client snapshot, not the authenticity of an on-disk checkpoint."""
+    """Kiểm định snapshot của client, không kiểm chứng tính xác thực của checkpoint trên đĩa."""
     def require(condition, code):
         if not condition:
             raise ValueError("Invalid resume snapshot: " + code)
@@ -928,7 +926,7 @@ def _validated_resume(arxiv_id, previous, key):
 
 
 def _reconcile_resume(previous, current):
-    """Use a fresh traversal only if it preserves the saved prefix verbatim."""
+    """Chỉ dùng lượt duyệt mới khi nó giữ nguyên từng mục phần tiền tố đã lưu."""
     old_items, new_items = previous["items"], current["items"]
     count = min(len(old_items), len(new_items))
     conflict = None
@@ -964,11 +962,11 @@ def fetch_references(arxiv_id, *, fields=None, limit=100, max_pages=1000,
                      timeout=30.0, max_attempts=3, limiter=None,
                      max_response_bytes=MAX_RESPONSE_BYTES, resume_from=None,
                      max_retry_wait=60.0, backoff_base=1.0, backoff_cap=60.0):
-    """Return a v2 snapshot; optional resume restarts and revalidates its prefix.
+    """Trả về snapshot v2; khi truyền `resume` sẽ duyệt lại từ đầu và kiểm chứng lại phần tiền tố.
 
-    This never skips straight to a saved offset or concatenates two snapshots.
-    It costs a new traversal from zero; the API has no immutable snapshot token.
-    Storage validation/persistence and inter-process locking remain separate.
+    Không bao giờ nhảy thẳng tới offset đã lưu hay nối ghép hai snapshot vì API không có
+    token snapshot bất biến. Kiểm định/lưu trữ ở `CorpusStorage` và khóa liên tiến trình
+    vẫn tách biệt.
     """
     previous = None
     if resume_from is not None:

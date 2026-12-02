@@ -1,4 +1,4 @@
-"""Sampling and timing definitions for M1; no network or corpus mutation."""
+"""Định nghĩa lấy mẫu tài nguyên và đo thời gian cho M1; không gọi mạng hay sửa corpus."""
 import math
 import os
 from pathlib import Path
@@ -42,7 +42,7 @@ def sampling_config(corpus_root, sample_interval=0.1, disk_interval=30.0, disk_r
 
 
 def directory_bytes(root, *, cancelled=None):
-    """Strict logical file size; missing root is empty, unreadable is unknown."""
+    """Tổng kích thước logic nghiêm ngặt; thư mục gốc vắng mặt là rỗng, không đọc được là không xác định."""
     total, pending = 0, [Path(root)]
     while pending:
         if cancelled is not None and cancelled():
@@ -92,7 +92,7 @@ def _ram_reader():
 
 
 def _system_ram_reader():
-    """Return a reader for host-wide RAM usage, separate from crawler RSS."""
+    """Trả về hàm đọc RAM toàn máy chủ, tách biệt với RSS của tiến trình crawler."""
     if psutil is not None:
         def read_system():
             return int(psutil.virtual_memory().used)
@@ -142,10 +142,10 @@ class _Series:
 
 
 class ResourceSampler:
-    """Two probe threads, bounded memory, configurable RAM and slower disk scans.
+    """Hai luồng thăm dò, bộ nhớ giới hạn, quét RAM cấu hình được và quét đĩa chậm hơn.
 
-    Clock/readers can be injected for deterministic offline unit tests. Endpoints
-    are sampled as well. Disk byte totals are logical sizes, not allocated blocks.
+    Có thể truyền đồng hồ và bộ đọc giả cho unit test ngoại tuyến tất định.
+    Cả hai mốc đầu/cuối đều được lấy mẫu. Tổng byte đĩa là kích thước logic, không phải block cấp phát.
     """
     def __init__(self, corpus_root, *, sample_interval=0.1, disk_interval=30.0,
                  disk_roots=None, ram_reader=None, system_ram_reader=None,
@@ -278,7 +278,7 @@ class ResourceSampler:
                 (self.ram if callback == self.sample_ram else self.disk).failed("sampler_thread_failed")
 
     def stop(self, *, timeout=2.0):
-        """Bound cleanup waits and freeze samples, including after interruption."""
+        """Giới hạn thời gian chờ dọn luồng và đóng băng mẫu đo, kể cả khi bị ngắt."""
         if not finite(timeout):
             raise ValueError("Invalid sampler shutdown timeout")
         self._stop.set()
@@ -350,7 +350,7 @@ class ResourceSampler:
 
 
 def timing_summary(history):
-    """Derive timings only from actual logged intervals; legacy fields stay unknown."""
+    """Chỉ suy ra thống kê thời gian từ các khoảng đã ghi nhận; trường legacy giữ nguyên không xác định."""
     queried_seconds, paper_seconds = 0.0, 0.0
     query_count, cached_count, observations, unknown_discovery, unknown_paper = 0, 0, 0, 0, 0
     processed_ids = set()

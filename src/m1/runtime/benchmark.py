@@ -1,9 +1,8 @@
-"""Benchmark the M1 crawling pipeline.
+"""Đo benchmark cho pipeline thu thập M1.
 
-The benchmark measures elapsed wall time, sampled process-tree RSS, corpus size,
-and filesystem usage. ``psutil`` is used when available; on Linux the module
-falls back to ``/proc`` and ``resource`` so it still runs in minimal Colab or
-WSL environments.
+Đo thời gian thực (wall time), RSS cây tiến trình theo mẫu, kích thước corpus
+và mức dùng hệ thống tệp. Dùng `psutil` khi có sẵn; trên Linux fallback sang
+`/proc` và `resource` để vẫn chạy được trong môi trường Colab hoặc WSL tối giản.
 """
 
 from __future__ import annotations
@@ -23,6 +22,7 @@ try:
 except ImportError:  # pragma: no cover - depends on the environment
     psutil = None
 
+from src.m1.common import log_progress
 from src.m1.runtime.resources import ResourceSampler
 
 CrawlerCallable = Callable[[], None]
@@ -37,7 +37,7 @@ def _mb(value_bytes: float) -> float:
 
 
 def _existing_path(path: Path) -> Path:
-    """Return the path itself or its nearest existing parent."""
+    """Trả về chính đường dẫn đó hoặc thư mục cha gần nhất đã tồn tại."""
 
     candidate = path.expanduser().resolve()
     for current in (candidate, *candidate.parents):
@@ -74,19 +74,19 @@ def _write_report(path: Path, report: dict) -> None:
 
 
 def _print_report(report: dict) -> None:
-    print("\n" + "=" * 40)
-    print("        KẾT QUẢ ĐO HIỆU NĂNG M1")
-    print("=" * 40)
-    print(f"Trạng thái: {report['status']}")
-    print(
+    log_progress("\n" + "=" * 40)
+    log_progress("        KẾT QUẢ ĐO HIỆU NĂNG M1")
+    log_progress("=" * 40)
+    log_progress(f"Trạng thái: {report['status']}")
+    log_progress(
         "Thời gian: "
         f"{report['elapsed_seconds']} giây (~{report['elapsed_minutes']} phút)"
     )
-    print(f"RAM ban đầu: {report['initial_ram_mb']} MB")
-    print(f"RAM kết thúc: {report['final_ram_mb']} MB")
-    print(f"RAM đỉnh điểm: {report['peak_ram_mb']} MB ({report['ram_source']})")
-    print(f"Dung lượng corpus: {report['disk_corpus_size_mb']} MB")
-    print("=" * 40)
+    log_progress(f"RAM ban đầu: {report['initial_ram_mb']} MB")
+    log_progress(f"RAM kết thúc: {report['final_ram_mb']} MB")
+    log_progress(f"RAM đỉnh điểm: {report['peak_ram_mb']} MB ({report['ram_source']})")
+    log_progress(f"Dung lượng corpus: {report['disk_corpus_size_mb']} MB")
+    log_progress("=" * 40)
 
 
 def benchmark_pipeline(
@@ -98,10 +98,10 @@ def benchmark_pipeline(
     disk_interval: float = 30.0,
     disk_roots=None,
 ) -> dict:
-    """Run ``crawler_main_func`` and write a benchmark report.
+    """Chạy `crawler_main_func` và ghi báo cáo benchmark.
 
-    The crawler exception is recorded in the report and re-raised; failures are
-    never silently converted into a successful measurement.
+    Ngoại lệ của crawler được ghi nhận vào báo cáo rồi ném lại; lỗi không bao giờ
+    bị âm thầm biến thành phép đo thành công.
     """
 
     if not callable(crawler_main_func):
@@ -112,10 +112,10 @@ def benchmark_pipeline(
     filesystem_root = _existing_path(corpus_dir)
 
     if verbose:
-        print("=" * 60)
-        print("   BẮT ĐẦU ĐO HIỆU NĂNG CRAWLER M1")
-        print("=" * 60)
-        print(f"--> Đang thực thi: {getattr(crawler_main_func, '__name__', 'crawler')}")
+        log_progress("=" * 60)
+        log_progress("   BẮT ĐẦU ĐO HIỆU NĂNG CRAWLER M1")
+        log_progress("=" * 60)
+        log_progress(f"--> Đang thực thi: {getattr(crawler_main_func, '__name__', 'crawler')}")
 
     monitor = ResourceSampler(
         corpus_dir, sample_interval=sample_interval,
@@ -198,7 +198,7 @@ def benchmark_pipeline(
         _write_report(report_file, report)
         if verbose:
             _print_report(report)
-            print(f"-> Đã xuất kết quả đo ra file: {report['report_path']}")
+            log_progress(f"-> Đã xuất kết quả đo ra file: {report['report_path']}")
 
     if failure is not None:
         raise failure

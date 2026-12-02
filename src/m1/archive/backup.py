@@ -17,7 +17,7 @@ from typing import (
     Optional,
 )
 
-from src.m1.common import file_sha256 as _file_sha256
+from src.m1.common import file_sha256 as _file_sha256, log_progress
 from src.m1.archive.inventory import cleanup_orphaned_archive_tmp
 from src.m1.runtime.cohort import cohort_pairs
 from src.m1.storage.contract import _atomic_json
@@ -38,13 +38,13 @@ class CohortArchiveMixin:
 
 
     def backup_cohort_archive(self, number: int, *, require_sidecars: bool = False) -> Optional[Dict[str, Any]]:
-        """Preserve existing cohort archive, sha256 sidecar, and manifest before updating a snapshot.
+        """Sao lưu archive cohort, sidecar `.sha256` và `.manifest.json` hiện có trước khi cập nhật snapshot.
 
-        Creates an immutable, collision-resistant, non-overwriting copy in self.archives_dir:
-          cohort_{number:04d}_corpus.tar.gz -> cohort_{number:04d}_corpus.bak_<timestamp>_<sha256[:12]>[_<counter>].tar.gz
-        along with matching verified .sha256 and .manifest.json sidecars.
-        Returns a dictionary with backup paths and archive SHA-256, or None if no prior archive exists.
-        Fails closed on any corruption, mismatch, or failure, cleaning up all partial backup files.
+        Tạo bản sao bất biến, tránh trùng tên và không ghi đè trong `self.archives_dir`:
+          `cohort_{number:04d}_corpus.tar.gz` -> `cohort_{number:04d}_corpus.bak_<timestamp>_<sha256[:12]>[_<counter>].tar.gz`
+        kèm các sidecar `.sha256` và `.manifest.json` đã kiểm chứng. Trả về dict gồm các đường dẫn sao lưu
+        và SHA-256 của archive, hoặc `None` nếu chưa có archive trước đó. Thất bại an toàn (fail-closed)
+        khi phát hiện hỏng dữ liệu hay sai khớp và dọn sạch các tệp sao lưu dở dang.
         """
         import shutil
         import tarfile
@@ -227,7 +227,7 @@ class CohortArchiveMixin:
 
 
     def _archive_cohort(self, number: int, destination: Path) -> None:
-        """Create a compressed archive for the cohort and store in Google Drive atomically."""
+        """Tạo archive nén cho cohort và lưu vào Google Drive theo kiểu nguyên tử."""
         pairs = cohort_pairs(number)
         import tarfile
         import fcntl
@@ -379,7 +379,7 @@ class CohortArchiveMixin:
 
 
     def _cohort_bbl_policy_state(self, number: int) -> str:
-        """Report whether all retained BBL files have a verified policy record."""
+        """Báo cáo xem mọi tệp BBL giữ lại có bản ghi chính sách đã xác minh hay chưa."""
         from src.m1.storage.corpus import arxiv_id_to_folder_key
 
         for mssv, arxiv_id in cohort_pairs(number):
@@ -406,7 +406,7 @@ class CohortArchiveMixin:
 
 
     def _archive_bbl_artifacts(self, number: int) -> dict | None:
-        """Package external BBL indexes and evidence with a verified checksum map."""
+        """Đóng gói các chỉ mục và bằng chứng BBL ngoài corpus kèm bảng checksum đã kiểm chứng."""
         import fcntl
         import uuid
         from src.m1.archive.bbl import validate_bbl_source_policy
@@ -505,7 +505,7 @@ class CohortArchiveMixin:
         *,
         restore: bool = False,
     ) -> dict:
-        """Verify the external BBL bundle and optionally restore missing files."""
+        """Kiểm chứng gói BBL ngoài corpus và tùy chọn khôi phục các tệp còn thiếu."""
         if artifact_info is None:
             return {"status": "not_present", "file_count": 0}
         if not isinstance(artifact_info, dict):
@@ -532,7 +532,7 @@ class CohortArchiveMixin:
         is_link, _, is_file = _inspect_path(archive_path)
         if is_link or not is_file:
             raise ValueError(f"Missing BBL artifact archive {expected_name}")
-        print(f"[BBL/kiểm định] Lô {number}: xác minh archive {len(files)} tệp ({archive_path.stat().st_size} byte).")
+        log_progress(f"[BBL/kiểm định] Lô {number}: xác minh archive {len(files)} tệp ({archive_path.stat().st_size} byte).")
         actual_sha = self._compute_sha256(archive_path)
         if actual_sha != artifact_info.get("archive_sha256"):
             raise ValueError("BBL artifact archive checksum mismatch")
@@ -555,7 +555,7 @@ class CohortArchiveMixin:
                 raise ValueError("BBL artifact archive member list mismatch")
             for member_index, member in enumerate(members, start=1):
                 if member_index == 1 or member_index % 100 == 0 or member_index == len(members):
-                    print(f"[BBL/kiểm định] Lô {number}: đọc archive {member_index}/{len(members)} tệp.")
+                    log_progress(f"[BBL/kiểm định] Lô {number}: đọc archive {member_index}/{len(members)} tệp.")
                 stream = archive.extractfile(member)
                 if stream is None:
                     raise ValueError("Cannot read BBL artifact archive member")
@@ -566,7 +566,7 @@ class CohortArchiveMixin:
 
         for file_index, (relative, data) in enumerate(payloads.items(), start=1):
             if file_index == 1 or file_index % 100 == 0 or file_index == len(payloads):
-                print(f"[BBL/kiểm định] Lô {number}: kiểm tra đường dẫn {file_index}/{len(payloads)} tệp.")
+                log_progress(f"[BBL/kiểm định] Lô {number}: kiểm tra đường dẫn {file_index}/{len(payloads)} tệp.")
             relative_path = PurePosixPath(relative)
             target = self.bbl_artifact_dir.joinpath(*relative_path.parts)
             current = self.bbl_artifact_dir

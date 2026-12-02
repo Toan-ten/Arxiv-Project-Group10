@@ -6,6 +6,7 @@ import json
 import re
 from typing import Any, Dict
 
+from src.m1.common import log_progress
 from src.m1.runtime.cohort import cohort_pairs
 from src.m1.storage.corpus import arxiv_id_to_folder_key
 from src.m1.storage.safe_io import _inspect_path, _read_bytes_safely
@@ -18,7 +19,7 @@ class CohortProgressMixin:
     """
 
     def _reset_recoverable_archive_conflicts(self, number: int) -> int:
-        """Reset versions previously marked unsafe_archive due to duplicate non-TeX/non-Bib files."""
+        """Đặt lại các phiên bản trước đó bị gắn `unsafe_archive` do trùng tệp không phải TeX/Bib."""
         from src.m1.storage.corpus import arxiv_id_to_folder_key
         reset_count = 0
         for mssv, arxiv_id in cohort_pairs(number):
@@ -48,21 +49,21 @@ class CohortProgressMixin:
             except Exception:
                 pass
         if reset_count > 0:
-            print(f"Lô {number}: Đã phục hồi {reset_count} phiên bản bị xung đột tệp không-TeX trước đó.")
+            log_progress(f"Lô {number}: Đã phục hồi {reset_count} phiên bản bị xung đột tệp không-TeX trước đó.")
         return reset_count
 
 
     def count_source_completed_papers(self, number: int) -> int:
-        """Count how many papers in the cohort have verified source terminal completion.
+        """Đếm số bài trong cohort đã hoàn tất nguồn ở trạng thái kết thúc và qua kiểm chứng.
 
-        Enforces the Storage Contract by verifying (R10):
-        1. Reject any paper directory that is a symlink or resolves outside the corpus root.
-        2. Verify manifest.json is a regular file with st_nlink == 1 (safely opened with O_NOFOLLOW).
-        3. Validate manifest schema and arXiv identity before trusting any status field.
-        4. Negative terminal discovery (not_found): verifies manifest.status is terminal ('not_found'),
-           no versions recorded in manifest, and no version directories exist on disk.
-        5. Resolved terminal versions (found): all versions are terminal (TERMINAL = {'success', 'no_tex_source'})
-           and pass full cryptographic checksum and source audit via audit_version_integrity.
+        Thực thi hợp đồng lưu trữ (R10):
+        1. Từ chối thư mục bài là symlink hoặc phân giải ra ngoài gốc corpus.
+        2. Kiểm chứng `manifest.json` là tệp thường có `st_nlink == 1` (mở an toàn với `O_NOFOLLOW`).
+        3. Kiểm định schema manifest và danh tính arXiv trước khi tin bất kỳ trường trạng thái nào.
+        4. Discovery âm tính kết thúc (`not_found`): kiểm chứng `manifest.status == 'not_found'`,
+           không ghi phiên bản trong manifest và không có thư mục phiên bản trên đĩa.
+        5. Phiên bản đã giải quyết (`found`): mọi phiên bản đều kết thúc (`TERMINAL = {'success', 'no_tex_source'}`)
+           và vượt qua kiểm chứng checksum mật mã cùng kiểm toán nguồn qua `audit_version_integrity`.
         """
         import os
         import re
@@ -172,23 +173,16 @@ class CohortProgressMixin:
 
 
     def count_completed_papers(self, number: int) -> int:
-        """Alias to count_source_completed_papers for backward compatibility."""
+        """Bí danh tương thích ngược cho `count_source_completed_papers`."""
         return self.count_source_completed_papers(number)
 
 
     def count_m1_completed_papers(self, number: int) -> Dict[str, Any]:
-        """Count papers in cohort that satisfy full M1 completion, confirmed not-found, etc.
+        """Đếm số bài trong cohort đạt hoàn tất M1 đầy đủ, xác nhận `not_found`, lỗi hoặc chưa xử lý.
 
-        Reuses audit_paper_integrity from storage_integrity.py.
-        Returns:
-            {
-                "found_m1_complete": int,
-                "confirmed_not_found": int,
-                "discovery_failed": int,
-                "unprocessed": int,
-                "integrity_failures": int,
-                "is_cohort_complete": bool,
-            }
+        Tái sử dụng `audit_paper_integrity` từ `src.m1.validation.paper`.
+        Trả về dict gồm: `found_m1_complete`, `confirmed_not_found`, `discovery_failed`,
+        `unprocessed`, `integrity_failures`, và `is_cohort_complete`.
         """
         from src.m1.validation.paper import audit_paper_integrity
         from src.m1.storage.corpus import arxiv_id_to_folder_key

@@ -27,11 +27,11 @@ from src.m1.storage.corpus import CorpusStorage
 
 
 class BenchmarkError(ValueError):
-    """Invalid experiment, batch definition, or report destination."""
+    """Thí nghiệm, định nghĩa batch hoặc thư mục đích báo cáo không hợp lệ."""
 
 
 class _ExecutionFailed(RuntimeError):
-    """Sanitized signal to the foundation; original exceptions stay in memory."""
+    """Tín hiệu lỗi đã lọc gửi về lớp nền đo đạc; ngoại lệ gốc giữ trong bộ nhớ."""
 
 
 def _require(condition):
@@ -276,7 +276,7 @@ def _paper(store, pair, batch_id, known_runs):
 
 
 def _valid_resources(value):
-    """Validate v2 numeric invariants before including a persisted measurement."""
+    """Kiểm định các bất biến số học v2 trước khi đưa phép đo đã lưu vào tổng hợp."""
     _require(isinstance(value, dict) and value["schema_version"] == 2
              and _number(value["wall_seconds"]))
     series_names = ["ram", "disk"]
@@ -455,11 +455,11 @@ def _measurement_summary(attempts, directory, fingerprint):
 
 
 def _bbl_artifact_versions_required(manifest):
-    """Return terminal versions whose BBL policy requires external artifacts.
+    """Trả về các phiên bản kết thúc có chính sách BBL đòi hỏi artifact ngoài corpus.
 
-    With no artifact root, those versions cannot be verified. Only recognize a
-    structurally plausible current policy here; malformed policies continue
-    through normal validation and are reported as invalid evidence.
+    Nếu thiếu `bbl_artifact_root` thì không thể xác minh các phiên bản đó. Chỉ nhận diện
+    chính sách hiện hành có cấu trúc hợp lý tại đây; chính sách sai định dạng đi qua
+    kiểm định thường và được báo là bằng chứng không hợp lệ.
     """
     from src.m1.archive.bbl import BBL_POLICY_VERSION
 
@@ -479,13 +479,12 @@ def _bbl_artifact_versions_required(manifest):
 
 
 def aggregate_batch(corpus_root, *, batch_id, log_root, bbl_artifact_root=None):
-    """Read one batch's entire history and cohort Storage without any writes.
+    """Đọc toàn bộ lịch sử của một batch và `CorpusStorage` của cohort mà không ghi đĩa.
 
-    Invalid/missing evidence yields issues and incomplete coverage, never repair.
-    Time and operation histories are observations; final coverage is checksum-led.
-    ``bbl_artifact_root`` must point to the external policy artifacts when any
-    terminal source checkpoint references them. Without it, affected papers are
-    reported as unverified rather than invalid.
+    Bằng chứng thiếu hoặc lỗi sinh ra vấn đề và độ phủ chưa đủ, không bao giờ tự sửa.
+    Lịch sử thời gian và thao tác là quan sát; độ phủ cuối cùng quyết định bởi checksum.
+    `bbl_artifact_root` phải trỏ tới artifact chính sách ngoài corpus khi có checkpoint nguồn
+    kết thúc tham chiếu chúng; nếu thiếu, các bài liên quan được báo là chưa xác minh thay vì lỗi.
     """
     corpus, logs, directory = _locations(corpus_root, log_root, batch_id)
     artifact_root = (Path(bbl_artifact_root).expanduser().resolve()
@@ -811,15 +810,14 @@ def run_benchmark(
     on_discovery_progress: Callable[[str, dict], None] | None = None,
     bbl_artifact_dir=None, discovery_batch_size=1, force_discovery_refresh=False,
 ):
-    """Measure one Batch invocation with the existing foundation, then audit.
+    """Đo một lời gọi batch trên lớp nền hiện có rồi kiểm toán lại.
 
-    Reports are isolated in a newly reserved experiment directory. Exceptions
-    produce a failed execution report then re-raise the original exception.
-    Historical attempts have logs only, not retroactively measured RAM/time.
-    revision_history follows Batch: enabled for new definitions, inherited on
-    resume. Sampling and wall time enclose the automatic history step. The
-    optional paper progress callback is forwarded to Batch after durable
-    updates; the optional discovery callback reports Atom request boundaries.
+    Báo cáo được cô lập trong thư mục thí nghiệm mới đặt chỗ. Ngoại lệ tạo báo cáo
+    chạy thất bại rồi ném lại ngoại lệ gốc. Các lượt chạy lịch sử chỉ có log, không đo
+    lại RAM/thời gian hồi tố. `revision_history` theo quy ước batch: bật cho định nghĩa mới,
+    kế thừa khi resume. Lấy mẫu tài nguyên và wall time bao trùm bước lịch sử tự động.
+    Callback tiến độ bài tùy chọn được chuyển tiếp sang batch sau mỗi cập nhật bền vững;
+    callback discovery tùy chọn báo ranh giới request Atom.
     """
     prepared = prepare_run(
         pairs, corpus_root, batch_id=batch_id, max_ids=max_ids,

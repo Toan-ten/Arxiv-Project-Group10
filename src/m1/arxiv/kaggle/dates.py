@@ -9,7 +9,7 @@ from src.m1.storage.contract import _valid_date
 
 
 def _parse_iso_date(date_str: Optional[str]) -> Optional[str]:
-    """Parse an email or ISO date string into a YYYY-MM-DD string."""
+    """Phân tích chuỗi ngày dạng email hoặc ISO thành chuỗi `YYYY-MM-DD`."""
     if not date_str or not isinstance(date_str, str):
         return None
     date_str = date_str.strip()

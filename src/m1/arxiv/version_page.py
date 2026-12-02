@@ -1,4 +1,4 @@
-"""Version-specific checks of official arXiv abstract pages."""
+"""Kiểm tra trang tóm tắt chính thức của arXiv theo từng phiên bản."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -40,7 +40,7 @@ class _VisibleText(HTMLParser):
 
 def verify_version_withdrawal(arxiv_id: str, version: str, *, timeout=30.0,
                               max_attempts=3, user_agent=arxiv_client.USER_AGENT) -> dict:
-    """Fetch and inspect the exact official version page through the shared limiter."""
+    """Tải và kiểm tra đúng trang phiên bản chính thức qua limiter dùng chung."""
     base = ID_PATTERN.fullmatch(arxiv_id) if isinstance(arxiv_id, str) else None
     if base is None or base.group("version") is not None:
         raise ValueError("arxiv_id must be a base arXiv ID")

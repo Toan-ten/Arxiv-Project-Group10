@@ -12,7 +12,7 @@ _CACHED_ASSIGNED_PAIRS: Optional[List[Tuple[str, str]]] = None
 
 
 def cohort_pairs(number: int) -> List[Tuple[str, str]]:
-    """Return 100 candidate (mssv, arxiv_id) pairs for cohort 1..200."""
+    """Trả về 100 cặp ứng viên `(mssv, arxiv_id)` cho cohort `1..200`."""
     if not isinstance(number, int) or not 1 <= number <= 200:
         raise ValueError("Cohort number must be between 1 and 200")
     global _CACHED_ASSIGNED_PAIRS
@@ -24,7 +24,7 @@ def cohort_pairs(number: int) -> List[Tuple[str, str]]:
 
 
 def member_cohort_range(mssv: str) -> List[int]:
-    """Return the list of 50 cohort numbers assigned to the member identified by MSSV."""
+    """Trả về danh sách 50 số hiệu cohort được giao cho thành viên theo MSSV."""
     config = id_ranges.load_config()
     if mssv not in config:
         raise ValueError(f"Unknown MSSV {mssv}. Must be one of: {list(config.keys())}")

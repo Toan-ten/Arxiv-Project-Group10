@@ -160,7 +160,7 @@ CROSS_FILE_INCONSISTENCY_CODES = {
 
 @dataclass
 class IntegrityViolation:
-    """Represents a specific contract violation or integrity error."""
+    """Biểu diễn một vi phạm hợp đồng hoặc lỗi toàn vẹn cụ thể."""
     arxiv_id: str
     category: str  # "missing", "corrupted", "invalid", "incomplete", "unmanaged", "stale"
     severity: str  # "error", "warning"
@@ -177,7 +177,7 @@ class IntegrityViolation:
 
 @dataclass
 class PaperIntegrityResult:
-    """Comprehensive integrity audit assessment for a single paper."""
+    """Kết quả đánh giá kiểm toán toàn vẹn đầy đủ cho một bài."""
     arxiv_id: str
     mssv: str
     status: str  # "valid", "invalid", "missing", "incomplete", "corrupted"
@@ -198,23 +198,21 @@ class PaperIntegrityResult:
 
     @property
     def has_integrity_failure(self) -> bool:
-        """Return True if this paper has actual corruption or integrity failure.
+        """Trả `True` nếu bài này thực sự có hỏng dữ liệu hoặc lỗi toàn vẹn.
 
-        Distinguishes genuine integrity corruption (corrupted files, hash mismatches,
-        unmanaged files, symlinks, missing declared source files, schema violations,
-        missing checksum entries, source_status mismatch, missing completed_at, filesystem errors)
-        from normal pipeline incomplete states (e.g. metadata or references not yet
-        attempted/created, in_progress, not_attempted, missing uncreated paper dir).
+        Phân biệt lỗi toàn vẹn thực sự (tệp hỏng, sai hash, tệp ngoài quản lý, symlink, thiếu tệp
+        nguồn đã khai báo, vi phạm schema, thiếu mục checksum, lệch `source_status`, thiếu `completed_at`,
+        lỗi hệ thống tệp) với các trạng thái chưa hoàn tất bình thường của pipeline (ví dụ metadata hay
+        references chưa chạy/chưa tạo, `in_progress`, `not_attempted`, thư mục bài chưa khởi tạo).
 
-        Fail-closed policy:
-        - Any violation with category in {'corrupted', 'unmanaged'} is an integrity failure.
-        - Any explicit integrity code in INTEGRITY_FAILURE_CODES is an integrity failure.
-        - Any cross-file inconsistency code is an integrity failure if a stage/manifest claimed complete.
-        - MISSING_METADATA is an integrity failure if manifest or metadata claimed complete.
-        - MISSING_REFERENCES is an integrity failure if manifest or references claimed complete.
-        - MISSING_PAPER_DIR is an integrity failure if any stage/paper completion was claimed (contradictory state).
-        - Any non-warning violation with invalid/unrecognized severity is treated fail-closed as an integrity failure.
-        - Any other violation (including GENERIC or unknown/unrecognized codes) fails closed.
+        Chính sách fail-closed:
+        - Mọi vi phạm có `category` thuộc `{'corrupted', 'unmanaged'}` là lỗi toàn vẹn.
+        - Mọi mã lỗi tường minh trong `INTEGRITY_FAILURE_CODES` là lỗi toàn vẹn.
+        - Mọi mã bất nhất liên tệp là lỗi toàn vẹn khi chặng/manifest tuyên bố hoàn tất.
+        - `MISSING_METADATA` / `MISSING_REFERENCES` là lỗi toàn vẹn khi manifest hoặc chặng tương ứng tuyên bố hoàn tất.
+        - `MISSING_PAPER_DIR` là lỗi toàn vẹn nếu có bất kỳ tuyên bố hoàn tất nào (trạng thái mâu thuẫn).
+        - Mọi vi phạm không phải cảnh báo có mức độ không hợp lệ/không nhận diện được xử lý fail-closed.
+        - Mọi vi phạm khác (gồm `GENERIC` hoặc mã lạ) đều fail-closed.
         """
         if self.status == "corrupted":
             return True
@@ -292,7 +290,7 @@ class PaperIntegrityResult:
 
 @dataclass
 class CohortIntegrityReport:
-    """Aggregated integrity report across an entire cohort or set of papers."""
+    """Báo cáo toàn vẹn tổng hợp trên toàn bộ một cohort hoặc tập bài."""
     cohort_number: Optional[int]
     total_candidates: int
     valid_count: int

@@ -1,6 +1,6 @@
-"""Durable, scoped observations for separate Colab pipeline stages.
+"""Quan sát bền vững theo phạm vi cho các chặng pipeline Colab tách biệt.
 
-Observations describe measured intervals, not a complete benchmark by themselves.
+Bản thân các quan sát mô tả những khoảng đã đo, không tự cấu thành một benchmark hoàn chỉnh.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from src.m1.storage.corpus import _atomic_json
 
 
 class SessionBudget:
-    """Soft wall-clock budget checked between papers, never during a request."""
+    """Hạn mức thời gian mềm kiểm tra giữa các bài, không bao giờ ngắt giữa một request."""
 
     def __init__(self, seconds: float = 10 * 60 * 60, *, clock=time.monotonic):
         if (isinstance(seconds, bool) or not isinstance(seconds, (int, float))
@@ -68,7 +68,7 @@ def start_session_envelope(sessions_root: str | Path, session_id: str, stage: st
 
 
 def annotate_session_envelope(path: str | Path, **metadata: Any) -> None:
-    """Attach campaign identity without replacing the original start boundary."""
+    """Gắn định danh chiến dịch mà không thay đổi mốc bắt đầu ban đầu."""
     path = Path(path)
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
@@ -82,7 +82,7 @@ def annotate_session_envelope(path: str | Path, **metadata: Any) -> None:
 
 def finish_session_envelope(path: str | Path, *, started_monotonic: float,
                             clock=time.perf_counter) -> dict:
-    """Close a measured session envelope; duration includes all in-session waits."""
+    """Đóng phong bì phiên đã đo; thời lượng bao gồm mọi khoảng chờ trong phiên."""
     path = Path(path)
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
@@ -102,10 +102,10 @@ def finish_session_envelope(path: str | Path, *, started_monotonic: float,
 
 def observe_stage(runner: Any, stage: str, cohort: int, operation: Callable[[], Any], *,
                   session_id: str, configuration: dict | None = None) -> Any:
-    """Measure an invocation and persist its evidence, including on exceptions.
+    """Đo một lời gọi và lưu bền vững bằng chứng, kể cả khi phát sinh ngoại lệ.
 
-    Values in configuration must never contain credentials. The interval excludes
-    setup and evidence writes; session gaps and unobserved prior work are unknown.
+    Giá trị trong `configuration` không bao giờ được chứa credential. Khoảng đo loại trừ
+    khâu thiết lập và ghi bằng chứng; khoảng nghỉ giữa phiên và phần việc trước đó chưa quan sát là không xác định.
     """
     roots = [runner.corpus_dir]
     candidates = [runner.scratch_dir]
@@ -193,10 +193,10 @@ def observe_stage(runner: Any, stage: str, cohort: int, operation: Callable[[], 
 
 
 def summarize_observations(records: list[dict]) -> dict:
-    """Summarize nonoverlapping observations without claiming end-to-end coverage.
+    """Tổng hợp các quan sát không chồng lấp mà không khẳng định độ phủ đầu-cuối.
 
-    Intervals with missing ends, repeated IDs or overlapping clocks cannot be
-    combined safely. Time between sessions and unobserved work remain unknown.
+    Các khoảng thiếu mốc kết thúc, trùng ID hoặc chồng lấp thời gian không thể cộng gộp an toàn.
+    Thời gian giữa các phiên và công việc chưa quan sát vẫn là không xác định.
     """
     from datetime import datetime
     import math
@@ -231,7 +231,7 @@ def summarize_observations(records: list[dict]) -> dict:
 
 
 def summarize_discovery_timings(records: list[dict], expected_ids: list[str] | None) -> dict:
-    """Summarize arXiv discovery, retry waits and Kaggle preparation."""
+    """Tổng hợp thời gian discovery arXiv, chờ retry và chuẩn bị Kaggle."""
     import math
 
     total, arxiv_total, kaggle_total, retry_wait_total = 0.0, 0.0, 0.0, 0.0
@@ -395,11 +395,10 @@ def summarize_discovery_timings(records: list[dict], expected_ids: list[str] | N
 
 
 def summarize_paper_timings(records: list[dict], found_ids: list[str] | None) -> dict:
-    """Combine source, discovery retry waits and S2 for the requested ID population.
+    """Kết hợp thời gian tải source, chờ retry discovery và S2 cho tập ID yêu cầu.
 
-    ``found_ids`` is retained as the parameter name for compatibility. Callers may
-    pass discovered papers for a diagnostic average or all assigned IDs for the
-    benchmark denominator.
+    Giữ tên tham số `found_ids` để tương thích ngược. Bên gọi có thể truyền các bài
+    đã tìm thấy để tính trung bình chẩn đoán hoặc toàn bộ ID được giao làm mẫu số benchmark.
     """
     import math
 
@@ -507,10 +506,10 @@ def summarize_paper_timings(records: list[dict], found_ids: list[str] | None) ->
 
 def summarize_workflow(records: list[dict], required: list[tuple[str, int]], *,
                        session_envelopes: list[dict] | None = None) -> dict:
-    """Summarize explicitly enumerated operation intervals without inventing data.
+    """Tổng hợp các khoảng thao tác liệt kê tường minh mà không bịa dữ liệu.
 
-    Each required stage/cohort must have at least one completed observation;
-    recorded repeats count toward active wall time. Session gaps are excluded.
+    Mỗi chặng/cohort bắt buộc phải có ít nhất một quan sát hoàn tất; các lần chạy lại
+    đã ghi nhận được tính vào tổng thời gian hoạt động, loại trừ khoảng nghỉ giữa phiên.
     """
     timing = summarize_observations(records)
 
@@ -671,7 +670,7 @@ def summarize_workflow(records: list[dict], required: list[tuple[str, int]], *,
 
 
 def compare_workflows(left: dict, right: dict) -> dict:
-    """Compare complete campaign wall envelopes only when scope fingerprints match."""
+    """Chỉ so sánh phong bì wall time chiến dịch đầy đủ khi fingerprint phạm vi trùng khớp."""
     reasons = []
     for field in ('selection_fingerprint', 'data_signature', 'environment_fingerprint',
                   'starting_state_fingerprint', 'measurement_protocol'):
@@ -692,7 +691,7 @@ def compare_workflows(left: dict, right: dict) -> dict:
 def aggregate_group_observations(records: list[dict], *, members: list[str],
                                  cohorts_by_member: dict[str, list[int]],
                                  session_envelopes: list[dict] | None = None) -> dict:
-    """Aggregate source/S2/audit intervals for the new sequential M1 workflow."""
+    """Tổng hợp các khoảng thời gian source/S2/audit cho luồng M1 tuần tự mới."""
     required = []
     for member in members:
         for cohort in cohorts_by_member[member]:
@@ -786,10 +785,10 @@ def aggregate_group_observations(records: list[dict], *, members: list[str],
 
 
 def fingerprint_complete_corpus(store: Any, pairs: list[tuple[str, str]]) -> str | None:
-    """Hash comparable M1-complete papers and integrity-verified not-found IDs.
+    """Băm tập bài đạt M1 hoàn tất và ID `not_found` đã kiểm chứng toàn vẹn để so sánh.
 
-    Unknown, incomplete or invalid papers return None so different or partial
-    coverage cannot accidentally qualify for a performance comparison.
+    Bài chưa rõ, chưa đủ hoặc không hợp lệ khiến hàm trả `None` để tránh so sánh hiệu năng
+    trên hai độ phủ khác nhau hoặc chưa đầy đủ.
     """
     import hashlib
     from src.m1.validation.paper import audit_paper_integrity

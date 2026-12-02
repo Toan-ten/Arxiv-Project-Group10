@@ -10,10 +10,10 @@ from src.m1.arxiv.kaggle.dates import _parse_iso_date
 
 def apply_verified_history(store, mssv: str, arxiv_id: str, candidate: dict,
                            provenance: dict) -> bool:
-    """Apply candidate dates only to a freshly arXiv-confirmed, matching paper.
+    """Chỉ áp ngày ứng viên lên bài vừa được arXiv xác nhận và khớp dữ liệu.
 
-    The caller must supply freshly validated arXiv discovery; this function
-    checks existing metadata for consistency before changing anything.
+    Bên gọi phải cung cấp kết quả discovery arXiv vừa kiểm định; hàm kiểm tra tính
+    nhất quán với metadata hiện có trước khi thay đổi bất cứ gì.
     """
     from src.m1.arxiv import history as arxiv_history
     if provenance.get('provenance_policy') != 'm1-kaggle-reconcile-v2':
