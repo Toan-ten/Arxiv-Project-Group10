@@ -435,3 +435,27 @@ def test_working_cli_and_output_guard(working_campaign, tmp_path):
     assert stats.main(args + ['--out-dir', str(tmp_path / 'out')]) == 1
     with pytest.raises(SystemExit):
         stats.main(args + ['--out-dir', str(wr / 'out')])
+
+
+def test_excluded_ids_removed_from_counts_and_denominator(working_campaign):
+    root, wr, _, runtime = working_campaign
+    base, _ = stats.build_statistics(root, {'24120010': (wr, runtime)})
+    member = base['members']['24120010']
+    papers = member['counts']['papers']
+    assigned = member['assigned_positions']
+    rp = next((wr / 'reports').glob('*.json'))
+    victim = sorted(stats._json(rp)['papers'])[0]
+    summary, rows = stats.build_statistics(
+        root, {'24120010': (wr, runtime)}, {'24120010': {victim: 'lý do thử'}})
+    member = summary['members']['24120010']
+    assert member['excluded_ids'] == {victim: 'lý do thử'}
+    assert member['assigned_positions'] == assigned
+    assert member['evaluated_positions'] == assigned - 1
+    assert member['metrics']['crawl_success_assigned']['denominator'] == assigned - 1
+    assert member['counts']['papers'] in {papers, papers - 1}
+
+
+def test_excluded_id_outside_assignment_rejected(working_campaign):
+    root, wr, _, runtime = working_campaign
+    with pytest.raises(ValueError):
+        stats.build_statistics(root, {'24120010': (wr, runtime)}, {'24120010': {'9999.99999': 'x'}})
