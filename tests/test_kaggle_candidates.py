@@ -180,7 +180,24 @@ def test_missing_kaggle_token_is_rejected_before_cache_access(tmp_path):
 
 
 class TestCandidatesPipeline(HistoryIntegrationTests):
-    def test_legacy_kaggle_history_is_readable_but_not_trusted_by_new_m1_policy(self):
+    def kaggle_env(self, name, dates=('2025-02-12', '2025-02-12')):
+        """Snapshot/index Kaggle thật theo m1-kaggle-reconcile-v2, như pha arXiv chuẩn bị."""
+        snapshot = self.root.parent / f'{name}-snapshot.json'
+        snapshot.write_text(json.dumps(record(PAIR[1], dates)) + '\n', encoding='utf-8')
+        index_path = self.root.parent / f'{name}-index.json'
+        built = build_candidate_index(snapshot, [PAIR], index_path)
+        return {
+            'M1_KAGGLE_CANDIDATE_INDEX': str(index_path),
+            'M1_KAGGLE_SNAPSHOT_PATH': str(snapshot),
+            'M1_KAGGLE_SNAPSHOT_SHA256': built['snapshot_sha256'],
+            'M1_KAGGLE_INDEX_SHA256': file_sha256(index_path),
+            'M1_KAGGLE_POLICY_VERSION': 'm1-kaggle-reconcile-v2',
+            'M1_KAGGLE_EVIDENCE_ROOT': str(self.root.parent / f'{name}-evidence'),
+            'M1_KAGGLE_CHECKPOINT_ROOT': str(self.root.parent / f'{name}-checkpoints'),
+            'M1_KAGGLE_EVIDENCE_SESSION': f'{name}-session',
+        }
+
+    def test_kaggle_history_without_current_policy_is_not_trusted(self):
         from src import arxiv_history
         self.success(n=2, history=False)
         self.run_pipeline(revision_history=False)
@@ -196,37 +213,29 @@ class TestCandidatesPipeline(HistoryIntegrationTests):
         }
         path.write_text(json.dumps(metadata), encoding='utf-8')
         loaded = self.store().read_metadata(*PAIR)
-        self.assertTrue(arxiv_history._cached(loaded))
-        with patch.dict('os.environ', {'M1_KAGGLE_POLICY_VERSION': 'm1-kaggle-reconcile-v2'}):
-            self.assertFalse(arxiv_history._cached(loaded))
+        # Lịch sử Kaggle không ghi theo m1-kaggle-reconcile-v2 không còn được đọc như bằng chứng.
+        self.assertFalse(arxiv_history._cached(loaded))
 
     def test_fresh_arxiv_matching_kaggle_candidate_supplies_history(self):
         self.success(n=2, history=False)
-        index={'status':'complete','snapshot_sha256':'a'*64, 'snapshot_time':'unknown',
-               'dataset':'Cornell-University/arxiv',
-               'candidates':{PAIR[1]:{'version_ids':[PAIR[1]+'v1',PAIR[1]+'v2'],
-                                        'dates':['2025-02-12','2025-02-12']}}}
-        path=self.root.parent/'index.json'; path.write_text(json.dumps(index))
-        with patch.dict('os.environ', {'M1_KAGGLE_CANDIDATE_INDEX':str(path)}):
+        env=self.kaggle_env('fresh')
+        with patch.dict('os.environ', env):
             paper=self.run_pipeline()['papers'][0]
+        self.assertEqual(paper['discovery']['kaggle_comparison'], 'match')
         self.assertEqual(paper['revision_history']['provider'],'kaggle_snapshot')
         self.assertEqual(paper['revision_history']['status'],'complete')
         self.assertEqual(len(self.requests),3)
         self.assertEqual(self.store().read_metadata(*PAIR)['revised_dates'], ['2025-02-12'])
 
     def test_withdrawn_source_404_uses_matching_kaggle_dates_after_page_verification(self):
-        index={'status':'complete','snapshot_sha256':'a'*64, 'snapshot_time':'unknown',
-               'dataset':'Cornell-University/arxiv',
-               'candidates':{PAIR[1]:{'version_ids':[PAIR[1]+'v1',PAIR[1]+'v2'],
-                                        'dates':['2025-02-12','2025-02-12']}}}
-        path=self.root.parent/'index-withdrawn.json'; path.write_text(json.dumps(index))
+        env=self.kaggle_env('withdrawn')
         self.outcomes.extend([
             fx.xml_response(PAIR[1], 2), fx.Response(fx.TEX), fx.http_error(404),
             fx.Response(
                 (f'<html>arXiv:{PAIR[1]}v2 This paper has been withdrawn by the author.'
                  f'</html>').encode(), 'text/html'),
         ])
-        with patch.dict('os.environ', {'M1_KAGGLE_CANDIDATE_INDEX':str(path)}):
+        with patch.dict('os.environ', env):
             paper=self.run_pipeline()['papers'][0]
         meta=self.store().read_metadata(*PAIR)
         self.assertEqual(paper['source']['v2']['status'], 'withdrawn_version')
@@ -235,16 +244,12 @@ class TestCandidatesPipeline(HistoryIntegrationTests):
         self.assertEqual(meta['revised_dates'], ['2025-02-12'])
 
     def test_resume_rechecks_saved_404_and_completes_history_from_matching_candidate(self):
-        index={'status':'complete','snapshot_sha256':'b'*64, 'snapshot_time':'unknown',
-               'dataset':'Cornell-University/arxiv',
-               'candidates':{PAIR[1]:{'version_ids':[PAIR[1]+'v1',PAIR[1]+'v2'],
-                                        'dates':['2025-02-12','2025-02-12']}}}
-        path=self.root.parent/'index-resume.json'; path.write_text(json.dumps(index))
+        env=self.kaggle_env('resume')
         self.outcomes.extend([
             fx.xml_response(PAIR[1], 2), fx.Response(fx.TEX), fx.http_error(404),
             fx.Response(f'<html>arXiv:{PAIR[1]}v2</html>'.encode(), 'text/html'),
         ])
-        with patch.dict('os.environ', {'M1_KAGGLE_CANDIDATE_INDEX':str(path)}):
+        with patch.dict('os.environ', env):
             first=self.run_pipeline()['papers'][0]
         self.assertEqual(first['source']['v2']['status'], 'http_error')
         metadata_path = self.paper_path() / 'metadata.json'
@@ -258,7 +263,7 @@ class TestCandidatesPipeline(HistoryIntegrationTests):
                 (f'<html>arXiv:{PAIR[1]}v2 This paper has been withdrawn by the author.'
                  f'</html>').encode(), 'text/html'),
         ])
-        with patch.dict('os.environ', {'M1_KAGGLE_CANDIDATE_INDEX':str(path)}):
+        with patch.dict('os.environ', env):
             resumed=self.run_pipeline()['papers'][0]
         self.assertEqual(resumed['source']['v2']['status'], 'withdrawn_version')
         self.assertEqual(resumed['revision_history']['provider'], 'kaggle_snapshot')
@@ -266,13 +271,10 @@ class TestCandidatesPipeline(HistoryIntegrationTests):
 
     def test_stale_candidate_cannot_skip_version_queries(self):
         self.success(n=3)
-        index={'status':'complete','snapshot_sha256':'a'*64, 'snapshot_time':'unknown',
-               'dataset':'Cornell-University/arxiv',
-               'candidates':{PAIR[1]:{'version_ids':[PAIR[1]+'v1',PAIR[1]+'v2'],
-                                        'dates':['2025-02-12','2025-02-12']}}}
-        path=self.root.parent/'index.json'; path.write_text(json.dumps(index))
-        with patch.dict('os.environ', {'M1_KAGGLE_CANDIDATE_INDEX':str(path)}):
+        env=self.kaggle_env('stale')  # Kaggle có 2 phiên bản, arXiv có 3.
+        with patch.dict('os.environ', env):
             paper=self.run_pipeline()['papers'][0]
+        self.assertEqual(paper['discovery']['kaggle_comparison'], 'discrepancy')
         self.assertEqual(paper['revision_history']['provider'], 'arxiv_atom_versioned')
         self.assertEqual(len(self.requests), 7)
 

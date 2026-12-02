@@ -6,7 +6,6 @@ only for an existing, resolved checkpoint, with one corpus writer at a time.
 import copy
 from datetime import datetime, timezone
 import math
-import os
 import re
 from urllib.parse import parse_qs, urlencode, urlsplit
 import xml.etree.ElementTree as ET
@@ -147,28 +146,10 @@ def _cached(metadata):
              "unknown history provenance requires audit")
     _instant(history.get("retrieved_at"))
     if provider == "kaggle_snapshot":
-        # Điểm khôi phục Kaggle cũ có snapshot_time="unknown" và không có
-        # mã kiểm tra chỉ mục. Vẫn đọc được dữ liệu này nhưng không xem là bằng chứng
-        # theo chính sách đối chiếu bản chụp; bên gọi sẽ truy vấn arXiv.
-        strict_policy = os.environ.get("M1_KAGGLE_POLICY_VERSION") == "m1-kaggle-reconcile-v2"
-        if history.get("provenance_policy") != "m1-kaggle-reconcile-v2" and strict_policy:
-            return False
+        # Chỉ chấp nhận lịch sử Kaggle ghi theo m1-kaggle-reconcile-v2; bản ghi
+        # chính sách khác không là bằng chứng, bên gọi sẽ truy vấn arXiv.
         if history.get("provenance_policy") != "m1-kaggle-reconcile-v2":
-            _require(isinstance(history.get("snapshot_sha256"), str)
-                     and re.fullmatch(r"[0-9a-f]{64}", history["snapshot_sha256"]) is not None
-                     and history.get("dataset") == "Cornell-University/arxiv"
-                     and isinstance(history.get("snapshot_time"), str)
-                     and bool(history["snapshot_time"]), "invalid legacy Kaggle history provenance")
-            discovery = (metadata.get("provenance", {}).get("arxiv") or {}).get("snapshot") or {}
-            _require(discovery.get("status") == "found" and discovery.get("http_status") == 200
-                     and discovery.get("version_status") == "resolved"
-                     and discovery.get("version_ids") == [v["versioned_id"] for v in metadata["versions"]],
-                     "legacy Kaggle dates do not match arXiv-confirmed versions")
-            _require(all(v["date_status"] == "verified" for v in metadata["versions"])
-                     and metadata["revised_dates"] is not None
-                     and [v["date"] for v in metadata["versions"][1:]] == metadata["revised_dates"],
-                     "legacy Kaggle history disagreements")
-            return True
+            return False
         _require(isinstance(history.get("snapshot_sha256"), str)
                  and re.fullmatch(r"[0-9a-f]{64}", history["snapshot_sha256"]) is not None
                  and isinstance(history.get("index_sha256"), str)
@@ -246,14 +227,7 @@ def enrich_version_history(store, mssv, arxiv_id, *, timeout=30.0, max_attempts=
     metadata = _checkpoint(store, mssv, arxiv_id)
     if _cached(metadata) or _single_version_cached(metadata):
         return dict(action="cached", status="complete", stopped=False, records=[], error=None)
-    legacy_kaggle_history = (
-        isinstance(metadata.get("provenance", {}).get("version_history"), dict)
-        and metadata["provenance"]["version_history"].get("provider") == "kaggle_snapshot"
-        and metadata["provenance"]["version_history"].get("provenance_policy")
-        != "m1-kaggle-reconcile-v2"
-    )
-    _require(metadata["status"] != "complete" or legacy_kaggle_history,
-             "complete metadata is immutable")
+    _require(metadata["status"] != "complete", "complete metadata is immutable")
     records = []
     for version in metadata["versions"]:
         identifier = version["versioned_id"]

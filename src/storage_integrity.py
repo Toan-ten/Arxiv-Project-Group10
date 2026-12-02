@@ -30,6 +30,3 @@ from src.m1.validation.cohort import (  # noqa: F401
 from src.m1.validation.markdown import (  # noqa: F401
     format_integrity_report_markdown,
 )
-from src.m1.validation.withdrawn import (  # noqa: F401
-    reconcile_withdrawn_version_evidence,
-)

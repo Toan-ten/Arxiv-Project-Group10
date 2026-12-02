@@ -54,7 +54,13 @@ class TestKaggleDiscovery(unittest.TestCase):
             "snapshot": snap["revised_dates"],
         }
         self.store.save_metadata("24120010", "2508.07872", meta)
+        # Không có m1-kaggle-reconcile-v2: không được xem là lịch sử đã xác minh.
+        with self.assertRaisesRegex(StorageError, "unverified revision history"):
+            arxiv_history.paper_row(self.store, "24120010", "2508.07872")
 
+        # Có chính sách nhưng thiếu checksum snapshot/index: bị từ chối là provenance sai.
+        meta["provenance"]["version_history"]["provenance_policy"] = "m1-kaggle-reconcile-v2"
+        self.store.save_metadata("24120010", "2508.07872", meta)
         with self.assertRaisesRegex(StorageError, "Kaggle history provenance"):
             arxiv_history.paper_row(self.store, "24120010", "2508.07872")
 

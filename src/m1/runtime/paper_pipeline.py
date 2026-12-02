@@ -533,9 +533,6 @@ def _run_history(store, paper, options):
                         evidence_ref = paper["discovery"].get("comparison_evidence")
                         if evidence_ref:
                             paper["revision_history"]["comparison_evidence"] = evidence_ref
-                elif valid_index and candidate:
-                    from src.kaggle_candidates import apply_verified_history
-                    apply_verified_history(store, mssv, identifier, candidate, index)
             except (OSError, ValueError, KeyError, TypeError):
                 # Bản chụp hoặc chỉ mục không hợp lệ không bao giờ thay thế lịch sử arXiv.
                 if policy_version:

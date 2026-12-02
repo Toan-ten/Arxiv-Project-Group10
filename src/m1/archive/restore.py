@@ -153,16 +153,14 @@ class CohortRestoreMixin:
         require_handoff: bool = False,
         verify_bbl_artifacts: bool = True,
     ) -> int:
-        """Unpack an existing cohort archive or legacy Drive corpus back to local SSD safely.
+        """Unpack an existing cohort archive back to local SSD safely.
 
         Enables seamless resumption across Colab runtime reconnects in seconds.
-        Migrates verified papers from legacy drive_root / "corpus" and extracts
-        tar archive members without overwriting newer local files.
+        Extracts tar archive members without overwriting newer local files.
         Restricts restoration strictly to the cohort's assigned papers.
-        Returns the count of restored/migrated paper folders.
+        Returns the count of restored paper folders.
         """
         restored = 0
-        legacy_corpus = self.drive_root / "corpus"
         from src.storage import arxiv_id_to_folder_key
         if require_manifest or require_handoff:
             from src.archive_validation import validate_archive_sidecars
@@ -174,28 +172,7 @@ class CohortRestoreMixin:
         valid_pairs = cohort_pairs(number)
         allowed_folders = {arxiv_id_to_folder_key(aid): (mssv, aid) for mssv, aid in valid_pairs}
 
-        # 1. Nếu có, chuyển đổi bố cục corpus Drive cũ.
-        try:
-            is_l, is_d, _ = _inspect_path(legacy_corpus)
-            if not is_l and is_d:
-                for folder_name, (mssv, arxiv_id) in allowed_folders.items():
-                    legacy_folder = legacy_corpus / folder_name
-                    local_folder = self.corpus_dir / folder_name
-                    try:
-                        is_l_f, is_d_f, _ = _inspect_path(legacy_folder)
-                        if not is_l_f and is_d_f:
-                            if self._safe_replace_paper(legacy_folder, local_folder, expected_arxiv_id=arxiv_id):
-                                restored += 1
-                    except RestoreRollbackError:
-                        raise
-                    except Exception:
-                        pass
-        except RestoreRollbackError:
-            raise
-        except Exception:
-            pass
-
-        # 2. Giải nén archive của lô từ Drive mà không ghi đè bài báo cục bộ mới hơn.
+        # Giải nén archive của lô từ Drive mà không ghi đè bài báo cục bộ mới hơn.
         archive_path = self.archives_dir / f"cohort_{number:04d}_corpus.tar.gz"
         try:
             is_link, _, is_f = _inspect_path(archive_path)

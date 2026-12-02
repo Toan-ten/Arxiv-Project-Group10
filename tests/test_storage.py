@@ -433,65 +433,16 @@ class StorageTests(unittest.TestCase):
         manifest["versions"]["v1"].pop("extraction_policy")
         path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    def test_legacy_extraction_policy_failures_are_reopened_once(self):
-        from src.storage import SOURCE_EXTRACTION_POLICY
+    def test_failure_under_older_policy_is_blocked_not_reopened(self):
+        """Không còn mã mở lại theo chính sách cũ: corpus cũ phải chạy lại từ đầu."""
         for status in ("unsupported_source", "size_limit", "unsafe_archive"):
             with self.subTest(status=status):
                 self.setUp()
                 self._legacy_policy_failure(status)
                 plan = self.store.resume(MSSV, ARXIV_ID)
-                self.assertIn("v1", plan["retry"])
-                record = plan["manifest"]["versions"]["v1"]
-                self.assertEqual(record["status"], "pending")
-                self.assertEqual(record["extraction_policy"], SOURCE_EXTRACTION_POLICY)
-                self.assertEqual(record["policy_reopen_history"][0]["previous_status"], status)
-                self.assertEqual(record["policy_reopen_history"][0]["previous_error"]["message"],
-                                 f"{status} fixture")
-                # Thất bại lại dưới chính sách mới thì bị chặn, không lặp vô hạn.
-                self.store.begin_version(MSSV, ARXIV_ID, "v1")
-                self.store.record_source_result(self.result("v1", status, error="again"))
-                self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], status)
-
-    def test_legacy_html_rejection_is_reopened_once(self):
-        from src.storage import HTML_SOURCE_ERROR, HTML_SUBMISSION_POLICY
-        self.discover()
-        self.store.begin_version(MSSV, ARXIV_ID, "v1")
-        self.store.record_source_result(self.result("v1", "invalid_response", error=HTML_SOURCE_ERROR))
-        path = next(self.root.rglob("manifest.json"))
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-        manifest["versions"]["v1"].pop("html_submission_policy")
-        path.write_text(json.dumps(manifest), encoding="utf-8")
-        plan = self.store.resume(MSSV, ARXIV_ID)
-        self.assertIn("v1", plan["retry"])
-        record = plan["manifest"]["versions"]["v1"]
-        self.assertEqual((record["status"], record["html_submission_policy"]),
-                         ("pending", HTML_SUBMISSION_POLICY))
-        self.assertEqual(record["policy_reopen_history"][-1]["previous_error"]["message"],
-                         HTML_SOURCE_ERROR)
-        # Trang lỗi thật bị từ chối lại thì bị chặn, không lặp vô hạn.
-        self.store.begin_version(MSSV, ARXIV_ID, "v1")
-        self.store.record_source_result(self.result("v1", "invalid_response", error=HTML_SOURCE_ERROR))
-        self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "invalid_response")
-
-    def test_legacy_zip_misdetection_is_reopened_once(self):
-        from src.storage import ZIP_MISDETECTION_ERROR, ZIP_SIGNATURE_POLICY
-        self.discover()
-        self.store.begin_version(MSSV, ARXIV_ID, "v1")
-        self.store.record_source_result(self.result("v1", "archive_error", error=ZIP_MISDETECTION_ERROR))
-        path = next(self.root.rglob("manifest.json"))
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-        manifest["versions"]["v1"].pop("zip_signature_policy")
-        path.write_text(json.dumps(manifest), encoding="utf-8")
-        plan = self.store.resume(MSSV, ARXIV_ID)
-        self.assertIn("v1", plan["retry"])
-        record = plan["manifest"]["versions"]["v1"]
-        self.assertEqual((record["status"], record["zip_signature_policy"]), ("pending", ZIP_SIGNATURE_POLICY))
-        self.assertEqual(record["policy_reopen_history"][-1]["previous_error"]["message"],
-                         ZIP_MISDETECTION_ERROR)
-        # Zip hỏng thật bị từ chối lại thì bị chặn, không lặp vô hạn.
-        self.store.begin_version(MSSV, ARXIV_ID, "v1")
-        self.store.record_source_result(self.result("v1", "archive_error", error=ZIP_MISDETECTION_ERROR))
-        self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "archive_error")
+                self.assertEqual(plan["blocked"]["v1"], status)
+                self.assertNotIn("v1", plan["retry"])
+                self.assertNotIn("policy_reopen_history", plan["manifest"]["versions"]["v1"])
 
     def test_other_archive_error_is_not_reopened(self):
         self.discover()

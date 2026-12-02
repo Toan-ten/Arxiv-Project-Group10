@@ -13,10 +13,10 @@ và `git show <commit>` trên lịch sử dẫn tới mốc chốt.
 |---|---|---|
 | `m1-tables-v3` | `f4e9127` | Venue từ journal-ref Kaggle rồi S2; giải mã HTML, loại ArXiv/arXiv.org/CoRR |
 | `m1-validation-v2` | `e232528` | Dùng metadata hiệu lực trong bộ nhớ, liên kết validation/normalization bằng evidence fingerprint |
-| `source-extract-v2` | `e232528` | Giữ tên tệp Windows hợp lệ cho corpus, kiểm tên tệp được giữ, giới hạn giải nén 1 GiB, nhận Plain TeX; mở lại một lần lỗi chính sách cũ |
+| `source-extract-v2` | `e232528` | Giữ tên tệp Windows hợp lệ cho corpus, kiểm tên tệp được giữ, giới hạn giải nén 1 GiB, nhận Plain TeX |
 | `bbl-exception-v1` | `3326330` | Tách BBL thành artifact khi đã có bibliography; thử chuyển đổi cục bộ khi cần, giữ ngoại lệ có bằng chứng |
-| `html-submission-v1` | `3f1362c` | HTML nén gzip là `no_tex_source`; mở lại một lần lỗi HTML cũ |
-| `zip-signature-v1` | `54e13ad` | Nhận ZIP theo chữ ký đầy đủ; mở lại một lần `archive_error` do nhận nhầm ZIP |
+| `html-submission-v1` | `3f1362c` | HTML nén gzip là `no_tex_source` |
+| `zip-signature-v1` | `54e13ad` | Nhận ZIP theo chữ ký đầy đủ |
 | `s2_merged_arxiv_record_v1` | `f081718` | Chấp nhận bản ghi S2 gộp ID khi tiêu đề và họ tác giả khớp |
 | `s2_foreign_arxiv_record_v1` | `3f1362c` | ID arXiv khác, tiêu đề khác hẳn: metadata/references `not_found`, giữ lịch sử cũ |
 | `s2_other_arxiv_record_v1` | `54e13ad` | ID arXiv khác, không đạt alias, tiêu đề gần giống/quá ngắn: `not_found`, không lấy references của bài khác |

@@ -303,35 +303,29 @@ def apply_verified_history(store, mssv: str, arxiv_id: str, candidate: dict,
     checks existing metadata for consistency before changing anything.
     """
     from src import arxiv_history
+    if provenance.get('provenance_policy') != 'm1-kaggle-reconcile-v2':
+        return False
     meta = store.read_metadata(mssv, arxiv_id)
     existing_history = meta['provenance'].get('version_history')
     if meta.get('status') == 'complete' and not (
         isinstance(existing_history, dict)
         and existing_history.get('provider') == 'kaggle_snapshot'
-        and provenance.get('provenance_policy') == 'm1-kaggle-reconcile-v2'
     ):
         return False
-    if existing_history and (
-        existing_history.get('provider') != 'kaggle_snapshot'
-        or provenance.get('provenance_policy') != 'm1-kaggle-reconcile-v2'
-    ):
+    if existing_history and existing_history.get('provider') != 'kaggle_snapshot':
         return False
     versions = meta.get('versions') or []
     ids = [v.get('versioned_id') for v in versions]
     dates = candidate.get('dates') or []
     if ids != candidate.get('version_ids') or len(ids) < 2 or len(dates) != len(ids):
         return False
-    strict_provenance = provenance.get('provenance_policy') == 'm1-kaggle-reconcile-v2'
     if (provenance.get('status') != 'complete'
             or not isinstance(provenance.get('snapshot_sha256'), str)
             or re.fullmatch(r'[0-9a-f]{64}', provenance['snapshot_sha256']) is None
             or provenance.get('dataset') != 'Cornell-University/arxiv'
-            or (strict_provenance and (
-                provenance.get('comparison_precision') != 'calendar_day_utc'
-                or not isinstance(provenance.get('index_sha256'), str)
-                or re.fullmatch(r'[0-9a-f]{64}', provenance['index_sha256']) is None))
-            or (strict_provenance and provenance.get('provenance_policy') != 'm1-kaggle-reconcile-v2')
-            or (not strict_provenance and not isinstance(provenance.get('snapshot_time'), str))):
+            or provenance.get('comparison_precision') != 'calendar_day_utc'
+            or not isinstance(provenance.get('index_sha256'), str)
+            or re.fullmatch(r'[0-9a-f]{64}', provenance['index_sha256']) is None):
         return False
     if not all(_parse_iso_date(d) == d for d in dates) or dates != sorted(dates):
         return False
@@ -363,15 +357,12 @@ def apply_verified_history(store, mssv: str, arxiv_id: str, candidate: dict,
         retrieved_at=datetime.now(timezone.utc).isoformat(), snapshot=history_dates,
         snapshot_sha256=provenance['snapshot_sha256'], dataset=provenance['dataset'],
         snapshot_time=provenance.get('snapshot_time', 'unknown'),
-        source_record=candidate)
-    if strict_provenance:
-        meta['provenance']['version_history'].update(
-            downloaded_at=provenance.get('downloaded_at'),
-            provider_updated_at=provenance.get('provider_updated_at'),
-            index_sha256=provenance['index_sha256'],
-            comparison_precision='calendar_day_utc',
-            provenance_policy='m1-kaggle-reconcile-v2',
-        )
+        source_record=candidate,
+        downloaded_at=provenance.get('downloaded_at'),
+        provider_updated_at=provenance.get('provider_updated_at'),
+        index_sha256=provenance['index_sha256'],
+        comparison_precision='calendar_day_utc',
+        provenance_policy='m1-kaggle-reconcile-v2')
     if not complete_metadata:
         meta['missing_fields'] = [f for f in meta['missing_fields'] if f != 'version_history']
     store.save_metadata(mssv, arxiv_id, meta)

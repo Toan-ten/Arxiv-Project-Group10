@@ -372,8 +372,8 @@ class TestFastProduction(unittest.TestCase):
         runner.restore_cohort(1)
         self.assertEqual((paper_dir / "v1/main.tex").read_text(encoding="utf-8"), "NEW_CONTENT")
 
-    def test_config_change_never_deletes_existing_batch_logs_and_migrates_legacy_drive_corpus(self):
-        # Create legacy Drive corpus paper and existing batch log
+    def test_config_change_never_deletes_existing_batch_logs_and_ignores_legacy_drive_corpus(self):
+        # Bố cục Drive cũ (<drive>/corpus) không còn được đọc; corpus cũ phải chạy lại.
         legacy_paper = self.drive_root / "corpus" / "2508-07872"
         legacy_paper.mkdir(parents=True, exist_ok=True)
         (legacy_paper / "manifest.json").write_text('{"status": "complete"}', encoding="utf-8")
@@ -387,10 +387,10 @@ class TestFastProduction(unittest.TestCase):
             '{"definition": {"max_attempts": 1, "revision_history": false}}', encoding="utf-8"
         )
 
-        # Restoring cohort 1 migrates legacy Drive corpus to local SSD
         restored = runner.restore_cohort(1)
-        self.assertGreaterEqual(restored, 1)
-        self.assertTrue((runner.corpus_dir / "2508-07872" / "manifest.json").exists())
+        self.assertEqual(restored, 0)
+        self.assertFalse((runner.corpus_dir / "2508-07872").exists())
+        self.assertTrue((legacy_paper / "manifest.json").exists())
 
         # Changing runner retry_429/max_attempts must NEVER delete old_log_dir/attempt1.json
         runner_retry = FastProductionRunner(self.local_root, self.drive_root, retry_429=True)

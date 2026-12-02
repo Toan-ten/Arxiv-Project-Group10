@@ -26,11 +26,8 @@ from src.m1.storage.contract import (  # noqa: F401
     VERSION_STATES,
     RETRYABLE,
     SOURCE_EXTRACTION_POLICY,
-    POLICY_REOPENABLE,
     HTML_SUBMISSION_POLICY,
-    HTML_SOURCE_ERROR,
     ZIP_SIGNATURE_POLICY,
-    ZIP_MISDETECTION_ERROR,
     PAPER_STATES,
     StorageError,
     IntegrityError,
@@ -951,76 +948,6 @@ class CorpusStorage:
                 and not destination.exists()
             ):
                 plan["verify_withdrawal"].append(name)
-                continue
-
-            if (
-                record["status"] in POLICY_REOPENABLE
-                and record.get("extraction_policy") != SOURCE_EXTRACTION_POLICY
-                and not destination.exists() and not destination.is_symlink()
-                and not record.get("files") and not record.get("file_checksums")
-            ):
-                # Lỗi do chính sách trích xuất cũ (tên Windows, ảnh bị lọc có tên
-                # lạ, giới hạn giải nén 200 MiB, Plain TeX một tệp) được thử lại
-                # đúng một lần dưới chính sách mới; lỗi cũ giữ trong lịch sử.
-                history = record.get("policy_reopen_history")
-                if not isinstance(history, list):
-                    history = []
-                history.append({
-                    "previous_status": record["status"],
-                    "previous_error": record.get("error"),
-                    "previous_policy": record.get("extraction_policy"),
-                    "policy": SOURCE_EXTRACTION_POLICY,
-                    "reopened_at": _now(),
-                })
-                record.update(status="pending", error=None, policy_reopen_history=history,
-                              extraction_policy=SOURCE_EXTRACTION_POLICY)
-                plan["retry"].append(name)
-                continue
-            error = record.get("error")
-            message = error.get("message") if isinstance(error, dict) else error
-            if (
-                record["status"] == "invalid_response" and message == HTML_SOURCE_ERROR
-                and record.get("html_submission_policy") != HTML_SUBMISSION_POLICY
-                and not destination.exists() and not destination.is_symlink()
-                and not record.get("files") and not record.get("file_checksums")
-            ):
-                # Có thể là bài nộp HTML nén gzip bị chính sách cũ từ chối; thử lại
-                # một lần, lỗi cũ giữ trong lịch sử.
-                history = record.get("policy_reopen_history")
-                if not isinstance(history, list):
-                    history = []
-                history.append({
-                    "previous_status": record["status"],
-                    "previous_error": error,
-                    "previous_policy": record.get("html_submission_policy"),
-                    "policy": HTML_SUBMISSION_POLICY,
-                    "reopened_at": _now(),
-                })
-                record.update(status="pending", error=None, policy_reopen_history=history,
-                              html_submission_policy=HTML_SUBMISSION_POLICY)
-                plan["retry"].append(name)
-                continue
-            if (
-                record["status"] == "archive_error" and message == ZIP_MISDETECTION_ERROR
-                and record.get("zip_signature_policy") != ZIP_SIGNATURE_POLICY
-                and not destination.exists() and not destination.is_symlink()
-                and not record.get("files") and not record.get("file_checksums")
-            ):
-                # Có thể là tar bị nhận nhầm là zip theo hai byte ``PK``; thử lại một
-                # lần với chữ ký zip đầy đủ, lỗi cũ giữ trong lịch sử.
-                history = record.get("policy_reopen_history")
-                if not isinstance(history, list):
-                    history = []
-                history.append({
-                    "previous_status": record["status"],
-                    "previous_error": error,
-                    "previous_policy": record.get("zip_signature_policy"),
-                    "policy": ZIP_SIGNATURE_POLICY,
-                    "reopened_at": _now(),
-                })
-                record.update(status="pending", error=None, policy_reopen_history=history,
-                              zip_signature_policy=ZIP_SIGNATURE_POLICY)
-                plan["retry"].append(name)
                 continue
             if record["status"] in RETRYABLE and not destination.exists():
                 plan["retry"].append(name)

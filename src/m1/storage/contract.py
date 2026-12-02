@@ -32,18 +32,11 @@ RETRYABLE = {
     "pending", "interrupted", "timeout", "dns_error", "connection_error",
     "rate_limited", "server_error", "transient_error",
 }
-# Phiên bản chính sách trích xuất source. Lỗi trong POLICY_REOPENABLE được ghi
-# dưới chính sách cũ sẽ được ``resume`` mở lại một lần (xem docs/contracts).
+# Chính sách xử lý source được ghi vào từng bản ghi phiên bản làm xuất xứ.
+# Bản ghi lỗi dưới chính sách khác không được tự mở lại: corpus cũ phải chạy lại.
 SOURCE_EXTRACTION_POLICY = "source-extract-v2"
-POLICY_REOPENABLE = {"unsupported_source", "size_limit", "unsafe_archive"}
-# Bài nộp dạng HTML nén gzip từng bị ghi ``invalid_response``; ``resume`` mở lại
-# đúng một lần các phiên bản đó dưới quy tắc ``html-submission-v1``.
 HTML_SUBMISSION_POLICY = "html-submission-v1"
-HTML_SOURCE_ERROR = "Received HTML/XML instead of source"
-# Tar có tệp đầu tên bắt đầu bằng ``PK`` từng bị nhận nhầm là zip và ghi
-# ``archive_error``; ``resume`` mở lại đúng một lần dưới quy tắc ``zip-signature-v1``.
 ZIP_SIGNATURE_POLICY = "zip-signature-v1"
-ZIP_MISDETECTION_ERROR = "File is not a zip file"
 PAPER_STATES = {
     "not_attempted", "in_progress", "partial", "failed", "interrupted",
     "not_found", "complete", "complete_with_no_tex", "complete_with_withdrawn",
