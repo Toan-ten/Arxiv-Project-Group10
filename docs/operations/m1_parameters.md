@@ -68,7 +68,7 @@ trong cap 500; 10 MB là **10.000.000 byte**, khác 10 MiB.
 
 ### Pacing arXiv tính sau khi tải xong
 
-[`_request_arxiv`](../../src/arxiv_client.py#L307) giữ `_request_lock` trong cả vòng
+[`_request_arxiv`](../../src/m1/arxiv/client.py#L307) giữ `_request_lock` trong cả vòng
 request. Dòng 351 mở response, dòng 364 gọi `read_response(response)` trong context
 response. Khi callback đọc body xong và context đã đóng, khối `finally` dòng
 385–388 lại đặt:
@@ -263,7 +263,7 @@ Extracted/kept/removed của bản này đều `null`; danh sách ngoại lệ t
 dưới cap: extraction thất bại có thể không trả metrics.
 
 Guard byte/member chỉ từ chối khi **vượt**, bằng ngưỡng vẫn được nhận
-([arxiv_source.py:78–80](../../src/arxiv_source.py#L78)). E5 không đo RSS cực đại
+([arxiv_source.py:78–80](../../src/m1/arxiv/source.py#L78)). E5 không đo RSS cực đại
 khi giải nén, không thử archive độc hại và không chứng minh 1 GiB/10000 là ngưỡng
 tối ưu. Hướng dẫn `docs/guides/arxiv_source.md` đã ghi cap 1 GiB,
 khớp runtime tại `arxiv_source.py:21`.
@@ -294,16 +294,16 @@ Cờ hiệu lực và toàn bộ vị trí phụ nằm trong [CSV đầy đủ](
 | notebook.run_m1_arxiv_member.auto_resume_429 | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:142](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L142) | False | True | bool | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | cell 5, dòng code 11; đối chiếu cả override cùng tên trong API. Hồ sơ auto-resume arXiv: True; tối đa 1 lần/cohort, 2 lần/phiên; cooldown U(300,600) s, max với Retry-After; admission cần cooldown+300+30 s. Các dòng con và wrapper ở P thuộc cùng hồ sơ. |
 | notebook.run_m1_s2_member.reference_strategy | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:186](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L186) | "paginated" | 'batch_m1' | chiến lược | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E2 | cell 7, dòng code 11; đối chiếu cả override cùng tên trong API. Notebook ghi đè default paginated thành batch_m1; hồ sơ so sánh batch_m1/paginated phải giữ identity, complete, tập ID và pacing có key. |
 | notebook.run_m1_s2_member.auto_resume_429 | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:187](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L187) | False | True | bool | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | cell 7, dòng code 12; đối chiếu cả override cùng tên trong API. Hồ sơ auto-resume S2: True; tối đa 1 lần/cohort, 2 lần/phiên; cooldown U(300,600) s, max với Retry-After; admission cần cooldown+600+30 s. Đếm riêng theo pha/phiên; các dòng con và wrapper ở P thuộc cùng hồ sơ. |
-| arxiv.MIN_INTERVAL | [src/arxiv_client.py:27](../../src/arxiv_client.py#L27) | 3.0 | 3.0 | giây sau response | A | request/crawling.md:36; Q&A chung câu cuối | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu |  | Một khóa dùng chung cho Atom/source/history/Range trong process. |
-| arxiv.concurrent_connections | [src/arxiv_client.py:40](../../src/arxiv_client.py#L40) | 1 | 1 | kết nối/process | A | request/crawling.md:36; Q&A 22 | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu |  | Lock bao quanh cả read_response; không tạo 10 worker mạng. |
-| arxiv_client.golden_ratio_backoff_policy.base_seconds | [src/arxiv_client.py:125](../../src/arxiv_client.py#L125) | 8.0 | 8.0 | giây | C | src/arxiv_client.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | Hồ sơ backoff arXiv: base 8 s, cap 60 s, budget 300 s/lượt run_cohort, attempts 6; min(8*PHI**(k-1),60)+U(0,1), max với Retry-After. Cap/budget/PHI/jitter và các tầng truyền tiếp ghi riêng ở P; không tính thành nhiều thí nghiệm độc lập. fast_production.py:816,837–841. |
-| source.MAX_DOWNLOAD_BYTES | [src/arxiv_source.py:18](../../src/arxiv_source.py#L18) | 104857600 (100 MiB) | 104857600 | byte/version | B | src/arxiv_source.py:323; E5 archive_bytes | Đã có E5 trên 24259 số đo archive; max97956212 <104857600; chưa chứng minh tối ưu | E5 | Kiểm Content-Length và streaming; > mới từ chối, = vẫn được nhận. |
-| source.MAX_UNPACKED_BYTES | [src/arxiv_source.py:21](../../src/arxiv_source.py#L21) | 1073741824 (1 GiB) | 1073741824 | byte/version | B | src/arxiv_source.py:78; E5 extracted_bytes | Đã có E5 trên 24258 số đo extracted; max374295210 <1073741824; thiếu header/padding gzip-tar | E5 | Cả gzip unpacked stream lẫn tổng member; header/padding tar không nằm trong extracted_bytes. |
-| source.MAX_MEMBERS | [src/arxiv_source.py:22](../../src/arxiv_source.py#L22) | 10000 | 10000 | member/archive | B | src/arxiv_source.py:78; E5 source_files_lower_bound | E5 chỉ có cận dưới số file; chưa có bằng chứng số member gồm directory | E5 | TAR/ZIP tính directory; validation chưa có archive_members. |
-| source.KEPT_SUFFIXES | [src/arxiv_source.py:23](../../src/arxiv_source.py#L23) | .tex .bib .bbl | .tex .bib .bbl rồi chính sách BBL | đuôi tệp | B | request/crawling.md; src/bbl_handling.py:330 | E5 có kept_bytes và số file; chưa chứng minh danh sách suffix là tối ưu |  | BBL đủ bằng chứng được tách artifact, không mất nguồn. |
-| source.path_length | [src/arxiv_source.py:52](../../src/arxiv_source.py#L52) | 4096 | 4096 | ký tự/path | B | src/arxiv_source.py:52 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | Chưa có phân phối tên trong E5. |
+| arxiv.MIN_INTERVAL | [src/m1/arxiv/client.py:27](../../src/m1/arxiv/client.py#L27) | 3.0 | 3.0 | giây sau response | A | request/crawling.md:36; Q&A chung câu cuối | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu |  | Một khóa dùng chung cho Atom/source/history/Range trong process. |
+| arxiv.concurrent_connections | [src/m1/arxiv/client.py:40](../../src/m1/arxiv/client.py#L40) | 1 | 1 | kết nối/process | A | request/crawling.md:36; Q&A 22 | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu |  | Lock bao quanh cả read_response; không tạo 10 worker mạng. |
+| arxiv_client.golden_ratio_backoff_policy.base_seconds | [src/m1/arxiv/client.py:125](../../src/m1/arxiv/client.py#L125) | 8.0 | 8.0 | giây | C | src/m1/arxiv/client.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | Hồ sơ backoff arXiv: base 8 s, cap 60 s, budget 300 s/lượt run_cohort, attempts 6; min(8*PHI**(k-1),60)+U(0,1), max với Retry-After. Cap/budget/PHI/jitter và các tầng truyền tiếp ghi riêng ở P; không tính thành nhiều thí nghiệm độc lập. fast_production.py:816,837–841. |
+| source.MAX_DOWNLOAD_BYTES | [src/m1/arxiv/source.py:18](../../src/m1/arxiv/source.py#L18) | 104857600 (100 MiB) | 104857600 | byte/version | B | src/m1/arxiv/source.py:323; E5 archive_bytes | Đã có E5 trên 24259 số đo archive; max97956212 <104857600; chưa chứng minh tối ưu | E5 | Kiểm Content-Length và streaming; > mới từ chối, = vẫn được nhận. |
+| source.MAX_UNPACKED_BYTES | [src/m1/arxiv/source.py:21](../../src/m1/arxiv/source.py#L21) | 1073741824 (1 GiB) | 1073741824 | byte/version | B | src/m1/arxiv/source.py:78; E5 extracted_bytes | Đã có E5 trên 24258 số đo extracted; max374295210 <1073741824; thiếu header/padding gzip-tar | E5 | Cả gzip unpacked stream lẫn tổng member; header/padding tar không nằm trong extracted_bytes. |
+| source.MAX_MEMBERS | [src/m1/arxiv/source.py:22](../../src/m1/arxiv/source.py#L22) | 10000 | 10000 | member/archive | B | src/m1/arxiv/source.py:78; E5 source_files_lower_bound | E5 chỉ có cận dưới số file; chưa có bằng chứng số member gồm directory | E5 | TAR/ZIP tính directory; validation chưa có archive_members. |
+| source.KEPT_SUFFIXES | [src/m1/arxiv/source.py:23](../../src/m1/arxiv/source.py#L23) | .tex .bib .bbl | .tex .bib .bbl rồi chính sách BBL | đuôi tệp | B | request/crawling.md; src/m1/archive/bbl.py:330 | E5 có kept_bytes và số file; chưa chứng minh danh sách suffix là tối ưu |  | BBL đủ bằng chứng được tách artifact, không mất nguồn. |
+| source.path_length | [src/m1/arxiv/source.py:52](../../src/m1/arxiv/source.py#L52) | 4096 | 4096 | ký tự/path | B | src/m1/arxiv/source.py:52 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | Chưa có phân phối tên trong E5. |
 | batch.run_batch.discovery_batch_size | [src/batch.py:218](../../src/batch.py#L218) | 1 | 20 | ID/request | C | src/batch.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | Đại diện lô Atom 20 ID; arxiv_phase.py:541–551 → runner → benchmark_runner → batch → pipeline. API nền mặc định 1 bị ghi đè; cap 20 ở arxiv.batch_ids_cap. Fallback single vẫn chạy khi cần. |
-| bbl.MAX_CONVERSION_BYTES | [src/bbl_handling.py:22](../../src/bbl_handling.py#L22) | 20971520 | 20971520 | byte/BBL | B | src/bbl_handling.py:22 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | E5 chưa ghi size BBL riêng; quá cap giữ nguồn và lý do. |
+| bbl.MAX_CONVERSION_BYTES | [src/m1/archive/bbl.py:22](../../src/m1/archive/bbl.py#L22) | 20971520 | 20971520 | byte/BBL | B | src/m1/archive/bbl.py:22 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | E5 chưa ghi size BBL riêng; quá cap giữ nguồn và lý do. |
 | fast.COHORT_SIZE | [src/m1/runtime/cohort.py:10](../../src/m1/runtime/cohort.py#L10) | 100 | 100 | vị trí ID/cohort | C | src/m1_phase_modules/arxiv_phase.py:546 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | 50 cohort/thành viên theo dải 5000 vị trí; không phải 100 request. Cohort 100 vị trí ID theo phân công; 50 cohort/thành viên khi COHORT_LIMIT=None. |
 | fast_production.FastProductionRunner.__init__.timeout | [src/m1/runtime/cohort_runner.py:38](../../src/m1/runtime/cohort_runner.py#L38) | 30.0 | 30.0 | giây | C | src/fast_production.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | Timeout arXiv 30 s/request được truyền xuyên runner → benchmark → batch → pipeline → client/source/history/Range. S2_DEFAULTS.timeout cũng 30 s/request, áp cho enrichment/metadata/fallback; các dòng ở P giữ vị trí thực thi. Không phải deadline toàn bài/phiên. |
 | s2_phase.S2_DEFAULTS.min_interval | [src/m1_phase_modules/s2_phase.py:48](../../src/m1_phase_modules/s2_phase.py#L48) | 1.0 | 1.0 | giây | A | request/crawling.md:217; 1 req/s có key | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu |  | Luật S2 có key 1 req/s, tính sau response hoàn tất; _s2_request_scope truyền max_requests_per_window=None. Bắt buộc SEMANTIC_SCHOLAR_API_KEY; không áp cửa sổ không key 100/300. |
@@ -347,14 +347,14 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | Tệp | SHA-256 |
 | --- | --- |
 | `src/__init__.py` | `923b1d682f7156e7c758ff9837ea0e156014f24ddbc069004016c73bcdffda16` |
-| `src/archive_validation.py` | `1f722b53ae251a4de2d375e7ce947c50a1850969061e59f00a929d1219cf5a5c` |
-| `src/arxiv_client.py` | `c4222b0fbe47cdbd608cf0b49b32eb4956655d0bfd4791de975a59e2e714faa3` |
-| `src/arxiv_discovery.py` | `248e2467adb11aae58994350c41092d2105c8ce57df2e0cecb198ce332c7dcc0` |
-| `src/arxiv_history.py` | `ce08af0fb2a1fead8850dc124fb6438162073993f2da095b054bb40d5efb744f` |
-| `src/arxiv_source.py` | `af1a0d07e4f7ccd7309b18dbc0e87a203e7839fb24e106cb7767cd9001e41224` |
-| `src/arxiv_version_page.py` | `3354a8589cdbe25a9619583a79d462cd7285e73a1b7f0b50ef77f92805cfd835` |
+| `src/archive_validation.py` | `df724d659330771c9739316f6c3d41d49922c8261ca220974cd603c1d7b7f559` |
+| `src/arxiv_client.py` | `589b2fa0ff4d0ae579bd5c7836678aaaf0b0264ed2aa6051d269fba4ddc1ec2d` |
+| `src/arxiv_discovery.py` | `7c9a6cdbdd0e03495d790c809803fae44c50a6c57bc7ad69ec677b16b787c851` |
+| `src/arxiv_history.py` | `eed8cce64054605810da68077e07c612d5badebb6842b8f2861f2433d8a9fcba` |
+| `src/arxiv_source.py` | `73e968a51658e196d3a2aca739373a751febc64fa5b41daa93f9ad93d2911c2e` |
+| `src/arxiv_version_page.py` | `002dda29212c02fabd6b7d49e5a60f566f55459617e142b39cb077e612cd75b9` |
 | `src/batch.py` | `269bffd70d32a82205cd8b9f3945606a55af86fa0097d2798027c813479c32aa` |
-| `src/bbl_handling.py` | `a0ef7455a73ae6d0ca29ecaca3c6b36dd8e8aad3e82264a903bf7ea1578403e4` |
+| `src/bbl_handling.py` | `176858067328a619e91d589937197e42d4fb2d65c57b07c2aeca4dbbdc63068d` |
 | `src/benchmark.py` | `1c09f9fe0309a6b53cab103638dced4344682e1a4ca901814c77127dd3f22d35` |
 | `src/benchmark_metrics.py` | `021c258f9d0370a760801d4417f752ab69d0dd433e6d8acbc6e9e5eece44e3df` |
 | `src/benchmark_runner.py` | `5440ab781905ebf220f8aa0d6345c82cf132dff2b9be82aff6b0302aa4dd22bf` |
@@ -362,16 +362,26 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/fast_production.py` | `d68c96059389261988f73a277cfbbf61edc01d4842a1e08a5e1d89cf34b5c79b` |
 | `src/http_metrics.py` | `0abcfbcdd390d015066a9a057e7b833957b38d1d8ac264a39eb59b28001625cb` |
 | `src/id_ranges.py` | `15735bfda15da9c04d20085b5adc651cc214ea3b9f452737c4192a3c411104e6` |
-| `src/kaggle_candidates.py` | `35de9069f4e37b413cf3a1b080fcdfa777bc6f9f69d2629ca9a0924348fb7914` |
-| `src/kaggle_discovery.py` | `fbed1fa3e6814ab7f44684760dcc944d57379fba3048aeaf34c05286f2cef3d4` |
+| `src/kaggle_candidates.py` | `39a6b620887c0a5cf337b7addb9d6491166c82e847ea2b4501d70cb2dbac0088` |
+| `src/kaggle_discovery.py` | `2f3628146e6115bed1efcf7bb904eb4e78142b5e2d1353fc2eb1f5eec7523deb` |
 | `src/local_config.py` | `207f382e9beef221c48016a28a48d4a2e865d2a49c1492a8d5f69e0f6b11ad23` |
 | `src/m1/__init__.py` | `df2fd6189f42962f01b08a0ac81ed30461f42ea3f5dfa0a882f8620bca0efac8` |
 | `src/m1/archive/__init__.py` | `7a2e500e3c7e365e535bfbf568718c109a84941141868ce296f24063acc1a96e` |
 | `src/m1/archive/backup.py` | `9454a3b5cabfa74c73c34a7a58d3f9ecccec4d66c85af167c7afd34f61f8c768` |
+| `src/m1/archive/bbl.py` | `a0ef7455a73ae6d0ca29ecaca3c6b36dd8e8aad3e82264a903bf7ea1578403e4` |
 | `src/m1/archive/errors.py` | `cccb8131bcc9f8adefd8eedb0dc156405e1908a7667c6557d70ad851578a9c2b` |
 | `src/m1/archive/handoff.py` | `e4169213dfd1f9e8eb35ad701bf3452be386703d8aac17fa1ce79a744b65f590` |
 | `src/m1/archive/inventory.py` | `02136dfd70d93e48a4142fc42072e5360827c40bee6d67f0fd249e1075d67273` |
 | `src/m1/archive/restore.py` | `0ccd09e8ff402328d347d8de15001590595fbaa794ce2721f68a62c184c1fca9` |
+| `src/m1/archive/sidecars.py` | `1f722b53ae251a4de2d375e7ce947c50a1850969061e59f00a929d1219cf5a5c` |
+| `src/m1/arxiv/__init__.py` | `ea10a8709b87d3b31204e426590fea08b492822d852c4c56e178ba221bfd79e8` |
+| `src/m1/arxiv/client.py` | `c4222b0fbe47cdbd608cf0b49b32eb4956655d0bfd4791de975a59e2e714faa3` |
+| `src/m1/arxiv/discovery.py` | `248e2467adb11aae58994350c41092d2105c8ce57df2e0cecb198ce332c7dcc0` |
+| `src/m1/arxiv/history.py` | `ce08af0fb2a1fead8850dc124fb6438162073993f2da095b054bb40d5efb744f` |
+| `src/m1/arxiv/kaggle_candidates.py` | `35de9069f4e37b413cf3a1b080fcdfa777bc6f9f69d2629ca9a0924348fb7914` |
+| `src/m1/arxiv/kaggle_discovery.py` | `fbed1fa3e6814ab7f44684760dcc944d57379fba3048aeaf34c05286f2cef3d4` |
+| `src/m1/arxiv/source.py` | `af1a0d07e4f7ccd7309b18dbc0e87a203e7839fb24e106cb7767cd9001e41224` |
+| `src/m1/arxiv/version_page.py` | `3354a8589cdbe25a9619583a79d462cd7285e73a1b7f0b50ef77f92805cfd835` |
 | `src/m1/reporting/__init__.py` | `e8b2bd1751b4da26a9949b113270380272f77036e27970f3ac72efe0061cce71` |
 | `src/m1/reporting/render.py` | `5c35df4f7cd0f3b08f12a17176fa9aacd0aeb220efbbf1b396f48025eb21ce1b` |
 | `src/m1/reporting/statistics.py` | `83255040e0dca2f9686001ef36048183303d460516b2ddb1e4b399479211ab8c` |
@@ -397,6 +407,8 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/validation/models.py` | `fef0196704c67a61d215fdf57e627bf01de45e950da3817be4dd8055bbdcd634` |
 | `src/m1/validation/paper.py` | `b74854df5a343919e7be249e017fa9a574ccca8f3ae8f9f53baed59051b5df22` |
 | `src/m1/validation/version.py` | `083748570c9530568db4b5ddcfbb0f8a17977ecbeb8ca68f1f4a1ec9b8baf7fb` |
+| `src/m1/validation/withdrawal_classifier.py` | `a9aa91a62a150f29bbfd4c115829b6cc0a6c00a8f6992340df6be5bcfecbf387` |
+| `src/m1/validation/withdrawal_evidence.py` | `65d778ef4e1c50e99c4bbfe0f14574b23862c8dfdc1f2a54742fcd986d4986ea` |
 | `src/m1/validation/withdrawn.py` | `310b177d92e4dcfab5e00cb6a932f95434c1c8847f0dba4998df31cc2f2af0b7` |
 | `src/m1_phase_modules/__init__.py` | `9dfb7be488c8930c246f4d12c1e954163f64d4cf2b4bc67c989ca71bc2bdaa7b` |
 | `src/m1_phase_modules/arxiv_phase.py` | `7f18f9e5470372a686567d29ab4f06b0577fe63ab14682170d2f00e262c5fe56` |
@@ -420,6 +432,6 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/session_evidence.py` | `cc48f0823321c4ab65635ed339042b2ed6805ee25855b734faa28de82abff10b` |
 | `src/storage.py` | `d97a483b4d8cd93ce4ff0a31bfcf823251d86824f5c014319da3dd537d1dd0c5` |
 | `src/storage_integrity.py` | `26bea98489f35827836185fb513c14a5d9b13f282a6da9011b1de49c233a54d2` |
-| `src/withdrawal_classifier.py` | `a9aa91a62a150f29bbfd4c115829b6cc0a6c00a8f6992340df6be5bcfecbf387` |
-| `src/withdrawal_evidence.py` | `65d778ef4e1c50e99c4bbfe0f14574b23862c8dfdc1f2a54742fcd986d4986ea` |
+| `src/withdrawal_classifier.py` | `1525f41b9dc79ffe0d09eaaef9a8d6b321ae91a95249add72d3db008b7d46ad7` |
+| `src/withdrawal_evidence.py` | `a4c7daceebbc824fcf56e203b05e7ec9b70efcb2d1007c10d93272e20bad20f0` |
 | `notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb` | `639e55abf7ea15fcee52a54ad2a281eb5575f453ee88ba159cac091847bf593d` |
