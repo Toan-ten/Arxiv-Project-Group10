@@ -408,7 +408,7 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/validation/markdown.py` | `72fa182837c5e5ce930ca61e7606492a856b9997be183bd8e7adc1e52c147797` |
 | `src/m1/validation/models.py` | `fef0196704c67a61d215fdf57e627bf01de45e950da3817be4dd8055bbdcd634` |
 | `src/m1/validation/paper.py` | `62f27c6676947d81750adf1a1d72343a3f05a5a85e3d771e65a7133fd3ae0bc3` |
-| `src/m1/validation/version.py` | `1965ce0a4aed363b5c6972fc5274262611c1ab4cd2be14b02d45d2e8047efc97` |
+| `src/m1/validation/version.py` | `784f23d8a74bb48b418a1d430923384f31d51b6edeadcc5b7298da4a8ff7751d` |
 | `src/m1/validation/withdrawal_classifier.py` | `a184d2271bc3c3ff5c06bf35df49eb3452bc6e682c1028e2247422720e43ec61` |
 | `src/m1/validation/withdrawal_evidence.py` | `907701489251e7bc53084655148a9047e3d15cbcbf7b80fe10fe3614511b417e` |
 | `src/m1_phases.py` | `49f192d1db03146719676dd9cdede38f71a5f81545ca9ec728f1e2f7464f863f` |
