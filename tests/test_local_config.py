@@ -13,7 +13,6 @@ from unittest.mock import patch
 from src import local_config, semantic_scholar as s2
 import test_semantic_scholar as metadata_fx
 from test_semantic_scholar_references import page
-from test_live_smoke import smoke
 import test_s2_integration as integration
 
 
@@ -304,7 +303,6 @@ class LocalEnvEntrypointTests(unittest.TestCase):
         integration.S2IntegrationTests.setUp(self)
         configure_file(self)
         self.env_file.write_text(KEY + "=" + SECRET, encoding="utf-8")
-        self.output = Path(self.temp.name) / "dry-smoke-output"
 
     def test_pipeline_resume_uses_cache_with_dotenv_key(self):
         self.arxiv_success()
@@ -348,119 +346,11 @@ class LocalEnvEntrypointTests(unittest.TestCase):
         for path in Path(self.temp.name).rglob("*.json"):
             self.assertNotIn(SECRET, path.read_text(encoding="utf-8"))
 
-    def _execute_fake_smoke(self):
-        # Exercise the real script -> Batch -> Pipeline -> S2 path, never CLI --live.
-        self.root = self.output / "corpus"
-        options = smoke.parse_args(["--output", str(self.output)])
-        options.live = True
-        plan = smoke.make_plan(options)
-        with patch.object(smoke, "LOCK_PATH", Path(self.temp.name) / "fixture-smoke.lock"):
-            return smoke._execute_live(plan)
-
-    def test_full_smoke_dotenv_metadata_request_429_has_key_and_stops(self):
-        from urllib.parse import parse_qs, urlsplit
-
-        pair = smoke.DEFAULT_PAIR
-        self.arxiv_success((pair,), versions=3)
-        self.s2_outcomes = [metadata_fx.http_error(429)]
-        report, code = self._execute_fake_smoke()
-
-        self.assertEqual(code, 3)
-        self.assertEqual(report["smoke_status"], "stopped")
-        self.assertEqual(report["stop_reason"]["stage"], "s2_metadata")
-        self.assertTrue(report["stop_reason"]["checkpoint_saved"])
-        self.assertEqual(report["verification"]["integrity_status"], "verified")
-        self.assertEqual((len(self.requests), len(self.s2_requests)), (2, 1))
-        self.assertEqual(len(self.limiters), 1)
-        request = self.s2_requests[0]
-        parts = urlsplit(request.full_url)
-        self.assertEqual((parts.scheme, parts.netloc, parts.path),
-                         ("https", "api.semanticscholar.org", "/graph/v1/paper/batch"))
-        expected_fields = (
-            "paperId,corpusId,externalIds,title,abstract,authors,year,venue,"
-            "publicationVenue,publicationTypes,journal,citationCount,"
-            "influentialCitationCount,referenceCount,fieldsOfStudy,"
-            "s2FieldsOfStudy,openAccessPdf,url")
-        self.assertEqual(parse_qs(parts.query), {"fields": [expected_fields]})
-        self.assertEqual(request.get_method(), "POST")
-        self.assertEqual(json.loads(request.data), {"ids": ["ARXIV:" + pair[1]]})
-        headers = {key.lower(): value for key, value in request.header_items()}
-        self.assertEqual(headers["x-api-key"], SECRET)
-        self.assertEqual(headers["content-type"], "application/json")
-        self.assertEqual(headers["accept"], "application/json")
-        self.assertEqual(headers["accept-encoding"], "identity")
-        self.assertEqual(headers["user-agent"], s2.USER_AGENT)
-        self.assertNotIn(KEY, os.environ)
-        self.assertEqual(self.s2_starts[0], self.starts[-1])  # Fresh S2 limiter has no initial delay.
-        manifest = self.store().read_manifest(*pair)
-        self.assertEqual([manifest["versions"][v]["status"] for v in ("v1", "v2", "v3")],
-                         ["success", "pending", "pending"])
-        self.assertTrue(self.store().should_skip_version(*pair, "v1"))
-        self.assertEqual(self.store().read_references(*pair)["status"], "not_attempted")
-        snapshot = self.store().read_metadata(*pair)["provenance"]["semantic_scholar"]["snapshot"]
-        self.assertEqual((snapshot["status"], snapshot["http_status"], snapshot["attempts"]),
-                         ("rate_limited", 429, 1))
-        self.assertNotIn(SECRET, json.dumps(report))
-        for path in self.output.rglob("*.json"):
-            self.assertNotIn(SECRET, path.read_text(encoding="utf-8"))
-
-    def test_full_smoke_dotenv_metadata_and_references_share_limiter(self):
-        pair = smoke.DEFAULT_PAIR
-        self.arxiv_success((pair,), versions=3)
-        self.s2_success((pair,))
-        report, code = self._execute_fake_smoke()
-        self.assertEqual(code, 0)
-        self.assertEqual(len(self.limiters), 1)
-        self.assertEqual(self.limiters[0].min_interval, 2)
-        self.assertEqual((len(self.requests), len(self.s2_requests)), (2, 2))
-        self.assertGreaterEqual(self.s2_starts[1] - self.s2_starts[0], 2)
-        self.assertEqual([request.get_method() for request in self.s2_requests], ["POST", "GET"])
-        self.assertTrue(all(request.get_header("X-api-key") == SECRET
-                            for request in self.s2_requests))
-        self.assertTrue(report["verification"]["reference_coverage_verified"])
-        self.assertNotIn(SECRET, json.dumps(report))
-
     def test_s2_off_does_not_read_even_malformed_dotenv(self):
         self.env_file.write_text(SECRET + " invalid assignment", encoding="utf-8")
         self.arxiv_success()
         self.run_on(s2_config=None)
         self.assertEqual(self.s2_requests, [])
-
-    def test_dry_run_never_calls_batch_or_network_or_writes_output(self):
-        with patch.object(smoke.batch, "run_batch", side_effect=AssertionError("No batch")), \
-             contextlib.redirect_stdout(io.StringIO()) as output:
-            code = smoke.main(["--output", str(self.output)])
-        self.assertEqual(code, 0)
-        self.assertNotIn(SECRET, output.getvalue())
-        self.assertEqual((self.requests, self.s2_requests), ([], []))
-        self.assertFalse(self.output.exists())
-
-    def test_dry_run_rejects_key_in_output_path(self):
-        secret_path = self.output / SECRET
-        with contextlib.redirect_stderr(io.StringIO()) as error, \
-             contextlib.redirect_stdout(io.StringIO()) as output:
-            code = smoke.main(["--output", str(secret_path)])
-        self.assertEqual(code, 1)
-        self.assertNotIn(SECRET, output.getvalue() + error.getvalue())
-        self.assertFalse(self.output.exists())
-        self.assertEqual((self.requests, self.s2_requests), ([], []))
-
-    def test_smoke_redaction_handles_dotenv_without_environment_mutation(self):
-        value = smoke._redact({"value": [SECRET, "prefix-" + SECRET]})
-        self.assertEqual(value, {"value": ["[REDACTED]", "prefix-[REDACTED]"]})
-        self.assertNotIn(KEY, os.environ)
-
-    def test_malformed_file_dry_run_fails_safely_without_requests_or_output(self):
-        self.env_file.write_text(KEY + '="' + SECRET, encoding="utf-8")
-        before = self.env_file.read_bytes()
-        with contextlib.redirect_stderr(io.StringIO()) as error:
-            code = smoke.main(["--output", str(self.output)])
-        self.assertEqual(code, 1)
-        self.assertNotIn(SECRET, error.getvalue())
-        self.assertEqual((self.requests, self.s2_requests), ([], []))
-        self.assertEqual(self.env_file.read_bytes(), before)
-        self.assertFalse(self.output.exists())
-
 
 if __name__ == "__main__":
     unittest.main()

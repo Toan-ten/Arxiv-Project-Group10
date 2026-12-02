@@ -4,7 +4,7 @@ import time
 import unittest
 from pathlib import Path
 
-from src.benchmark import benchmark_pipeline, get_directory_size
+from src.benchmark import benchmark_pipeline
 
 
 class BenchmarkPipelineTests(unittest.TestCase):
@@ -62,13 +62,6 @@ class BenchmarkPipelineTests(unittest.TestCase):
             self.assertEqual(report["error"]["type"], "RuntimeError")
             self.assertIn("boom", report["error"]["message"])
             self.assertIn("RuntimeError", report["error"]["traceback"])
-
-    def test_missing_directory_has_zero_size(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            self.assertEqual(
-                get_directory_size(Path(temporary) / "missing"),
-                0,
-            )
 
     def test_non_callable_crawler_is_rejected(self):
         with self.assertRaises(TypeError):

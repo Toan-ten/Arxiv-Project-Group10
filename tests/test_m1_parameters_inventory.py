@@ -2,6 +2,8 @@
 
 import ast
 import csv
+import hashlib
+import re
 from pathlib import Path
 
 
@@ -89,7 +91,10 @@ def test_rate_limiter_inventory_distinguishes_keyed_scope_from_defaults():
     for field in ("window_seconds", "max_requests_per_window"):
         row = inventory[f"semantic_scholar.RateLimiter.__init__.{field}"]
         assert row["group"] == "A" and row["in_final_flow"] == "no"
-        assert float(row["default"]) == ast.literal_eval(defaults[field])
+        assert ast.literal_eval(row["default"]) == ast.literal_eval(defaults[field])
+        path, line = row["location"].rsplit(":", 1)
+        assert path == "src/semantic_scholar.py"
+        assert field in (ROOT / path).read_text().splitlines()[int(line) - 1]
     phase = source("src/m1_phase_modules/s2_phase.py")
     scope = function(phase, "_s2_request_scope")
     call, = attribute_calls(scope, "RateLimiter")
@@ -117,7 +122,8 @@ def test_effective_sampler_and_metadata_branch_are_not_marked_unused():
         assert field in {keyword.arg for keyword in calls[0].keywords}
         row = inventory[f"benchmark.benchmark_pipeline.{field}"]
         assert row["in_final_flow"] == "yes" and row["group"] == "P"
-    assert inventory["legacy.benchmark.join_timeout"]["in_final_flow"] == "no"
+    assert "legacy.benchmark.join_timeout" not in inventory
+    assert not any("enrich_cohort_s2" in name for name in inventory)
     phase = source("src/m1_phase_modules/s2_phase.py")
     metadata = function(phase, "_fetch_s2_metadata_batch")
     call, = attribute_calls(metadata, "fetch_metadata")
@@ -135,3 +141,14 @@ def test_effective_sampler_and_metadata_branch_are_not_marked_unused():
                and node.func.id == "fetch" for node in ast.walk(cohort))
     row = inventory["s2_phase.S2_METADATA_BATCH_SIZE"]
     assert row["group"] == "C" and row["in_final_flow"] == "yes"
+
+
+def test_source_scan_hashes_match_current_inventory_sources():
+    text = (OPERATIONS / "m1_parameters.md").read_text(encoding="utf-8")
+    hashes = dict(re.findall(r"\| `([^`]+)` \| `([a-f0-9]{64})` \|", text))
+    expected = {str(path.relative_to(ROOT)) for path in (ROOT / "src").rglob("*.py")}
+    expected.add("notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb")
+    assert set(hashes) == expected
+    for path, digest in hashes.items():
+        assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest
+    assert "live_smoke.md" not in text

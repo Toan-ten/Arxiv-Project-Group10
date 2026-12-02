@@ -163,8 +163,7 @@ cuối từ exception. [Batch Runner](batch.md) dùng callback để lưu tiến
 source, Pipeline gọi `enrich_version_history()` một lần cho paper đã resolve,
 trước Semantic Scholar. Chọn `versions=("v1",)` chỉ giới hạn source; history
 vẫn xác minh ngày của toàn bộ các lần nộp được Discovery phát hiện. Để giữ ngân
-sách pilot v1 cũ, truyền `revision_history=False`; Live Smoke cố định đã tắt
-bước này, không thêm CLI flag hoặc thay đổi marker của smoke cũ.
+sách pilot v1 cũ, truyền `revision_history=False`.
 
 V1 có ngày submission và bằng chứng Discovery hợp lệ không cần request thêm.
 History đầy đủ được kiểm chứng lại từ cache; không gọi lại API. Paper nhiều

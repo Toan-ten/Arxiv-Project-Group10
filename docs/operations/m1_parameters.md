@@ -1,18 +1,18 @@
 # Kiểm kê tham số M1 và kiểm chứng giới hạn an toàn E5
 
-Đối chiếu ngày 02/12/2026, worktree `Arxiv-Project-Group10-m1-params`, nhánh
-`docs/m1-parameters`, HEAD `09ef066`. Notebook ghim runtime
-`54e13ad6ef806546e8c720341c5d502f3f306f35` (pin `014ea31`). JOB D chỉ thêm tài liệu,
-script thống kê và test ngoại tuyến; không đổi hành vi runtime, không gọi mạng.
+Đối chiếu ngày 02/12/2026, worktree `Arxiv-Project-Group10-m1-deadcode`, nhánh
+`refactor/m1-dead-code`, HEAD `462c691`. Notebook ghim runtime
+`54e13ad6ef806546e8c720341c5d502f3f306f35` (pin `014ea31`). JOB R đồng bộ kiểm kê theo `src/` hiện tại;
+không sửa runtime hoặc pin, không gọi mạng.
 Đây là bằng chứng local, không phải phép đo Colab hay CI từ xa.
 
 ## Cách đọc bảng
 
 [CSV dùng cho Book](m1_parameters_key.csv) có **30 dòng key**, giữ đúng 10 cột:
 `name,location,default,notebook_value,unit,group,basis,evidence_status,experiment,note`.
-Bảng chính bên dưới chỉ có các dòng này. [CSV đầy đủ](m1_parameters.csv) giữ 264
-vị trí của JOB D và thêm một dòng cấu hình limiter có key, tổng **265 dòng**;
-không mất dấu các tầng API. Hai cột mới dùng giá trị `yes/no`:
+Bảng chính bên dưới chỉ có các dòng này. [CSV đầy đủ](m1_parameters.csv) có
+**259 dòng**, sau khi bỏ sáu dòng thuộc mã đã xóa;
+các tầng API còn tồn tại vẫn được giữ. Hai cột mới dùng giá trị `yes/no`:
 
 - `in_final_flow=yes`: giá trị có hiệu lực trong chuỗi notebook → arXiv → S2
   `batch_m1` → validation → normalization → export có điều kiện. Bao gồm nhánh
@@ -20,8 +20,9 @@ không mất dấu các tầng API. Hai cột mới dùng giá trị `yes/no`:
   `RUN_OFFICIAL_EXPORT=False` vẫn có hiệu lực vì quyết định bỏ qua xuất official;
   các tham số shard chỉ có hiệu lực nếu bật nhánh xuất. Default bị ghi đè phải
   đọc cùng `notebook_value`, không coi default là giá trị đã chạy.
-- `key_parameter=yes`: chọn làm dòng đại diện cho Book. Dòng A về cửa sổ S2 không
-  key vẫn được chọn dù `in_final_flow=no`, để ngăn cách đọc sai quota.
+- `key_parameter=yes`: chọn làm dòng đại diện cho Book. Hai dòng A về default cửa sổ S2
+  vẫn được chọn dù `in_final_flow=no`,
+  để phân biệt default của API với cấu hình pha có key.
 
 Các nhóm được tách theo ý nghĩa, không theo số lần xuất hiện trong API:
 
@@ -40,10 +41,11 @@ Các nhóm được tách theo ý nghĩa, không theo số lần xuất hiện t
   riêng vào Book. Nhóm phụ này giữ chính xác cờ hiệu lực mà không xếp mọi tầng
   truyền tham số thành một lựa chọn C độc lập.
 - **N — không hiệu lực trong luồng cuối:** API phụ không được gọi hoặc lịch/cache
-  bị thay thế; không cần thực nghiệm. Hai luật A không key giữ nhóm A, cờ `no`.
+  bị thay thế; không cần thực nghiệm. Hai default cửa sổ giữ nhóm A, cờ `no`,
+  vì không áp cửa sổ trong pha có key.
 
 Các dòng notebook dùng số dòng vật lý của JSON `.ipynb`; tên kỹ thuật giữ để tìm
-bằng `rg`. JOB D2 chỉ đổi tài liệu/CSV và test ngoại tuyến, không đổi runtime.
+bằng `rg`. JOB R chỉ đổi tài liệu/CSV và test ngoại tuyến, không đổi runtime.
 
 ## Nguồn quy định và ý nghĩa thực tế
 
@@ -86,21 +88,17 @@ cục bộ cũng có thể kéo dài khoảng nghỉ, phù hợp cách giãn th�
 Khóa và mốc dùng chung **trong một process**; không phải limiter phân tán nhiều máy.
 
 S2 cũng có `request_slot()` đặt lại mốc trong `finally` sau response
-([dòng 184–188](../../src/semantic_scholar.py#L184)). Default `RateLimiter` là
-**100 request/300 s cho S2 KHÔNG key**, nhóm A nhưng **không hiệu lực** trong
-notebook. Notebook và pha S2 bắt buộc `SEMANTIC_SCHOLAR_API_KEY`
-([s2_phase.py:764](../../src/m1_phase_modules/s2_phase.py#L764));
+([dòng 184–188](../../src/semantic_scholar.py#L184)). `RateLimiter` hiện mặc định
+`window_seconds=300.0`, `max_requests_per_window=None`: cửa sổ chỉ bật khi bên gọi
+đặt giới hạn cụ thể. Quy tắc 100 request/300 s cho pool không key vẫn là luật
+bên ngoài, không phải default đang áp dụng trong code.
+Notebook và pha S2 bắt buộc `SEMANTIC_SCHOLAR_API_KEY`
+([s2_phase.py:766](../../src/m1_phase_modules/s2_phase.py#L766));
 [`_s2_request_scope`](../../src/m1_phase_modules/s2_phase.py#L68) truyền
 `max_requests_per_window=None`, giữ `min_interval=1.0` s và dùng một limiter
-xuyên cohort/auto-resume. Đây là cấu hình bắt buộc của luồng có key.
-
-Fallback tại [s2_phase.py:426](../../src/m1_phase_modules/s2_phase.py#L426),
-[pipeline.py:737](../../src/pipeline.py#L737),
-[fast_production.py:945](../../src/fast_production.py#L945) và
-[`DEFAULT_LIMITER`](../../src/semantic_scholar.py#L192) còn tạo limiter cửa sổ
-mặc định: **nợ kỹ thuật JOB G đang dọn**. Luồng arXiv tắt S2 nội bộ, còn pha S2
-đã mở request scope có key ở dòng 803, nên các fallback này không quyết định
-quota của notebook. JOB D2 chỉ ghi nhận, không sửa mã hay coi JOB G đã hoàn tất.
+xuyên cohort/auto-resume. `_process_s2_cohort` yêu cầu scope đã xác thực;
+thiếu scope thì báo `M1PhaseError`, không tạo limiter dự phòng.
+`DEFAULT_LIMITER` và limiter do `pipeline` tạo cũng dùng default không bật cửa sổ.
 
 ## Cấu hình thực sự của notebook
 
@@ -144,13 +142,12 @@ khi dùng cache, hoặc phát nhiều request khi có version/retry/fallback.
 | Vị trí/bằng chứng | Số 10 có nghĩa gì? |
 | --- | --- |
 | `src/m1_phase_modules/arxiv_phase.py:508` | In tiến độ mỗi 10 bài |
-| `src/m1_phase_modules/s2_phase.py:484` | In trước mỗi nhóm 10 ID |
+| `src/m1_phase_modules/s2_phase.py:486` | In trước mỗi nhóm 10 ID |
 | `src/m1_phase_modules/audit_phase.py:305` | In tiến độ validation mỗi 10 bài, hoàn toàn ngoại tuyến |
 | `src/m1_phase_modules/audit_phase.py:38` | Timeout 10 s cho subprocess Git lấy SHA |
 | `src/m1_phases.py:116,152,185,220`; `session_evidence.py:25` | Budget 10 giờ, không phải request count |
 | `src/semantic_scholar.py:326,384` | Ngưỡng 10 ký tự khóa tiêu đề |
 | `docs/guides/semantic_scholar.md:296,449` | Ví dụ `max_pages=10`; người gọi ví dụ đặt số trang, không được notebook cuối dùng |
-| `src/benchmark.py:185` | Hệ số 10 cho timeout join của `_RssMonitor` cũ, không phải 10 worker HTTP |
 | `MAX_RESPONSE_BYTES=10_000_000` | 10 MB/response; không phải 10 request |
 
 Đã quét `rg -n '\b10\b|10_000_000' src docs notebooks/...ipynb`, các từ
@@ -268,9 +265,8 @@ dưới cap: extraction thất bại có thể không trả metrics.
 Guard byte/member chỉ từ chối khi **vượt**, bằng ngưỡng vẫn được nhận
 ([arxiv_source.py:78–80](../../src/arxiv_source.py#L78)). E5 không đo RSS cực đại
 khi giải nén, không thử archive độc hại và không chứng minh 1 GiB/10000 là ngưỡng
-tối ưu. Trước tích hợp, các hướng dẫn `docs/guides/arxiv_source.md:48` và
-`docs/operations/live_smoke.md:24` còn ghi 200 MiB; JOB H đã cập nhật thành
-1 GiB cho khớp runtime chốt ở `arxiv_source.py:21`.
+tối ưu. Hướng dẫn `docs/guides/arxiv_source.md` đã ghi cap 1 GiB,
+khớp runtime tại `arxiv_source.py:21`.
 Max extracted 374295210 byte cho thấy cap 200 MiB cũ có thể loại nguồn lớn hợp lệ,
 nhưng không dùng một max để khẳng định cấu hình mới tối ưu cho mọi corpus.
 
@@ -294,7 +290,7 @@ Cờ hiệu lực và toàn bộ vị trí phụ nằm trong [CSV đầy đủ](
 
 | name | location | default | notebook_value | unit | group | basis | evidence_status | experiment | note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| notebook.M1_RUNTIME_COMMIT | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:47](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L47) | '54e13ad6ef806546e8c720341c5d502f3f306f35' | '54e13ad6ef806546e8c720341c5d502f3f306f35' | SHA | B | notebook và runtime chốt | Đã đối chiếu tĩnh; không thay cấu hình |  | cell 3, dòng code 8. |
+| notebook.M1_RUNTIME_COMMIT | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:47](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L47) | '462c691fa9e593b7a57f3c5a338e6c999e2f0079' | '462c691fa9e593b7a57f3c5a338e6c999e2f0079' | SHA | B | notebook và runtime chốt | Đã đối chiếu tĩnh; không thay cấu hình |  | cell 3, dòng code 8. |
 | notebook.run_m1_arxiv_member.auto_resume_429 | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:142](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L142) | False | True | bool | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | cell 5, dòng code 11; đối chiếu cả override cùng tên trong API. Hồ sơ auto-resume arXiv: True; tối đa 1 lần/cohort, 2 lần/phiên; cooldown U(300,600) s, max với Retry-After; admission cần cooldown+300+30 s. Các dòng con và wrapper ở P thuộc cùng hồ sơ. |
 | notebook.run_m1_s2_member.reference_strategy | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:186](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L186) | "paginated" | 'batch_m1' | chiến lược | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E2 | cell 7, dòng code 11; đối chiếu cả override cùng tên trong API. Notebook ghi đè default paginated thành batch_m1; hồ sơ so sánh batch_m1/paginated phải giữ identity, complete, tập ID và pacing có key. |
 | notebook.run_m1_s2_member.auto_resume_429 | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:187](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L187) | False | True | bool | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | cell 7, dòng code 12; đối chiếu cả override cùng tên trong API. Hồ sơ auto-resume S2: True; tối đa 1 lần/cohort, 2 lần/phiên; cooldown U(300,600) s, max với Retry-After; admission cần cooldown+600+30 s. Đếm riêng theo pha/phiên; các dòng con và wrapper ở P thuộc cùng hồ sơ. |
@@ -314,12 +310,12 @@ Cờ hiệu lực và toàn bộ vị trí phụ nằm trong [CSV đầy đủ](
 | s2_phase.S2_DEFAULTS.reference_limit | [src/m1_phase_modules/s2_phase.py:49](../../src/m1_phase_modules/s2_phase.py#L49) | 100 | 100 | item/trang | C | src/m1_phase_modules/s2_phase.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E2 | Lô phân trang fallback 100 item/trang, cap endpoint 1000 item/trang; không cắt danh sách để khớp referenceCount. max_pages=1000 là guard B riêng. |
 | s2_phase.S2_DEFAULTS.max_pages | [src/m1_phase_modules/s2_phase.py:50](../../src/m1_phase_modules/s2_phase.py#L50) | 1000 | 1000 | trang/collection | B | src/m1_phase_modules/s2_phase.py: định nghĩa và chuỗi gọi notebook | Guard có trong code; E5 chưa chứng minh ngưỡng này | E2 |  |
 | s2_phase.S2_DEFAULTS.backoff_base | [src/m1_phase_modules/s2_phase.py:53](../../src/m1_phase_modules/s2_phase.py#L53) | 3.0 | 3.0 | giây | C | src/m1_phase_modules/s2_phase.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | Hồ sơ backoff S2: base 3 s, cap 60 s, max_retry_wait 600 s/lời gọi _request_json, attempts 8; jitter trước cap, max với Retry-After. Pacing/cooldown cũng tiêu wait budget. Cap/budget/attempts ở P thuộc cùng hồ sơ, không phải cấu hình độc lập trong Book. |
-| s2_phase.S2_METADATA_BATCH_SIZE | [src/m1_phase_modules/s2_phase.py:58](../../src/m1_phase_modules/s2_phase.py#L58) | 50 | 50 (nhánh chỉ thiếu metadata trong batch_m1) | ID/request | C | src/m1_phase_modules/s2_phase.py:58 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E2 | Notebook reference_strategy=batch_m1. Metadata batch50 không phải cấu hình chính. Đại diện lô metadata 50 ID: batch_m1 vẫn gọi _fetch_s2_metadata_batch khi references đã complete/not_found nhưng metadata còn thiếu; s2_phase.py:570–599 → dòng 304. |
+| s2_phase.S2_METADATA_BATCH_SIZE | [src/m1_phase_modules/s2_phase.py:58](../../src/m1_phase_modules/s2_phase.py#L58) | 50 | 50 (nhánh chỉ thiếu metadata trong batch_m1) | ID/request | C | src/m1_phase_modules/s2_phase.py:58 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E2 | Notebook reference_strategy=batch_m1. Metadata batch50 không phải cấu hình chính. Đại diện lô metadata 50 ID: batch_m1 vẫn gọi _fetch_s2_metadata_batch khi references đã complete/not_found nhưng metadata còn thiếu; s2_phase.py:572–601 → dòng 304. |
 | s2_phase.S2_ENRICHMENT_BATCH_SIZE | [src/m1_phase_modules/s2_phase.py:59](../../src/m1_phase_modules/s2_phase.py#L59) | 100 | 100 | ID/request | C | src/m1_phase_modules/s2_phase.py:59 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E2 | Notebook reference_strategy=batch_m1. Metadata batch50 không phải cấu hình chính. Đại diện lô metadata+references 100 ID trong batch_m1; s2_phase.py:94 → s2_batch.fetch_enrichment. Split vẫn tuân cap 500 ID/10 MB. |
-| s2_phase._s2_request_scope.max_requests_per_window | [src/m1_phase_modules/s2_phase.py:68](../../src/m1_phase_modules/s2_phase.py#L68) | RateLimiter mặc định 100; pha có key truyền None | None | request/cửa sổ (tắt cửa sổ không key) | A | request/crawling.md:217; s2_phase.py:68–70,764,803; notebook bắt buộc SEMANTIC_SCHOLAR_API_KEY | Cấu hình bắt buộc có key đã đối chiếu code; không phải tham số tối ưu | Luật S2 có key là 1 req/s; không thử bỏ key hoặc hạ dưới luật. | Một limiter có key dùng xuyên cohort/auto-resume; min_interval=1.0 s sau response. Fallback không key ở s2_phase.py:426, pipeline.py:737, fast_production.py:945 và DEFAULT_LIMITER là nợ kỹ thuật JOB G, chưa sửa trong D2. |
+| s2_phase._s2_request_scope.max_requests_per_window | [src/m1_phase_modules/s2_phase.py:68](../../src/m1_phase_modules/s2_phase.py#L68) | RateLimiter mặc định None; pha có key truyền None | None | request/cửa sổ (tắt cửa sổ không key) | A | request/crawling.md:217; s2_phase.py:68–70,766,805; notebook bắt buộc SEMANTIC_SCHOLAR_API_KEY | Cấu hình bắt buộc có key đã đối chiếu code; không phải tham số tối ưu | Luật S2 có key là 1 req/s; không thử bỏ key hoặc hạ dưới luật. | Một limiter có key dùng xuyên cohort/auto-resume; min_interval=1.0 s sau response. _process_s2_cohort bắt buộc request scope đã xác thực; không còn fallback tạo limiter tại cohort. RateLimiter và DEFAULT_LIMITER mặc định không bật cửa sổ. |
 | s2.MAX_RESPONSE_BYTES | [src/semantic_scholar.py:33](../../src/semantic_scholar.py#L33) | 10000000 (10 MB) | 10000000 | byte/response | A | BRIEF_D.md mục 3; docs/guides/semantic_scholar.md:138 | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu | E2 | E5: chưa có bằng chứng; 10 MB khác 10 MiB. |
-| semantic_scholar.RateLimiter.__init__.window_seconds | [src/semantic_scholar.py:76](../../src/semantic_scholar.py#L76) | 300.0 | 300.0 được lưu; không áp cửa sổ vì max_requests_per_window=None | giây/cửa sổ | A | request/crawling.md:217: 100 req/300 s không key | Luật S2 không key; default không hiệu lực trong luồng notebook có key | Notebook bắt buộc API key; cấu hình pacing tuân theo luật S2. | Default 100 req/300 s thuộc pool S2 KHÔNG key (request/crawling.md:217). s2_phase.py:68 truyền max_requests_per_window=None; SEMANTIC_SCHOLAR_API_KEY bắt buộc, pacing 1 req/s. window_seconds=300 vẫn được lưu nhưng không ràng buộc request khi max_requests_per_window=None. Fallback s2_phase.py:426, pipeline.py:737, fast_production.py:945 và DEFAULT_LIMITER (semantic_scholar.py:192) là nợ kỹ thuật JOB G; không áp lên kết quả notebook. |
-| semantic_scholar.RateLimiter.__init__.max_requests_per_window | [src/semantic_scholar.py:77](../../src/semantic_scholar.py#L77) | 100 | None (ghi đè; default 100 không hiệu lực) | request/cửa sổ | A | request/crawling.md:217: 100 req/300 s không key | Luật S2 không key; default không hiệu lực trong luồng notebook có key | Notebook bắt buộc API key; cấu hình pacing tuân theo luật S2. | Default 100 req/300 s thuộc pool S2 KHÔNG key (request/crawling.md:217). s2_phase.py:68 truyền max_requests_per_window=None; SEMANTIC_SCHOLAR_API_KEY bắt buộc, pacing 1 req/s. window_seconds=300 vẫn được lưu nhưng không ràng buộc request khi max_requests_per_window=None. Fallback s2_phase.py:426, pipeline.py:737, fast_production.py:945 và DEFAULT_LIMITER (semantic_scholar.py:192) là nợ kỹ thuật JOB G; không áp lên kết quả notebook. |
+| semantic_scholar.RateLimiter.__init__.window_seconds | [src/semantic_scholar.py:76](../../src/semantic_scholar.py#L76) | 300.0 | 300.0 được lưu; không áp cửa sổ vì max_requests_per_window=None | giây/cửa sổ | A | request/crawling.md:217: 100 req/300 s không key | Default đã đối chiếu src hiện tại; cửa sổ không bật trong luồng notebook có key | Notebook bắt buộc API key; cấu hình pacing tuân theo luật S2. | RateLimiter mặc định max_requests_per_window=None; chỉ bật cửa sổ khi bên gọi đặt giới hạn cụ thể. window_seconds=300.0 vẫn được lưu nhưng không ràng buộc request khi cửa sổ tắt. Pha có key truyền None tường minh và dùng pacing 1 req/s; cờ no mô tả default cửa sổ không được áp dụng. |
+| semantic_scholar.RateLimiter.__init__.max_requests_per_window | [src/semantic_scholar.py:77](../../src/semantic_scholar.py#L77) | None | None (pha có key truyền tường minh; trùng default) | request/cửa sổ | A | request/crawling.md:217: 100 req/300 s không key | Default đã đối chiếu src hiện tại; cửa sổ không bật trong luồng notebook có key | Notebook bắt buộc API key; cấu hình pacing tuân theo luật S2. | RateLimiter mặc định max_requests_per_window=None; chỉ bật cửa sổ khi bên gọi đặt giới hạn cụ thể. window_seconds=300.0 vẫn được lưu nhưng không ràng buộc request khi cửa sổ tắt. Pha có key truyền None tường minh và dùng pacing 1 req/s; cờ no mô tả default cửa sổ không được áp dụng. |
 | s2.identity_title_min_length | [src/semantic_scholar.py:326](../../src/semantic_scholar.py#L326) | 10 | 10 | ký tự khóa tiêu đề | B | src/semantic_scholar.py:326,384 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | Alias cần tiêu đề chuẩn hóa bằng nhau và ít nhất 1 họ chung; chưa hiệu chuẩn ngưỡng bằng E5. |
 | s2.IDENTITY_CONFLICT_MAX_SIMILARITY | [src/semantic_scholar.py:346](../../src/semantic_scholar.py#L346) | 0.5 | 0.5 | SequenceMatcher ratio | B | src/semantic_scholar.py:383–385 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | So ratio đã round 4 chữ số; <0.5 là foreign; các ID khác còn lại vẫn other/not_found. |
 | s2.batch_maximum | [src/semantic_scholar.py:626](../../src/semantic_scholar.py#L626) | 500 | batch 100 nằm dưới cap 500 | ID/request | A | BRIEF_D.md mục 3; docs/guides/semantic_scholar.md:82 | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu | E2 | s2_batch.py:82 có cùng cap, không bắt buộc dùng 500. |
@@ -327,7 +323,7 @@ Cờ hiệu lực và toàn bộ vị trí phụ nằm trong [CSV đầy đủ](
 
 ## Phụ lục — kiểm kê đầy đủ
 
-Bảng 265 dòng được giữ trong [m1_parameters.csv](m1_parameters.csv);
+Bảng 259 dòng được giữ trong [m1_parameters.csv](m1_parameters.csv);
 không lặp lại trong phần chính của báo cáo. Phân bố sau khi đối chiếu:
 
 | Nhóm | Số dòng | Số key |
@@ -336,11 +332,11 @@ không lặp lại trong phần chính của báo cáo. Phân bố sau khi đố
 | B | 37 | 10 |
 | C | 12 | 12 |
 | P | 172 | 0 |
-| N | 27 | 0 |
+| N | 21 | 0 |
 
 Rà lại chuỗi gọi cũng sửa hai dòng `benchmark.benchmark_pipeline.sample_interval`
 và `.disk_interval`: hàm này **có được gọi** tại `benchmark_runner.py:762–766`,
-sau đó tạo `ResourceSampler`. Chỉ `_RssMonitor` cũ không được dùng.
+sau đó tạo `ResourceSampler`. `_RssMonitor` cũ đã bị xóa cùng sáu dòng kiểm kê thuộc mã chết.
 Mỗi dòng N có lý do không hiệu lực; mỗi dòng P liên quan retry/batch trỏ về
 hồ sơ C đại diện. P còn lại giữ ghi chú về giá trị truyền tiếp và lý do không thử riêng; không coi đó là kết quả đã tối ưu.
 
@@ -359,15 +355,15 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/arxiv_version_page.py` | `3354a8589cdbe25a9619583a79d462cd7285e73a1b7f0b50ef77f92805cfd835` |
 | `src/batch.py` | `269bffd70d32a82205cd8b9f3945606a55af86fa0097d2798027c813479c32aa` |
 | `src/bbl_handling.py` | `a0ef7455a73ae6d0ca29ecaca3c6b36dd8e8aad3e82264a903bf7ea1578403e4` |
-| `src/benchmark.py` | `9c097f19375592241deab10950b436865c0dc51fccf555fb9bd5ce2e1f1ae99c` |
+| `src/benchmark.py` | `1c09f9fe0309a6b53cab103638dced4344682e1a4ca901814c77127dd3f22d35` |
 | `src/benchmark_metrics.py` | `021c258f9d0370a760801d4417f752ab69d0dd433e6d8acbc6e9e5eece44e3df` |
 | `src/benchmark_runner.py` | `c48dbac3cc9f6f2ff5a67978c66f1ff517b21c3efb79d8176f65e68c1afae651` |
 | `src/export.py` | `a4e2cf556e88703acf6973f9648657acd69baf5aa7881bc9bc04ee2adc7a9d53` |
-| `src/fast_production.py` | `5673fcd20b45b3c3e0ee81edd6d93b1a10ff0ccc55336146d7709f09d22f0f7f` |
+| `src/fast_production.py` | `2ea171897a722d92f596eba517c8ea4c4dc700013b14d3108e89c9336c9da494` |
 | `src/http_metrics.py` | `0abcfbcdd390d015066a9a057e7b833957b38d1d8ac264a39eb59b28001625cb` |
 | `src/id_ranges.py` | `15735bfda15da9c04d20085b5adc651cc214ea3b9f452737c4192a3c411104e6` |
 | `src/kaggle_candidates.py` | `35de9069f4e37b413cf3a1b080fcdfa777bc6f9f69d2629ca9a0924348fb7914` |
-| `src/kaggle_discovery.py` | `591ef51e40b597da7d63034dc233574320feba919884c8c756e30f265f459519` |
+| `src/kaggle_discovery.py` | `fbed1fa3e6814ab7f44684760dcc944d57379fba3048aeaf34c05286f2cef3d4` |
 | `src/local_config.py` | `207f382e9beef221c48016a28a48d4a2e865d2a49c1492a8d5f69e0f6b11ad23` |
 | `src/m1_phase_modules/__init__.py` | `9dfb7be488c8930c246f4d12c1e954163f64d4cf2b4bc67c989ca71bc2bdaa7b` |
 | `src/m1_phase_modules/arxiv_phase.py` | `4aceb424ce8da836662a2d4d2d227af8c48502847f936f06997723b2e7d3cc9a` |
@@ -376,7 +372,7 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1_phase_modules/checkpoint.py` | `8f867da7ee8246b07eaa1b567f2c257bf8a49b6e9dd62a708feeff241674e849` |
 | `src/m1_phase_modules/common.py` | `eb041f27d4501aaf948f002a3ed9931082942db79df36e9ec014b888690aa6b7` |
 | `src/m1_phase_modules/s2_evidence.py` | `9054cdfcb9768714bee469aaec666bf22a9695cf4af249bc2f6fb422c9678497` |
-| `src/m1_phase_modules/s2_phase.py` | `e2c655c2bcfbf0d6416832596a1f8c372d2657a52df009452ab21d5272e3b740` |
+| `src/m1_phase_modules/s2_phase.py` | `87fa8ec64cb242537827293672b674b6f9ff94ae9d065a4cbc408429549510c9` |
 | `src/m1_phases.py` | `49abade651337c09af1000b4eb6fba05d7641142dafce39d4cbb686535011649` |
 | `src/m1_tables.py` | `505b65c428d5c8c6747ce879c68dd3de0eab45219b2c8454780e1a38e5335e14` |
 | `src/m1_workflow.py` | `e77c385294f208a6564e81890cd03076fd291afef27ae94cc4f050637ac4cc23` |
@@ -385,12 +381,12 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/reference_dates.py` | `42120fa3787211fa52db486ee1b7dd857cfd464080048454be66e230a403905a` |
 | `src/reporting.py` | `4085f4fdc8ab003b2a9993d121af5f83c1186a31d8ddee6b3dbacbb7387e9fd1` |
 | `src/s2_batch.py` | `8bb57f47d3ea3c45de535ec982a3c578c3adb546bcdc9b79efdc50768c9196b4` |
-| `src/s2_integration.py` | `2ab314f6f3851cfd82d00f40f4423c7d68919baa8331c0486a496197fd061463` |
+| `src/s2_integration.py` | `a470c79fea9f6f15262b26e4a9989e98bfd9da622bb53bf7373468cae7355fb2` |
 | `src/s2_quality.py` | `040e049bdcb247e32dd6b617925fe616bbfa15a2d780a5373424d886013b5390` |
-| `src/semantic_scholar.py` | `456eb12cbcd03392e1e99f59488c3fc3ca03b7b82ff52d8bf5614424f9b394f5` |
-| `src/session_evidence.py` | `d637a05be577a7c2e490299dc0ad6180c9e3a1df90cd0dff0c62373c6971d0db` |
+| `src/semantic_scholar.py` | `edf3862fd3994a577c51d04db91df946d34847da5dcf25d61f5c3d1bd48c029b` |
+| `src/session_evidence.py` | `cc48f0823321c4ab65635ed339042b2ed6805ee25855b734faa28de82abff10b` |
 | `src/storage.py` | `d97a483b4d8cd93ce4ff0a31bfcf823251d86824f5c014319da3dd537d1dd0c5` |
 | `src/storage_integrity.py` | `62daa768ffa4eb3b113983df84d14a9b3eca478f1ef669f82ce372f736751467` |
 | `src/withdrawal_classifier.py` | `a9aa91a62a150f29bbfd4c115829b6cc0a6c00a8f6992340df6be5bcfecbf387` |
 | `src/withdrawal_evidence.py` | `65d778ef4e1c50e99c4bbfe0f14574b23862c8dfdc1f2a54742fcd986d4986ea` |
-| `notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb` | `c01d834ab6ea22897e13522baa334918bd031e78faf6949ff75574e6586788ec` |
+| `notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb` | `a725d87bf37290a567f109aae60b24b4de4872c397d24174eec81bb98f1f7173` |

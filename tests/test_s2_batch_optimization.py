@@ -198,8 +198,8 @@ def test_authenticated_limiter_does_not_pause_at_request_101(transport):
     assert not transport.limiter._request_timestamps
 
 
-def test_unauthenticated_rolling_window_is_preserved(transport):
-    limiter = s2.RateLimiter()
+def test_explicit_rolling_window_is_preserved(transport):
+    limiter = s2.RateLimiter(max_requests_per_window=100)
     for _ in range(101):
         with limiter.request_slot():
             pass

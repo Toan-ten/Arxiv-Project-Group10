@@ -416,15 +416,17 @@ def _process_s2_cohort(
 ) -> dict:
     from src import s2_integration, semantic_scholar
 
+    scope = _REQUEST_SCOPE.get()
+    if scope is None:
+        raise M1PhaseError("S2 cohort cần request scope của phiên đã xác thực.")
+    limiter, strategy = scope
+
     cohort_root, checkpoint_path = _cohort_s2_paths(phase_root, cohort)
     _ensure_directory(cohort_root, runner.drive_root)
     _ensure_directory(cohort_root / "papers", runner.drive_root)
     manifest = _load_s2_manifest(checkpoint_path, selection, cohort)
     _write_json(checkpoint_path, manifest)
     config = s2_integration.configuration(S2_DEFAULTS)
-    scope = _REQUEST_SCOPE.get()
-    limiter = scope[0] if scope is not None else semantic_scholar.RateLimiter(config["min_interval"])
-    strategy = scope[1] if scope is not None else "paginated"
     batch_size = S2_ENRICHMENT_BATCH_SIZE if strategy == "batch_m1" else S2_METADATA_BATCH_SIZE
     timing_by_id: dict[str, float] = {}
     prefetched: set[str] = set()

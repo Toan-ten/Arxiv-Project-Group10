@@ -6,9 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src.session_evidence import (SessionBudget, load_campaign_state, observe_stage,
-                                  fingerprint_complete_corpus, revision_history_counts,
-                                  save_campaign_state)
+from src.session_evidence import SessionBudget, observe_stage, fingerprint_complete_corpus
 
 
 def make_runner(tmp_path):
@@ -43,17 +41,6 @@ def test_observation_persists_exception_without_exception_message(tmp_path):
     assert record['execution_status'] == 'raised'
     assert record['error_type'] == 'ValueError'
     assert 'secret' not in data
-
-
-def test_revision_history_reports_unverified_and_invalid():
-    pairs = [('1', 'one'), ('1', 'two'), ('1', 'three')]
-    store = SimpleNamespace(read_manifest=lambda m, a: {'discovery_status': 'found'},
-                            read_metadata=lambda m, a: {'id': a})
-    with patch('src.fast_production.cohort_pairs', return_value=pairs), \
-         patch('src.arxiv_history._cached', side_effect=[True, False, ValueError()]), \
-         patch('src.arxiv_history._single_version_cached', return_value=False):
-        assert revision_history_counts(SimpleNamespace(store=store), 151) == {
-            'verified': 1, 'missing_or_unverified': 1, 'invalid': 1}
 
 
 def test_summarize_rejects_overlap_missing_and_duplicates():
@@ -139,20 +126,6 @@ def test_complete_corpus_signature_rejects_unresolved_and_invalid_ids():
     for audit in (unresolved, invalid):
         with patch("src.storage_integrity.audit_paper_integrity", return_value=audit):
             assert fingerprint_complete_corpus(store, [("24120260", "2501.02642")]) is None
-
-
-def test_campaign_state_resume_preserves_cohorts_and_updates_atomically(tmp_path):
-    path = tmp_path / "campaign.json"
-    state = load_campaign_state(path, mssv="24120260", cohorts=[151, 152])
-    save_campaign_state(path, state, cohort=151, update={"status": "source_partial", "source_complete": 73})
-    resumed = load_campaign_state(path, mssv="24120260", cohorts=[151, 152])
-    assert resumed["cohorts"]["151"]["status"] == "source_partial"
-    assert resumed["cohorts"]["151"]["source_complete"] == 73
-    assert resumed["cohorts"]["152"]["status"] == "not_started"
-    save_campaign_state(path, resumed, cohort=152, update={"status": "source_complete"})
-    final = json.loads(path.read_text())
-    assert final["cohorts"]["151"]["source_complete"] == 73
-    assert final["cohorts"]["152"]["status"] == "source_complete"
 
 
 def test_group_observation_rollup_requires_stage_coverage_and_separates_session_gaps():

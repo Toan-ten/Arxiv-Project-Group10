@@ -5,6 +5,7 @@
 Mốc chốt ngày 02/12/2026: `main` tại `09ef066`, runtime
 `54e13ad6ef806546e8c720341c5d502f3f306f35`, commit ghim notebook `014ea31`.
 SHA runtime quyết định mã thực thi; commit ghim chỉ cập nhật cấu hình notebook.
+Sau khi bỏ mã chết, notebook ghim runtime `462c691fa9e593b7a57f3c5a338e6c999e2f0079` (cùng hành vi luồng notebook với `54e13ad`); dữ liệu M1 nhóm đã xuất trước đó vẫn ghi `code_commit` `54e13ad`.
 Bảng sau được đối chiếu bằng `git log -S '<tên chính sách>' -- src`
 và `git show <commit>` trên lịch sử dẫn tới mốc chốt.
 
