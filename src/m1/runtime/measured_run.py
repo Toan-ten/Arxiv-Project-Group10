@@ -14,7 +14,7 @@ import re
 from typing import Callable
 from uuid import uuid4
 
-from src import arxiv_client, batch, benchmark, pipeline, s2_integration, http_metrics
+from src import arxiv_client, batch, benchmark, pipeline, http_metrics
 from src.benchmark_metrics import sampling_config, timing_summary
 from src.m1.storage.contract import StorageError, TERMINAL, DISCOVERY_STATES, SOURCE_ERRORS, _atomic_json
 from src.storage import CorpusStorage
@@ -50,7 +50,7 @@ def _fingerprint(value):
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _definition(pairs, corpus, max_ids, versions, timeout, max_attempts, user_agent, s2_config=None,
+def _definition(pairs, corpus, max_ids, versions, timeout, max_attempts, user_agent,
                 revision_history=False, discovery_batch_size=1, force_discovery_refresh=False):
     _require(type(max_ids) is int and max_ids > 0)
     _require(type(revision_history) is bool)
@@ -72,9 +72,6 @@ def _definition(pairs, corpus, max_ids, versions, timeout, max_attempts, user_ag
         definition["discovery_batch_size"] = discovery_batch_size
     if force_discovery_refresh:
         definition["force_discovery_refresh"] = True
-    s2_config = s2_integration.configuration(s2_config)
-    if s2_config is not None:
-        definition["s2"] = s2_config
     return definition
 
 
@@ -90,14 +87,12 @@ def _load_evidence(directory, batch_id, corpus):
     _require(value.get("schema_version") == 1 and value.get("batch_id") == batch_id)
     definition = copy.deepcopy(value["definition"])
     _require(isinstance(definition, dict))
-    if "s2_config" in definition and "s2" not in definition:
-        definition["s2"] = s2_integration.configuration(definition.pop("s2_config"))
-    elif "s2" in definition and definition["s2"] is not None:
-        definition["s2"] = s2_integration.configuration(definition["s2"])
+    # Pha arXiv không còn gọi S2: batch cũ có cấu hình S2 không được tiếp tục.
+    _require("s2" not in definition and "s2_config" not in definition)
     expected = _definition(
         definition["input_pairs"], corpus, definition["max_ids"],
         definition["versions"], definition["timeout"], definition["max_attempts"],
-        definition["user_agent"], definition.get("s2"), definition.get("revision_history", False),
+        definition["user_agent"], definition.get("revision_history", False),
         definition.get("discovery_batch_size", 1),
         definition.get("force_discovery_refresh", False),
     )
@@ -153,7 +148,7 @@ def _stop_reason(attempt):
     return dict(
         type="http_policy" if reason.get("type") == "http_policy" else "unclassified",
         stage=reason.get("stage") if reason.get("stage") in (
-            "source", "discovery", "s2_metadata", "s2_references", "revision_history") else None,
+            "source", "discovery", "revision_history") else None,
         http_status=reason.get("http_status") if reason.get("http_status") in (403, 429) else None,
         arxiv_id=reason.get("arxiv_id") if any(
             row["arxiv_id"] == reason.get("arxiv_id") for row in attempt["papers"]) else None,
@@ -188,22 +183,17 @@ def _history_summary(history):
                     action = source["action"]
                     if action in {"downloaded", "skipped", "failed"}:
                         operations["source_" + action] += 1
-                for stage in ("s2_metadata", "s2_references"):
-                    action = result.get(stage, {}).get("action")
-                    if action in {"queried", "resumed", "cached", "blocked"}:
-                        key = stage + "_" + action
-                        operations[key] = operations.get(key, 0) + 1
             for error in result["errors"]:
                 errors.append(dict(
                     attempt_id=attempt["attempt_id"], arxiv_id=row["arxiv_id"],
                     mssv=row["mssv"],
                     stage=error["stage"] if error["stage"] in {
                         "source", "discovery", "storage", "checkpoint", "pipeline",
-                        "s2_metadata", "s2_references", "revision_history",
+                        "revision_history",
                     } else "unclassified",
                     type=error["type"] if error["type"] in SOURCE_ERRORS | DISCOVERY_STATES | {
                         "needs_verification", "not_discovered", "StorageError", "IntegrityError",
-                        "OSError", "RuntimeError", "ValueError", "PipelineStopped", "pagination_limit",
+                        "OSError", "RuntimeError", "ValueError", "PipelineStopped",
                     } else "unclassified",
                     version=error.get("version"),
                 ))  # Cố ý loại thông báo tự do và traceback.
@@ -231,12 +221,10 @@ def _history_summary(history):
     )
 
 
-def _paper(store, pair, batch_id, known_runs, *, s2_enabled=False):
+def _paper(store, pair, batch_id, known_runs):
     mssv, identifier = pair
     manifest = store.read_manifest(*pair)
     metadata, references = store.read_metadata(*pair), store.read_references(*pair)
-    if s2_enabled:
-        s2_integration.validate_checkpoint(store, *pair, for_resume=False)
     # _sync xác minh các phụ thuộc nhưng không ghi dữ liệu. So sánh bản trong bộ nhớ
     # để từ chối lần ghi nhiều JSON chưa đầy đủ thay vì tự sửa chúng.
     synced = copy.deepcopy(manifest)
@@ -532,8 +520,6 @@ def aggregate_batch(corpus_root, *, batch_id, log_root, bbl_artifact_root=None):
     }
     report["configuration"]["selection_fingerprint"] = _fingerprint(selection)
     report["configuration"]["user_agent"] = "not_recorded"
-    if "s2" in definition:
-        report["configuration"]["s2"] = copy.deepcopy(definition["s2"])
     store = CorpusStorage(corpus, bbl_artifact_root=artifact_root)
     papers = []
     runs = {a["run_id"] for a in history}
@@ -564,7 +550,7 @@ def aggregate_batch(corpus_root, *, batch_id, log_root, bbl_artifact_root=None):
                 ))
                 continue
         try:
-            paper = _paper(store, pair, batch_id, runs, s2_enabled="s2" in definition)
+            paper = _paper(store, pair, batch_id, runs)
         except (OSError, StorageError, BenchmarkError, KeyError, TypeError, AttributeError):
             report["issues"].append(dict(
                 scope="checkpoint", code="missing_inconsistent_or_invalid_source",
@@ -658,7 +644,7 @@ def run_benchmark(
     pairs, corpus_root, *, batch_id, max_ids, log_root, report_root,
     experiment_id=None, resume=False, versions=None, timeout=30.0,
     max_attempts=1, user_agent=arxiv_client.USER_AGENT, sample_interval=0.1,
-    disk_interval=30.0, disk_roots=None, s2_config=None, revision_history=None,
+    disk_interval=30.0, disk_roots=None, revision_history=None,
     should_stop=None, on_progress: Callable[[str, dict], None] | None = None,
     on_discovery_progress: Callable[[str, dict], None] | None = None,
     bbl_artifact_dir=None, discovery_batch_size=1, force_discovery_refresh=False,
@@ -685,7 +671,7 @@ def run_benchmark(
     if revision_history is None:
         revision_history = existing.get("revision_history", False) if existing else True
     definition = _definition(pairs, corpus, max_ids, versions, timeout, max_attempts,
-                             user_agent, s2_config, revision_history, discovery_batch_size,
+                             user_agent, revision_history, discovery_batch_size,
                              force_discovery_refresh)
     if existing is not None:
         _require(resume and existing == definition)
@@ -720,8 +706,6 @@ def run_benchmark(
         intent["configuration"]["discovery_batch_size"] = definition["discovery_batch_size"]
     if "force_discovery_refresh" in definition:
         intent["configuration"]["force_discovery_refresh"] = True
-    if "s2" in definition:
-        intent["configuration"]["s2"] = copy.deepcopy(definition["s2"])
     _atomic_json(destination / "intent.json", intent)
     failure, measured_failure = [], None
 
@@ -739,7 +723,6 @@ def run_benchmark(
                 **({"on_progress": on_progress} if on_progress is not None else {}),
                 **({"on_discovery_progress": on_discovery_progress}
                    if on_discovery_progress is not None else {}),
-                **({"s2_config": definition["s2"]} if "s2" in definition else {}),
             )
         except BaseException as exc:
             failure.append(exc)

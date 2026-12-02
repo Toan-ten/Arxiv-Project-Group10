@@ -7,8 +7,8 @@
   "atomic_json_writes": 3313,
   "http_calls": 415,
   "generation": "PYTHONHASHSEED=0 PYTHONPATH=\"$PWD/tests/offline_runtime:$PWD\" .venv/bin/python tests/m1_golden_fixture.py /tmp/m1-s0-snapshot.json",
-  "sha256_raw_snapshot": "4d9aabf104aeb3d474e9976fa31bb8e7b8f0d7d88cefdb34c68db1de214cd1d9",
-  "source_src_tree": "f7016e134a61f78c625613ad9e88bba7f94abc82",
+  "sha256_raw_snapshot": "226eb44b8a014f48473de16497484f766c2423c9a6c820ff82d8d138223ea456",
+  "source_src_tree": "21b32683d1c8124b39e8a387d0b4ce6191cca9ce",
   "fixture_environment": "Đồng hồ/UUID/PID/tên tạm/tar metadata/resource readers/Git/platform/cpu/cwd được cố định; runtime thật ghi ở các trường trên.",
   "updates": [
     {
@@ -30,6 +30,11 @@
       "previous_sha256_raw_snapshot": "525ed26206d18bec858c8057291b321d4cbb956e63670d56dd8fb4b8c7f689d6",
       "parent_head": "6773ad6ee51ba62c50a22fd2e7fa77678ca5193a",
       "reason": "M1Config: phiên ghi configuration; fixture arXiv dùng cấu hình production (auto_resume bật như notebook); thứ tự khóa root_samples tất định"
+    },
+    {
+      "previous_sha256_raw_snapshot": "4d9aabf104aeb3d474e9976fa31bb8e7b8f0d7d88cefdb34c68db1de214cd1d9",
+      "parent_head": "0f6fcdcbf1d81f56aa10700cae3577531438c717",
+      "reason": "Loại bỏ 3: pha arXiv không còn đường S2; tên batch bỏ _s2-off, nội dung nguồn/bảng không đổi"
     }
   ]
 }

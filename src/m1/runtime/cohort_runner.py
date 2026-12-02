@@ -75,13 +75,10 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
         max_attempts: int,
         revision_history: bool,
         timeout: Optional[float] = None,
-        s2_config: Optional[dict] = None,
         discovery_batch_size: int = 1,
         force_discovery_refresh: bool = False,
     ) -> Tuple[str, bool]:
         """Resolve a non-destructive batch_id and determine if it can safely resume."""
-        from src import s2_integration
-
         effective_timeout = timeout if timeout is not None else self.timeout
 
         def _is_compatible_definition(saved_def: dict) -> bool:
@@ -97,21 +94,10 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
                 return False
             if saved_def.get("force_discovery_refresh", False) != force_discovery_refresh:
                 return False
+            # Pha arXiv không gọi S2; batch cũ từng ghi cấu hình S2 thì không tiếp tục.
+            return "s2" not in saved_def and "s2_config" not in saved_def
 
-            try:
-                norm_target_s2 = s2_integration.configuration(s2_config)
-            except Exception:
-                norm_target_s2 = None
-
-            raw_saved_s2 = saved_def.get("s2") if "s2" in saved_def else saved_def.get("s2_config")
-            try:
-                norm_saved_s2 = s2_integration.configuration(raw_saved_s2)
-            except Exception:
-                norm_saved_s2 = None
-
-            return norm_saved_s2 == norm_target_s2
-
-        base_id = f"cohort_{number:04d}" if s2_config is None else f"cohort_{number:04d}_s2"
+        base_id = f"cohort_{number:04d}"
         base_dir = self.logs_dir / base_id
         batch_json_path = base_dir / "batch.json"
 
@@ -135,11 +121,9 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
         except Exception:
             pass
 
-        s2_flag = 1 if s2_config is not None else 0
         refresh_flag = "_refresh" if force_discovery_refresh else ""
         variant_id = (f"cohort_{number:04d}_attempts-{max_attempts}"
-                      f"_history-{'on' if revision_history else 'off'}"
-                      f"_s2-{'on' if s2_flag else 'off'}{refresh_flag}")
+                      f"_history-{'on' if revision_history else 'off'}{refresh_flag}")
         variant_dir = self.logs_dir / variant_id
         variant_json = variant_dir / "batch.json"
         try:
@@ -167,7 +151,6 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
         *,
         resume: bool = True,
         revision_history: bool = True,
-        s2_config: Optional[dict] = None,
         max_ids: Optional[int] = None,
         should_stop=None,
         on_progress: Optional[Callable[[str, Dict[str, Any]], None]] = None,
@@ -187,7 +170,7 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
         target_limit = min(max_ids, len(pairs)) if max_ids is not None else len(pairs)
         max_attempts = 6 if (self.retry_429 and self.retry_wait_budget > 0) else 1
         batch_id, can_resume = self._resolve_batch_id(
-            number, max_attempts, revision_history, timeout=self.timeout, s2_config=s2_config,
+            number, max_attempts, revision_history, timeout=self.timeout,
             discovery_batch_size=discovery_batch_size,
             force_discovery_refresh=force_discovery_refresh,
         )
@@ -223,7 +206,6 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
                     max_attempts=max_attempts,
                     timeout=self.timeout,
                     disk_roots=[self.corpus_dir, self.scratch_dir],
-                    s2_config=s2_config,
                     revision_history=revision_history,
                     bbl_artifact_dir=self.bbl_artifact_dir,
                     discovery_batch_size=discovery_batch_size,
@@ -264,7 +246,6 @@ class FastProductionRunner(CohortProgressMixin, CohortArchiveMixin, CohortRestor
             "batch_id": batch_id,
             "effective_resume": effective_resume,
             "can_resume": can_resume,
-            "s2_enabled": bool(s2_config is not None),
             "interrupted": was_interrupted,
             "stopped": batch_stopped,
             "stop_reason": stop_reason,

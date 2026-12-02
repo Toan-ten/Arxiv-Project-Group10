@@ -53,10 +53,9 @@ CREDENTIAL_ASSIGNMENT_PATTERNS = [
     ),
 ]
 
-ALLOWED_TEST_FIXTURE_ASSIGNMENTS = {
-    # Narrowly scoped allowlist: (relative_file_path, credential_key, exact_value)
-    ("tests/test_s2_integration.py", "SEMANTIC_SCHOLAR_API_KEY", "offline-response-secret-key"),
-}
+# Narrowly scoped allowlist: (relative_file_path, credential_key, exact_value).
+# Hiện không có fixture nào cần ngoại lệ.
+ALLOWED_TEST_FIXTURE_ASSIGNMENTS: set[tuple[str, str, str]] = set()
 
 
 def scan_credential_text(text: str, rel_path: str = "") -> list[tuple[str, str, str]]:
@@ -624,6 +623,21 @@ class TestFastProduction(unittest.TestCase):
         sig = inspect.signature(FastProductionRunner.run_cohort)
         self.assertTrue(sig.parameters["revision_history"].default)
 
+    def test_resolve_batch_id_never_resumes_legacy_s2_definition(self):
+        """Batch cũ có cấu hình S2 (đường S2 trong pha arXiv đã bỏ) phải sang ID mới."""
+        runner = FastProductionRunner(self.local_root, self.drive_root, timeout=30.0)
+        from src.benchmark_runner import _definition
+        from src.arxiv_client import USER_AGENT
+        legacy = _definition(cohort_pairs(1), runner.corpus_dir, 100, None, 30.0, 6, USER_AGENT, True)
+        legacy["s2"] = {"timeout": 30.0, "max_attempts": 3, "min_interval": 1.0}
+        base_dir = runner.logs_dir / "cohort_0001"
+        base_dir.mkdir(parents=True, exist_ok=True)
+        (base_dir / "batch.json").write_text(json.dumps({"definition": legacy}), encoding="utf-8")
+        with patch("src.benchmark_runner._load", return_value=(legacy, [{"attempt_id": "a1"}])):
+            batch_id, can_resume = runner._resolve_batch_id(1, max_attempts=6, revision_history=True, timeout=30.0)
+        self.assertEqual(batch_id, "cohort_0001_attempts-6_history-on")
+        self.assertFalse(can_resume)
+
     def test_resolve_batch_id_checks_timeout_fingerprint(self):
         """Task 3.4: _resolve_batch_id checks timeout and prevents resuming if definition differs."""
         runner = FastProductionRunner(self.local_root, self.drive_root, timeout=30.0)
@@ -642,7 +656,7 @@ class TestFastProduction(unittest.TestCase):
         from src.benchmark_runner import _definition
         from src.arxiv_client import USER_AGENT
         expected = _definition(cohort_pairs(1), runner.corpus_dir, 100, None, 30.0, 6,
-                               USER_AGENT, None, True)
+                               USER_AGENT, True)
         with patch("src.benchmark_runner._load", return_value=(expected, [{"attempt_id": "a1"}])):
             batch_id, can_resume = runner._resolve_batch_id(
                 1, max_attempts=6, revision_history=True, timeout=30.0,
@@ -675,114 +689,6 @@ class TestFastProduction(unittest.TestCase):
         self.assertFalse(can_resume)
         self.assertTrue(old_attempt.is_file())
         self.assertEqual(old_attempt.read_text(encoding="utf-8"), '{"preserve": true}')
-
-    def test_resolve_batch_id_with_s2_config_resumes_matching_batch(self):
-        """BUG-002: _resolve_batch_id must recognize canonical 's2' key and normalized config."""
-        runner = FastProductionRunner(self.local_root, self.drive_root, timeout=30.0)
-        from src import s2_integration
-        s2_cfg = {"timeout": 30.0, "max_attempts": 3, "min_interval": 3.0, "reference_limit": 100}
-        norm_s2 = s2_integration.configuration(s2_cfg)
-
-        base_dir = runner.logs_dir / "cohort_0001_s2"
-        base_dir.mkdir(parents=True, exist_ok=True)
-        (base_dir / "batch.json").write_text(json.dumps({
-            "definition": {"max_attempts": 6, "revision_history": True, "timeout": 30.0, "s2": norm_s2}
-        }), encoding="utf-8")
-
-        # Must return base_id and True on resume
-        with patch("src.benchmark_runner._load", return_value=(
-                {"max_attempts": 6, "revision_history": True, "timeout": 30.0, "s2": norm_s2},
-                [{"attempt_id": "a1"}])):
-            batch_id, can_resume = runner._resolve_batch_id(1, max_attempts=6, revision_history=True, timeout=30.0, s2_config=s2_cfg)
-        self.assertEqual(batch_id, "cohort_0001_s2")
-        self.assertTrue(can_resume)
-
-    def test_resolve_batch_id_with_legacy_s2_config_key_resumes(self):
-        """BUG-002: _resolve_batch_id supports legacy 's2_config' key in batch.json."""
-        runner = FastProductionRunner(self.local_root, self.drive_root, timeout=30.0)
-        from src import s2_integration
-        s2_cfg = {"timeout": 30.0, "max_attempts": 3, "min_interval": 3.0, "reference_limit": 100}
-        norm_s2 = s2_integration.configuration(s2_cfg)
-
-        base_dir = runner.logs_dir / "cohort_0001_s2"
-        base_dir.mkdir(parents=True, exist_ok=True)
-        (base_dir / "batch.json").write_text(json.dumps({
-            "definition": {"max_attempts": 6, "revision_history": True, "timeout": 30.0, "s2_config": norm_s2}
-        }), encoding="utf-8")
-
-        with patch("src.benchmark_runner._load", return_value=(
-                {"max_attempts": 6, "revision_history": True, "timeout": 30.0, "s2": norm_s2},
-                [{"attempt_id": "a1"}])):
-            batch_id, can_resume = runner._resolve_batch_id(1, max_attempts=6, revision_history=True, timeout=30.0, s2_config=s2_cfg)
-        self.assertEqual(batch_id, "cohort_0001_s2")
-        self.assertTrue(can_resume)
-
-    def test_resolve_batch_id_changed_s2_config_avoids_collision(self):
-        """BUG-002: Changed S2 config creates a distinct non-colliding batch_id without resume."""
-        runner = FastProductionRunner(self.local_root, self.drive_root, timeout=30.0)
-        from src import s2_integration
-        s2_old = {"timeout": 30.0, "max_attempts": 3, "min_interval": 3.0, "reference_limit": 100}
-        s2_new = {"timeout": 30.0, "max_attempts": 3, "min_interval": 1.0, "reference_limit": 100}
-
-        base_dir = runner.logs_dir / "cohort_0001_s2"
-        base_dir.mkdir(parents=True, exist_ok=True)
-        (base_dir / "batch.json").write_text(json.dumps({
-            "definition": {"max_attempts": 6, "revision_history": True, "timeout": 30.0, "s2": s2_integration.configuration(s2_old)}
-        }), encoding="utf-8")
-
-        variant_dir = runner.logs_dir / "cohort_0001_attempts-6_history-on_s2-on"
-        variant_dir.mkdir(parents=True, exist_ok=True)
-        (variant_dir / "batch.json").write_text(json.dumps({
-            "definition": {"max_attempts": 6, "revision_history": True, "timeout": 30.0, "s2": s2_integration.configuration(s2_old)}
-        }), encoding="utf-8")
-
-        # When s2_new is requested, it must NOT return a batch_id whose directory already exists with can_resume=False!
-        batch_id, can_resume = runner._resolve_batch_id(1, max_attempts=6, revision_history=True, timeout=30.0, s2_config=s2_new)
-        self.assertFalse(can_resume)
-        self.assertFalse((runner.logs_dir / batch_id).exists())
-
-    def test_run_cohort_with_s2_config_resumes_without_benchmark_error(self):
-        """BUG-002: run_cohort passes resume=True with consistent batch_id when resuming S2 run."""
-        runner = FastProductionRunner(self.local_root, self.drive_root, timeout=30.0)
-        from src import s2_integration
-        s2_cfg = {"timeout": 30.0, "max_attempts": 3, "min_interval": 3.0, "reference_limit": 100}
-
-        calls = []
-        def fake_run_benchmark(**kwargs):
-            calls.append(kwargs)
-            bdir = runner.logs_dir / kwargs["batch_id"]
-            bdir.mkdir(parents=True, exist_ok=True)
-            norm_s2 = s2_integration.configuration(s2_cfg)
-            (bdir / "batch.json").write_text(json.dumps({
-                "definition": {
-                    "max_attempts": kwargs["max_attempts"],
-                    "revision_history": kwargs["revision_history"],
-                    "timeout": kwargs["timeout"],
-                    "s2": norm_s2,
-                }
-            }), encoding="utf-8")
-            return {"summary": "done"}
-
-        def fake_load(directory, batch_id, corpus):
-            value = json.loads((directory / "batch.json").read_text(encoding="utf-8"))
-            return value["definition"], [{"attempt_id": "a1"}]
-
-        with patch("src.benchmark_runner.run_benchmark", side_effect=fake_run_benchmark), \
-             patch("src.benchmark_runner._load", side_effect=fake_load):
-            # First run: new batch, resume=False
-            progress = lambda _event, _summary: None
-            res1 = runner.run_cohort(1, resume=True, s2_config=s2_cfg, max_ids=1,
-                                     on_progress=progress)
-            self.assertEqual(len(calls), 1)
-            self.assertFalse(calls[0]["resume"])
-            self.assertIs(calls[0]["on_progress"], progress)
-            first_batch_id = calls[0]["batch_id"]
-
-            # Second run: should resume with exact same batch_id and resume=True
-            res2 = runner.run_cohort(1, resume=True, s2_config=s2_cfg, max_ids=1)
-            self.assertEqual(len(calls), 2)
-            self.assertEqual(calls[1]["batch_id"], first_batch_id)
-            self.assertTrue(calls[1]["resume"])
 
     def test_archive_state_tagging(self):
         """F-03: _archive_cohort tags checkpoint_partial, checkpoint_complete, and handoff_verified correctly."""
@@ -1023,12 +929,12 @@ class TestFastProduction(unittest.TestCase):
         hits = scan_credential_text(f'key = "{prefix_sample}"', rel_path="mock.py")
         self.assertEqual(hits, [("prefix", "s" + "2k-", "s" + "2k-")])
 
-        # 8. Allowed fixture in tests/test_s2_integration.py is permitted
-        allowed_hits = scan_credential_text(
-            f'patch.dict(os.environ, {{"{ss_key}": "offline-response-secret-key"}})',
-            rel_path="tests/test_s2_integration.py",
-        )
-        self.assertEqual(allowed_hits, [])
+        # 8. An exact allowlisted fixture is permitted only at its own path
+        entry = ("tests/fixture_example.py", ss_key, "offline-response-secret-key")
+        sample = f'patch.dict(os.environ, {{"{ss_key}": "offline-response-secret-key"}})'
+        with patch.dict(globals(), {"ALLOWED_TEST_FIXTURE_ASSIGNMENTS": {entry}}):
+            self.assertEqual(scan_credential_text(sample, rel_path=entry[0]), [])
+            self.assertNotEqual(scan_credential_text(sample, rel_path="tests/other.py"), [])
 
     def test_notebooks_do_not_contain_destructive_drive_cleanup(self):
         """Phase 0 / P0-01: No notebook may contain destructive deletion of drive/production data.

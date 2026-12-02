@@ -132,10 +132,10 @@ giữ `max_attempts=1`; không tự gọi lại pipeline sau khi bị dừng. Pa
 Retry-After trong cùng process được giữ nguyên, chưa có cooldown bền vững qua
 restart. Summary policy cũng chưa được ghi thành run log.
 
-Khi S2 mặc định tắt, paper mới vẫn partial nếu chỉ thu xong source:
+Pipeline chỉ thu dữ liệu arXiv, nên paper vẫn partial sau khi thu xong source:
 references giữ not_attempted, items rỗng và coverage chưa complete.
 Metadata/references đã có được giữ nguyên; paper complete từ trước có thể được skip.
-Truyền `s2_config={...}` để bật metadata và references theo publication;
+Metadata và references Semantic Scholar thu ở pha S2 riêng;
 xem [S2 integration](s2_integration.md) về cache, checkpoint và dừng 429.
 
 Pipeline chưa có log từng HTTP attempt, request budget,

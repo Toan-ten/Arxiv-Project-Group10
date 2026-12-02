@@ -108,7 +108,7 @@ class TestUnifiedNotebookContract(unittest.TestCase):
         self.assertNotIn("prepare_snapshot", self.text)
         self.assertNotIn("export_official_datasets", self.text)
         phases = phase_implementation_source(self.root)
-        self.assertIn("s2_config=None", phases)
+        self.assertNotIn("s2_config", phases)
         self.assertIn("def run_m1_member", phases)
         self.assertIn("run_m1_arxiv_member(", phases)
         self.assertIn("run_m1_s2_member(", phases)

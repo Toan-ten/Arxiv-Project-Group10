@@ -9,7 +9,7 @@ run_batch(
     pairs, corpus_root, *,
     batch_id, max_ids, log_root, resume=False,
     versions=None, timeout=30.0, max_attempts=1,
-    user_agent=arxiv_client.USER_AGENT, s2_config=None, revision_history=None,
+    user_agent=arxiv_client.USER_AGENT, revision_history=None,
 )
 ```
 
@@ -25,9 +25,9 @@ giữ nguyên thứ tự. Hàm này hỗ trợ kiểm thử tập con, không th
 dùng chung, số lượt thử hữu hạn, lựa chọn lần nộp và chính sách 403/429 được áp dụng.
 Batch Runner dùng mặc định `max_attempts=1`; lời gọi Pipeline trực tiếp có cấu hình riêng.
 
-Lớp điều phối mức thấp cho phép `s2_config=None` để kiểm thử arXiv-only; dictionary bật S2 và được lưu trong run definition. Notebook M1 hiện chạy arXiv và S2 trong hai pha độc lập; thiếu metadata hoặc references thì chưa đạt M1.
-Khi đổi cấu hình hoặc bật S2 trong API thư viện, cần tạo `batch_id` riêng. Nhật ký
-arXiv-only vẫn đọc được. Xem [hướng dẫn S2](s2_integration.md).
+Batch chỉ chạy pha arXiv; Semantic Scholar chạy ở pha S2 độc lập. Khi đổi cấu hình
+cần tạo `batch_id` riêng. Định nghĩa cũ có khóa `s2`/`s2_config` không được tiếp tục.
+Xem [hướng dẫn S2](s2_integration.md).
 
 ## Nhật ký bền vững
 

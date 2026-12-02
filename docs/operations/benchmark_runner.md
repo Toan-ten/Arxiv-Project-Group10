@@ -11,7 +11,7 @@ run_benchmark(
     pairs, corpus_root, *, batch_id, max_ids, log_root, report_root,
     experiment_id=None, resume=False, versions=None, timeout=30.0,
     max_attempts=1, user_agent=arxiv_client.USER_AGENT, sample_interval=0.1,
-    disk_interval=30.0, disk_roots=None, s2_config=None, revision_history=None,
+    disk_interval=30.0, disk_roots=None, revision_history=None,
 )
 aggregate_batch(corpus_root, *, batch_id, log_root, bbl_artifact_root=None)
 ```
@@ -273,12 +273,9 @@ Fixtures dùng corpus/logs TEMP, fake HTTP/Pipeline và mock engine đo; có ca 
 foundation thật trên fixture nhỏ để kiểm tra semantics và lược bỏ exception.
 Đây là kiểm thử phần mềm, không phải số liệu benchmark crawler thực tế.
 
-## Đo giai đoạn S2
+## Phạm vi đo
 
-`run_benchmark(..., s2_config={...})` truyền cấu hình qua Batch/Pipeline và lưu cấu hình không có khóa trong báo cáo/định nghĩa lượt chạy. Lớp đo mức thấp hỗ trợ lượt arXiv-only để thử nghiệm; quy trình M1 Colab luôn bật S2. Xem [hướng dẫn tích hợp S2](../guides/s2_integration.md).
-Wall time/resource sampling bao gồm S2; Discovery timing vẫn chỉ thuộc arXiv.
-History nhận diện stage s2_metadata/s2_references, nhưng không suy HTTP counts
-từ attempts hoặc số items. References chưa complete vẫn có count unknown.
+`run_benchmark` chỉ đo pha arXiv (discovery, source, lịch sử phiên bản). Semantic Scholar chạy ở pha S2 riêng và có observation riêng trong `03_sessions/`; xem [hướng dẫn tích hợp S2](../guides/s2_integration.md). Định nghĩa batch cũ có khóa `s2`/`s2_config` (khi pha arXiv còn gọi S2) không được tiếp tục: tạo `batch_id` mới.
 
 ## Số liệu HTTP bổ sung, tương thích báo cáo cũ
 

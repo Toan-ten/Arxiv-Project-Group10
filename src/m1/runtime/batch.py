@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import Callable
 from uuid import uuid4
 
-from src import arxiv_client, pipeline, s2_integration, http_metrics
+from src import arxiv_client, pipeline, http_metrics
 from src.pilots import PilotEntry
 from src.storage import CorpusStorage, _atomic_json, _pairs
 
@@ -212,7 +212,7 @@ def _history(directory, batch_id, selection):
 def run_batch(
     pairs, corpus_root, *, batch_id, max_ids, log_root, resume=False,
     versions=None, timeout=30.0, max_attempts=1,
-    user_agent=arxiv_client.USER_AGENT, s2_config=None, revision_history=None,
+    user_agent=arxiv_client.USER_AGENT, revision_history=None,
     should_stop=None, on_progress: Callable[[str, dict], None] | None = None,
     on_discovery_progress: Callable[[str, dict], None] | None = None,
     bbl_artifact_dir=None, discovery_batch_size=1, force_discovery_refresh=False,
@@ -248,7 +248,6 @@ def run_batch(
     if type(force_discovery_refresh) is not bool:
         raise BatchError("force_discovery_refresh must be bool")
     chosen_versions = pipeline._version_selection(versions)
-    s2_config = s2_integration.configuration(s2_config)
     store = CorpusStorage(corpus_root)
     validated = pipeline._inputs(pairs, store, timeout, max_attempts, user_agent)
     selection = [list(pair) for pair in validated[:max_ids]]
@@ -279,16 +278,10 @@ def run_batch(
         definition["discovery_batch_size"] = discovery_batch_size
     if force_discovery_refresh:
         definition["force_discovery_refresh"] = True
-    if s2_config is not None:
-        definition["s2"] = s2_config
     if directory.exists():
         manifest = existing
+        # Định nghĩa cũ có cấu hình S2 (pha arXiv từng gọi S2) không bằng định nghĩa mới.
         stored_def = copy.deepcopy(manifest.get("definition"))
-        if isinstance(stored_def, dict):
-            if "s2_config" in stored_def and "s2" not in stored_def:
-                stored_def["s2"] = s2_integration.configuration(stored_def.pop("s2_config"))
-            elif "s2" in stored_def and stored_def["s2"] is not None:
-                stored_def["s2"] = s2_integration.configuration(stored_def["s2"])
         if (manifest.get("schema_version") != 1 or manifest.get("batch_id") != batch_id or
                 stored_def != definition):
             raise BatchError("Batch definition changed; create a new batch_id")
@@ -381,7 +374,6 @@ def run_batch(
                 discovery_batch_size=discovery_batch_size,
                 force_discovery_refresh=force_discovery_refresh,
                 should_stop=should_stop,
-                **({"s2_config": s2_config} if s2_config is not None else {}),
             )
     except BatchLogError:
         raise  # Giữ bản chụp bền vững gần nhất; không tiếp tục hoặc thử lại.

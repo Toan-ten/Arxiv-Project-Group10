@@ -91,7 +91,7 @@ Mọi đường dẫn Drive do `src/m1/storage/layout.py` (`DriveLayout`) quyế
 
 `session.json` (schema 2) ghi `runtime_commit` (SHA notebook ghim qua `M1_RUNTIME_COMMIT`, nếu không thì `git rev-parse HEAD`), `runtime_dirty` và `environment` (`provider`, `is_colab`, `accelerator`, `colab_release`, Python, platform, số CPU, RAM tổng). Colab chỉ được ghi nhận từ biến môi trường `COLAB_RELEASE_TAG`/`COLAB_GPU` do Colab đặt; máy local có `accelerator = null` vì chưa đo. Mỗi observation trong `stages/` ghi cùng thông tin này. Nguồn duy nhất: `src/m1/runtime/provenance.py`.
 
-Thư mục batch arXiv thường tên `cohort_NNNN`; khi cấu hình chạy khác lần trước (số lần thử, lịch sử phiên bản, làm mới discovery), batch mới có tên mô tả như `cohort_0151_attempts-6_history-on_s2-off` thay vì ghi đè. Bố cục này không đọc dữ liệu theo bố cục cũ (`reports/`, `logs/`, `archives/`, `exports/`); dữ liệu chạy bằng runtime trước `refactor/m1-structure` phải chạy lại hoặc đọc bằng runtime cũ.
+Thư mục batch arXiv thường tên `cohort_NNNN`; khi cấu hình chạy khác lần trước (số lần thử, lịch sử phiên bản, làm mới discovery), batch mới có tên mô tả như `cohort_0151_attempts-6_history-on_refresh` thay vì ghi đè. Pha arXiv không gọi Semantic Scholar; batch cũ có cấu hình S2 trong định nghĩa không được tiếp tục. Bố cục này không đọc dữ liệu theo bố cục cũ (`reports/`, `logs/`, `archives/`, `exports/`); dữ liệu chạy bằng runtime trước `refactor/m1-structure` phải chạy lại hoặc đọc bằng runtime cũ.
 
 `WORKING_RESULT["output_dir"]` lưu đường dẫn của bảng làm việc do chuẩn hóa tạo ra. Khi có bảng, notebook đọc `papers.parquet`, in kích thước, tên cột và số giá trị thiếu, rồi hiển thị 20 dòng đầu. Phần xem mẫu chỉ đọc dữ liệu đã xuất.
 

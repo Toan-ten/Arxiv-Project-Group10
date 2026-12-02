@@ -313,22 +313,3 @@ def effective_metadata(metadata, s2_result=None):
     value["status"] = "partial" if missing else "complete"
     value["s2_status"] = s2_status
     return value
-
-
-def reference_result(previous, result):
-    """Refuse degraded/reordered snapshots without modifying saved evidence."""
-    references_evidence(result, previous["arxiv_id"])
-    error = result.get("error") or {}
-    _require(not error.get("resume_reason")
-             and error.get("message") not in {
-                 "resume_prefix_mismatch", "resume_prefix_truncated", "resume_source_not_found",
-             }, "reference_resume_conflict")
-    _require(result["items"][:len(previous["items"])] == previous["items"],
-             "reference_prefix")
-    return result
-
-
-def http_status(result, *, references=False):
-    if references:
-        return (result.get("error") or {}).get("http_status")
-    return result.get("http_status")

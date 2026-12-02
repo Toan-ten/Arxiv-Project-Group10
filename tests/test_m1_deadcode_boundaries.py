@@ -54,3 +54,18 @@ def test_session_scope_restores_outer_limiter_after_exception():
         assert s2_phase._REQUEST_SCOPE.get() is outer
     finally:
         s2_phase._REQUEST_SCOPE.reset(token)
+
+
+def test_arxiv_runtime_has_no_semantic_scholar_path():
+    """S2 chỉ chạy ở pha S2: lớp runtime arXiv không import hay nhận cấu hình S2."""
+    import ast
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "src/m1/runtime"
+    for name in ("paper_pipeline.py", "batch.py", "measured_run.py", "cohort_runner.py"):
+        tree = ast.parse((root / name).read_text(encoding="utf-8"))
+        imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+                    for alias in node.names}
+        assert not imported & {"semantic_scholar", "s2_integration", "s2_batch"}, name
+        arguments = {arg.arg for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+                     for arg in node.args.args + node.args.kwonlyargs}
+        assert "s2_config" not in arguments, name

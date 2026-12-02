@@ -1,16 +1,14 @@
 """Bounded S2 retry and transport metrics: fake HTTP/clocks, TEMP corpus only."""
-import copy
 from email.utils import formatdate
-import io
 import json
 import os
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from src import http_metrics as metrics, semantic_scholar as s2, batch, benchmark_runner
+from src import http_metrics as metrics, semantic_scholar as s2, batch, benchmark_runner, s2_integration
 import test_semantic_scholar as fx
-import test_s2_integration as integration
+from pipeline_fixture import PipelineFixture
 from test_semantic_scholar_references import page, reference
 
 
@@ -102,7 +100,7 @@ class RetryMetricsTests(unittest.TestCase):
         self.assertEqual(result[0]["attempts"], 0)
         self.assertEqual(result[0]["http_status"], 429)
         self.assertEqual(result[0]["error"], "cooldown_wait_budget_exceeded")
-        integration.adapter.metadata_result(result[0], fx.identifiers(1)[0])
+        s2_integration.metadata_result(result[0], fx.identifiers(1)[0])
         self.assertEqual(self.starts, [0])
         self.assertEqual(data["total"]["attempts"], 0)
 
@@ -217,86 +215,11 @@ class MetricsSummaryTests(unittest.TestCase):
                 metrics.validate(value)
 
 
-class BatchRetryMetricsTests(unittest.TestCase):
-    setUp = integration.S2IntegrationTests.setUp
-    sleep = integration.S2IntegrationTests.sleep
-    open_response = integration.S2IntegrationTests.open_response
-    s2_open = integration.S2IntegrationTests.s2_open
-    close_remaining = integration.S2IntegrationTests.close_remaining
-    store = integration.S2IntegrationTests.store
-    paper_path = integration.S2IntegrationTests.paper_path
-    snapshot = integration.S2IntegrationTests.snapshot
-    arxiv_success = integration.S2IntegrationTests.arxiv_success
-    s2_success = integration.S2IntegrationTests.s2_success
-    config = integration.S2IntegrationTests.config
-    settings = integration.S2IntegrationTests.settings
-    run_batch = integration.S2IntegrationTests.run_batch
-    aggregate = integration.S2IntegrationTests.aggregate
-
-    def retry_config(self, **changes):
-        result = self.config()
-        result.update(max_retry_wait=60, backoff_base=5, backoff_cap=30)
-        result.update(changes)
-        return result
-
-    def test_all_papers_metadata_and_references_share_limiter(self):
-        pairs = [integration.PAIR, integration.OTHER]
-        self.arxiv_success(pairs)
-        self.s2_success(pairs)
-        result = self.run_batch(pairs)
-        self.assertEqual(len(self.limiters), 1)
-        self.assertTrue(all(b - a >= 2 for a, b in zip(self.s2_starts, self.s2_starts[1:])))
-        self.assertEqual(result["http_metrics"]["providers"]["arxiv"]["attempts"], len(self.requests))
-        self.assertEqual(result["http_metrics"]["providers"]["semantic_scholar"]["attempts"], len(self.s2_requests))
-        self.assertEqual(result["stats"]["http_requests"], 8)
-
-    def test_429_then_success_counts_retry_and_wait_inside_batch(self):
-        self.arxiv_success()
-        self.s2_outcomes = [fx.http_error(429), fx.Response([fx.paper(integration.PAIR[1])]), page([])]
-        result = self.run_batch(s2_config=self.retry_config(max_attempts=3))
-        self.assertFalse(result["stopped"])
-        measured = result["http_metrics"]["providers"]["semantic_scholar"]
-        self.assertEqual((measured["attempts"], measured["retry_attempts"], measured["http_errors"]), (3, 1, 1))
-        self.assertEqual(measured["status_counts"], {"429": 1, "200": 2})
-        self.assertEqual(measured["wait_seconds"], 7)  # Backoff 5, then normal pacing 2.
-        self.assertEqual(self.aggregate()["history"]["http_requests"], 5)
-
-    def test_exhausted_429_checkpoints_and_does_not_start_next_paper(self):
-        self.arxiv_success()
-        self.s2_outcomes = [fx.http_error(429) for _ in range(3)]
-        result = self.run_batch([integration.PAIR, integration.OTHER],
-                                s2_config=self.retry_config(max_attempts=3))
-        self.assertTrue(result["stopped"])
-        self.assertEqual(result["stop_reason"]["http_status"], 429)
-        self.assertTrue(result["stop_reason"]["checkpoint_saved"])
-        self.assertEqual(len(self.s2_requests), 3)
-        self.assertEqual(result["papers"][1]["state"], "pending")
-        self.assertEqual(self.store().read_references(*integration.PAIR)["status"], "not_attempted")
-        self.assertTrue(self.store().should_skip_version(*integration.PAIR, "v1"))
-
-    def test_403_never_retries_and_stops_batch(self):
-        self.arxiv_success()
-        self.s2_outcomes = [fx.http_error(403)]
-        result = self.run_batch([integration.PAIR, integration.OTHER],
-                                s2_config=self.retry_config(max_attempts=3))
-        self.assertTrue(result["stopped"])
-        self.assertEqual(len(self.s2_requests), 1)
-        self.assertEqual(result["stats"]["http_errors"], 1)
-
-    def test_partial_references_preserved_after_repeated_429(self):
-        self.arxiv_success()
-        self.s2_outcomes = [fx.Response([fx.paper(integration.PAIR[1])]), page([reference()], next=1),
-                            *[fx.http_error(429) for _ in range(3)]]
-        result = self.run_batch(s2_config=self.retry_config(max_attempts=3, reference_limit=1))
-        self.assertTrue(result["stopped"])
-        refs = self.store().read_references(*integration.PAIR)
-        self.assertEqual(refs["status"], "partial")
-        self.assertEqual(len(refs["items"]), 1)
-        self.assertFalse(refs["coverage"]["complete"])
+class BatchRetryMetricsTests(PipelineFixture):
+    """HTTP metrics của batch pha arXiv (S2 chạy ở pha riêng)."""
 
     def test_resume_counts_zero_new_http_and_unique_source(self):
         self.arxiv_success()
-        self.s2_success()
         first = self.run_batch()
         before = self.snapshot()
         second = self.run_batch(resume=True)
@@ -310,13 +233,12 @@ class BatchRetryMetricsTests(unittest.TestCase):
 
     def test_new_batch_policy_reuses_good_corpus_without_altering_old_logs(self):
         self.arxiv_success()
-        self.s2_success()
         self.run_batch()
         before = self.snapshot()
-        old_logs = {p:p.read_bytes() for p in (Path(self.temp.name)/"logs"/"s2-offline").rglob("*.json")}
+        old_logs = {p:p.read_bytes() for p in (Path(self.temp.name)/"logs"/"arxiv-offline").rglob("*.json")}
         with self.assertRaises(batch.BatchError):
-            self.run_batch(resume=True, s2_config=self.retry_config(max_attempts=3))
-        result = self.run_batch(batch_id="new-policy", s2_config=self.retry_config(max_attempts=3))
+            self.run_batch(resume=True, max_attempts=3)
+        result = self.run_batch(batch_id="new-policy", max_attempts=3)
         self.assertEqual(result["stats"]["http_requests"], 0)
         self.assertEqual({p:p.read_bytes() for p in old_logs}, old_logs)
         for name in ("metadata.json", "references.json", "v1/main.tex"):
@@ -327,9 +249,8 @@ class BatchRetryMetricsTests(unittest.TestCase):
 
     def test_legacy_attempt_stays_unknown_after_new_cached_resume(self):
         self.arxiv_success()
-        self.s2_success()
         first = self.run_batch()
-        path = Path(self.temp.name)/"logs"/"s2-offline"/"attempts"/(first["attempt_id"]+".json")
+        path = Path(self.temp.name)/"logs"/"arxiv-offline"/"attempts"/(first["attempt_id"]+".json")
         value = json.loads(path.read_text(encoding="utf-8"))
         del value["http_metrics"]
         path.write_text(json.dumps(value), encoding="utf-8")
