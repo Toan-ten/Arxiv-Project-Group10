@@ -198,7 +198,10 @@ def test_font_environment_command_override_stays_rejected(tmp_path, name):
     result = _parse_case(tmp_path, r"\begin{large}BODY\end{large}",
                          preamble=r"\newcommand{" + chr(92) + name + "}{SCIENTIFIC}")
     assert result['versions'][0]['status'] == 'parse_error'
-    assert result['versions'][0]['error'] == 'Unsupported environment: large'
+    # An invalid kernel redeclaration is rejected before environment parsing.
+    expected = ('newcommand cannot redefine existing formatting command: large'
+                if name == 'large' else 'Unsupported environment: large')
+    assert result['versions'][0]['error'] == expected
 
 
 def test_font_environment_keeps_heading_state_for_following_text(tmp_path):

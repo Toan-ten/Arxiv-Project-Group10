@@ -54,6 +54,119 @@ def group(text, pos, opening="{", closing="}", *, inline_literals=True):
 _COMMAND_RE = re.compile(r"\\([a-zA-Z@]+|.)", re.S)
 
 
+# Only bindings for commands whose default effect is presentation are scoped here.
+# This does not introduce execution semantics for arbitrary TeX definitions.
+FORMATTING_BINDINGS = frozenset({
+    "textbf", "textit", "emph", "textrm", "textsf", "texttt", "underline", "mbox",
+    "textsc", "textnormal", "textup", "textsl", "textmd", "rlap", "fbox", "hbox",
+    "bf", "it", "tt", "sf", "rm", "em", "bfseries", "itshape", "rmfamily",
+    "mdseries", "upshape", "selectfont", "small", "footnotesize", "normalsize",
+    "large", "Large", "LARGE", "huge", "Huge", "tiny", "scriptsize", "sc",
+})
+
+
+def formatting_snapshot(macros):
+    return {name: macros[name] for name in FORMATTING_BINDINGS if name in macros}
+
+
+def restore_formatting(macros, snapshot):
+    for name in FORMATTING_BINDINGS:
+        macros.pop(name, None)
+    macros.update(snapshot)
+
+
+def formatting_replacement(name, text, pos, macros):
+    """Substitute a known literal binding; the caller still parses all resulting tokens."""
+    argc, default, replacement = macros[name]
+    if argc is None or re.search(r"\\(?:if[A-Za-z]*|else|fi|csname|endcsname|futurelet|edef|xdef|gdef|let)\b", replacement):
+        raise ParseError("Dynamic formatting override requires TeX semantics: " + name)
+    values = []
+    if default is not None:
+        start = skip_space(text, pos)
+        if text[start:start + 1] == "[":
+            value, pos = group(text, start, "[", "]")
+        else:
+            value = default
+        values.append(value)
+    for _ in range(argc - len(values)):
+        start = skip_space(text, pos)
+        if text[start:start + 1] == "{":
+            value, pos = group(text, start)
+        elif text[start:start + 1] == "\\":
+            _, pos = command(text, start)
+            value = text[start:pos]
+        elif start < len(text):
+            value, pos = text[start], start + 1
+        else:
+            raise ParseError("Missing formatting override argument: " + name)
+        values.append(value)
+    if argc == 0:
+        pos = skip_space(text, pos)  # control-word separator is not a text token
+    if re.search(r"#(?![1-9])|#[1-9][0-9]", replacement):
+        raise ParseError("Unsupported formatting override parameter: " + name)
+    def substitute(match):
+        index = int(match[1]) - 1
+        if index >= len(values):
+            raise ParseError("Unbound formatting override parameter: " + name)
+        return values[index]
+    return re.sub(r"#([1-9])", substitute, replacement), pos
+
+
+def formatting_declaration(text, pos, macros):
+    """Recognize source-defined presentation bindings, never consume other declarations."""
+    kind, cursor = command(text, pos)
+    if kind not in {"newcommand", "renewcommand", "providecommand", "DeclareRobustCommand", "def", "gdef", "edef", "xdef"}:
+        return None
+    cursor = skip_space(text, cursor)
+    cursor += int(text[cursor:cursor + 1] == "*")
+    cursor = skip_space(text, cursor)
+    if text[cursor:cursor + 1] == "{":
+        target, cursor = group(text, cursor)
+        match = re.fullmatch(r"\s*\\([A-Za-z@]+)\s*", target)
+        if not match:
+            return None
+        name = match[1]
+    elif text[cursor:cursor + 1] == "\\":
+        name, cursor = command(text, cursor)
+    else:
+        return None
+    if name not in FORMATTING_BINDINGS:
+        return None
+    if kind == "newcommand":
+        # These kernel commands already exist: a valid replacement requires
+        # an explicit renewal/definition, rather than ignoring LaTeX's error.
+        raise ParseError("newcommand cannot redefine existing formatting command: " + name)
+    if kind in {"gdef", "edef", "xdef"}:
+        raise ParseError("Dynamic/global formatting definition requires TeX semantics: " + kind)
+    argc, default = 0, None
+    if kind == "def":
+        brace = text.find("{", cursor)
+        if brace < 0:
+            raise ParseError("Malformed formatting definition")
+        parameters = re.sub(r"\s+", "", text[cursor:brace])
+        argc = len(parameters) // 2
+        if parameters != "".join("#" + str(i) for i in range(1, argc + 1)):
+            raise ParseError("Delimited formatting definition requires TeX semantics")
+        replacement, cursor = group(text, brace, inline_literals=False)
+    else:
+        cursor = skip_space(text, cursor)
+        if text[cursor:cursor + 1] == "[":
+            count, cursor = group(text, cursor, "[", "]")
+            if not re.fullmatch(r"[0-9]", count):
+                raise ParseError("Invalid formatting argument count")
+            argc = int(count)
+            cursor = skip_space(text, cursor)
+            if text[cursor:cursor + 1] == "[":
+                default, cursor = group(text, cursor, "[", "]")
+                if not argc:
+                    raise ParseError("Formatting optional argument without parameter")
+        replacement, cursor = latex_replacement(text, cursor)
+    # These names already have a kernel definition; providecommand is a no-op.
+    if kind != "providecommand":
+        macros[name] = (argc, default, replacement)
+    return name, cursor
+
+
 def latex_replacement(text, pos):
     """Đọc argument declaration dạng group hoặc một token, không thực thi.
 
@@ -1191,6 +1304,7 @@ class Gatherer:
         self.literal_abstract_environments = set()
         self.encoding = {}
         self.macros = {}
+        self.formatting_scopes = []
         self.caption_macro_declarations = {}
         self.caption_command_ordinal = 0
         self.caption_first_uses = {}
@@ -1399,11 +1513,30 @@ class Gatherer:
         out, pos = [], 0
         while pos < len(text):
             if text[pos] != "\\":
+                if text[pos] == "{":
+                    self.formatting_scopes.append(formatting_snapshot(self.macros))
+                elif text[pos] == "}" and self.formatting_scopes:
+                    restore_formatting(self.macros, self.formatting_scopes.pop())
                 scope_depth += int(text[pos] == "{") - int(text[pos] == "}")
                 out.append(text[pos])
                 pos += 1
                 continue
             name, end = command(text, pos)
+            declaration = None
+            if name in {"newcommand", "renewcommand", "providecommand", "DeclareRobustCommand", "def", "gdef", "edef", "xdef"}:
+                declaration_state = dict(self.macros)
+                declaration = formatting_declaration(text, pos, declaration_state)
+            if declaration is not None:
+                _, after = declaration
+                if self.document_started:
+                    out.append(text[pos:after])
+                else:
+                    self.record_caption_macro(declaration[0], name,
+                        declaration_state.get(declaration[0]), path, scope_depth)
+                    restore_formatting(self.macros, formatting_snapshot(declaration_state))
+                    out.append(" ")
+                pos = after
+                continue
             if name in {"glssetcategoryattribute", "glslocalreset", "glslocalresetall"}:
                 self.acronyms.unsafe.append(name)
             if (not self.document_started and name in {"ac", "Ac", "acp", "Acp", "gls", "Gls", "glspl", "Glspl"}):
@@ -1568,6 +1701,7 @@ class Gatherer:
                 else:
                     if env != "document":
                         self.environment_depth += 1
+                        self.formatting_scopes.append(formatting_snapshot(self.macros))
                     out.append(text[pos:end])
             elif name in {"DeclareFieldFormat", "DeclareFieldAlias"} and name not in self.macros:
                 if self.document_started or scope_depth:
@@ -1805,10 +1939,16 @@ class Gatherer:
                 text = splice_tokens(text, pos, selected, after)
                 continue
             elif name in {"begingroup", "endgroup"}:
+                if name == "begingroup":
+                    self.formatting_scopes.append(formatting_snapshot(self.macros))
+                elif self.formatting_scopes:
+                    restore_formatting(self.macros, self.formatting_scopes.pop())
                 scope_depth += 1 if name == "begingroup" else -1
                 out.append(text[pos:end])
             elif name == "let":
                 target, _ = command(text, skip_space(text, end))
+                if target in FORMATTING_BINDINGS:
+                    raise ParseError("Aliased formatting override requires TeX semantics: " + target)
                 self.record_caption_macro(target, name, None, path, scope_depth)
                 self.condition_symbols[target] = False
                 if target in self.booleans or target in {flag[2:] + state for flag in self.booleans for state in ("true", "false")}:
@@ -1960,6 +2100,8 @@ class Gatherer:
                         self.math_aliases_used.add("Explicit document termination in included source: " + rel)
                     break
                 self.environment_depth -= 1
+                if self.formatting_scopes:
+                    restore_formatting(self.macros, self.formatting_scopes.pop())
             else:
                 out.append(text[pos:end])
             pos = end
@@ -2570,6 +2712,10 @@ def sentences(text):
                     pos = end + 1
                     continue
             name, pos = command(text, pos)
+            if name == "(":
+                math = r"\("
+            elif name == ")" and math == r"\(":
+                math = None
             if re.fullmatch(r"(?:[cC]ite[a-zA-Z]*|[tT]extcite|[pP]arencite|[aA]utocite|onlinecite)", name) or name == "nocite":
                 # Punctuation in prenotes/postnotes is inside the citation,
                 # not a sentence boundary (e.g. cite[Ch. 5]{key}). Keep the
@@ -2586,17 +2732,24 @@ def sentences(text):
             braces += int(char == "{") - int(char == "}")
             if braces < 0:
                 raise ParseError("Unbalanced prose braces")
-            if char == "." and braces == 0:
+            if char in ".?!" and braces == 0:
                 before = text[start:pos + 1]
                 after = text[pos + 1:]
                 token = before.split()[-1] if before.split() else ""
                 abbreviations = r"(?:\b(?:e\.g|i\.e|et al|Fig|Figs|Eq|Eqs|Sec|Secs|Dr|Mr|Prof|vs|etc|cf|No)|\b[A-Z])\.$"
-                protected = (re.search(abbreviations, before, re.I)
+                protected = (char == "." and (re.search(abbreviations, before, re.I)
                              or (pos and text[pos - 1].isdigit() and after[:1].isdigit())
-                             or after.startswith(".") or (pos and text[pos - 1] == "."))
-                if not protected and (not after or after[0].isspace()):
-                    yield before.strip()
-                    start = pos + 1
+                             or after.startswith(".") or (pos and text[pos - 1] == ".")))
+                boundary = pos + 1
+                if char in "?!":
+                    while boundary < len(text) and text[boundary] in "?!":
+                        boundary += 1
+                while boundary < len(text) and text[boundary] in "\"')]":
+                    boundary += 1
+                if not protected and (boundary == len(text) or text[boundary].isspace()):
+                    yield text[start:boundary].strip()
+                    start = boundary
+                    pos = boundary - 1
         pos += 1
     if math or braces:
         raise ParseError(f"Unclosed inline math/prose group near {text[start:start+120]!r}")

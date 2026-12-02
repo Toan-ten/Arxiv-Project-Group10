@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 
 from .bibliography import parse_bibtex, unify, _top_level_bibitems, _bbl_comments, _bbl_format
+from .latex import FORMATTING_BINDINGS, formatting_snapshot, restore_formatting, formatting_replacement, formatting_declaration
 from .latex import Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, sentences, skip_space, splice_tokens, strip_math_padding, literal_proof_redefinition, literal_abstract_redefinition, literal_abstract_alias_projection
 from .bbl_thebibliography import parse_bbl, parse_bibitems
 from .bbl_group_a import prepare_version, _read_bbl_entries, _collect_bbl_key_aliases, _tex_refsection_evidence
@@ -93,11 +94,82 @@ KERNEL_COUNTER_MARKERS = {
 }
 
 
+def color_frame_projection(text, start, gatherer):
+    """Read color/xcolor frame signatures; only the final argument is scientific content."""
+    cursor, styles = start, []
+    for index in range(2):
+        cursor = skip_space(text, cursor)
+        model = None
+        if text[cursor:cursor + 1] == "[":
+            if index and "xcolor" not in gatherer.packages:
+                raise ParseError("Separate frame/background models require xcolor")
+            model, cursor = group(text, cursor, "[", "]")
+        color, cursor = group(text, cursor)
+        if (model is not None and not re.fullmatch(r"[A-Za-z, ]+", model)
+                or not re.fullmatch(r"[A-Za-z0-9!.,;:+*#% /-]+", color.strip())):
+            raise ParseError("Nonliteral color-frame specification requires interpretation")
+        styles.append(dict(model=model, color=color))
+    raw, cursor = group(text, cursor)
+    return raw, cursor, styles
+
+
 def literal_layout_glue(value):
     """A finite dimension plus optional finite stretch/shrink; no TeX execution."""
     dim = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\s*(?:pt|em|ex|mm|cm|in|bp|pc|sp)"
     return bool(re.fullmatch(dim + r"(?:\s+plus\s+" + dim + r")?(?:\s+minus\s+" + dim + r")?", value.strip()))
 
+
+
+
+def literal_case_projection(raw, gatherer, *, upper, depth=0):
+    """Case only proven literal prose, fonts and bounded Roman integers.
+
+    Math, citation arguments, executable macros and locale-dependent letters
+    need their own casing semantics; never uppercase their source blindly.
+    """
+    if depth > 32:
+        raise ParseError("Literal case wrapper depth limit")
+    change = str.upper if upper else str.lower
+    out, pos = [], 0
+    fonts = {"rm", "it", "bf", "sf", "tt", "em", "sc", "rmfamily",
+             "bfseries", "itshape", "sffamily", "ttfamily", "scshape", "normalfont"}
+    wrappers = {"textbf", "textit", "emph", "textrm", "textsf", "texttt",
+                "textsc", "textnormal", "textup", "textsl", "underline"}
+    while pos < len(raw):
+        if raw[pos] == "{":
+            value, pos = group(raw, pos)
+            out.append("{" + literal_case_projection(value, gatherer, upper=upper, depth=depth+1) + "}")
+        elif raw[pos] == "\\":
+            name, end = command(raw, pos)
+            if name in gatherer.macros:
+                raise ParseError("Local macro in case wrapper requires expansion semantics: " + name)
+            if name in wrappers:
+                value, pos = group(raw, end)
+                out.append("\\" + name + "{" + literal_case_projection(value, gatherer, upper=upper, depth=depth+1) + "}")
+            elif name in fonts:
+                out.append(raw[pos:end] + " ")
+                pos = skip_space(raw, end)
+            elif name == "romannumeral":
+                integer = re.match(r"\s*([+-]?[0-9]+)", raw[end:])
+                if (not integer or len(integer[1].lstrip("+-")) > 4
+                        or not -3999 <= int(integer[1]) <= 3999):
+                    raise ParseError("Case wrapper requires a bounded literal Roman integer")
+                pos = end + integer.end()
+                if raw[pos:pos+1] == "\\":
+                    token, after = command(raw, pos)
+                    if token != "relax" or token in gatherer.macros:
+                        raise ParseError("Expandable Roman terminator in case wrapper")
+                    pos = after
+                elif raw[pos:pos+1].isspace():
+                    pos += 1
+                out.append(change(roman_numeral(int(integer[1]))))
+            else:
+                raise ParseError("Unsupported protected/dynamic case wrapper command: " + name)
+        elif raw[pos] in "$#" or not raw[pos].isascii():
+            raise ParseError("Math, parameter or locale-dependent case wrapper requires explicit semantics")
+        else:
+            out.append(change(raw[pos])); pos += 1
+    return "".join(out)
 
 
 def literal_list_layout(text, gatherer):
@@ -584,6 +656,7 @@ class Tree:
         self.root = self.add("document", f"Version {version} root", None, root=True)
         self.expansions = 0
         self.local_footnote_renewal = False
+        self.citation_labels = {}
         self.layout_metadata = []
         self.pseudocode_depth = 0
         self.algorithm2e_depth = 0
@@ -609,11 +682,74 @@ class Tree:
         self.frontmatter_depth = 0
         self.credits_depth = 0
         self.icml_notice_depth = 0
+        self.informs_author_depth = 0
         self.restatements = {}
         self.layout_lengths = set()
         self.column_types = {}
 
+    def literal_font_override(self, name):
+        """Reuse the existing proven font-size rule before generic binding expansion."""
+        binding = self.gatherer.macros.get(name)
+        return (name in FONT_SIZE_ENVS | {"small", "footnotesize", "scriptsize", "normalsize"}
+                and binding is not None and binding[:2] == (0, None)
+                and re.fullmatch(r"\\@setfontsize\s*\\" + re.escape(name)
+                                 + r"\s*\{\s*\d+(?:\.\d+)?pt\s*\}\s*\{\s*\d+(?:\.\d+)?pt\s*\}",
+                                 binding[2].strip()) is not None)
+
+    def formatting_projection(self, text, depth=0):
+        """Resolve presentation overrides before normalization of opaque leaves."""
+        if (not FORMATTING_BINDINGS.intersection(self.gatherer.macros)
+                and not re.search(r"\\(?:renewcommand|newcommand|providecommand|DeclareRobustCommand|def)\b", text)):
+            return text
+        bindings = formatting_snapshot(self.gatherer.macros)
+        try:
+            return self._formatting_projection(text, depth)
+        finally:
+            restore_formatting(self.gatherer.macros, bindings)
+
+    def _formatting_projection(self, text, depth):
+        if depth > 40:
+            raise ParseError("Formatting override expansion depth/cycle")
+        out, pos = [], 0
+        while pos < len(text):
+            if text[pos] == "{":
+                value, end = group(text, pos)
+                out.append("{" + self.formatting_projection(value, depth + 1) + "}")
+                pos = end
+                continue
+            if text[pos] != "\\":
+                out.append(text[pos]); pos += 1
+                continue
+            declaration = formatting_declaration(text, pos, self.gatherer.macros)
+            if declaration is not None:
+                pos = declaration[1]
+                continue
+            name, end = command(text, pos)
+            if name == "verb":
+                start = end + int(text[end:end + 1] == "*")
+                delimiter = text[start:start + 1]
+                stop = text.find(delimiter, start + 1) if delimiter else -1
+                if stop < 0:
+                    raise ParseError("Unclosed inline verbatim")
+                end = stop + 1
+            elif name in {"url", "path", "label", "ref", "eqref"} or _CITATION_RE.fullmatch(name) or name == "nocite":
+                end += int(text[end:end + 1] == "*")
+                end = options(text, options(text, end))
+                _, end = group(text, end)
+            elif name in FORMATTING_BINDINGS and name in self.gatherer.macros:
+                if self.literal_font_override(name):
+                    pos = end
+                    continue
+                replacement, end = formatting_replacement(name, text, end, self.gatherer.macros)
+                out.append(self.formatting_projection(replacement, depth + 1))
+                pos = end
+                continue
+            out.append(text[pos:end]); pos = end
+        return "".join(out)
+
     def add(self, kind, content, parent, root=False, literal=False, *, acronym_float=False):
+        if not literal and kind != "sentence":
+            content = self.formatting_projection(content)
         if not literal and kind in {"figure", "heading", "block_formula"}:
             content = self.acronym_usage.raw(content, in_float=acronym_float)
         if kind == "figure" and not literal:
@@ -992,6 +1128,38 @@ class Tree:
                 raise ParseError("Unsupported executable listing color: " + key)
         return config
 
+    def informs_authors(self, raw, parent, depth):
+        """INFORMS AUTHOR/AFF groups, preserving source order and group identity."""
+        if {"AUTHOR", "AFF", "EMAIL"} & self.gatherer.macros.keys():
+            raise ParseError("Local INFORMS author command override requires interpretation")
+        pos, active, records = 0, None, []
+        while (pos := skip_space(raw, pos)) < len(raw):
+            if raw[pos] != "\\":
+                raise ParseError("Unsupported text in INFORMS author grammar")
+            name, end = command(raw, pos)
+            if name not in {"AUTHOR", "AFF"}:
+                raise ParseError("Unsupported INFORMS author command: " + name)
+            value, pos = group(raw, end)
+            if name == "AUTHOR":
+                if not value.strip():
+                    raise ParseError("Empty INFORMS author group")
+                active = self.add("component", "author", parent)
+                records.append(dict(name=value, affiliations=[]))
+                self.parse(value, active, depth+1)
+            else:
+                if active is None:
+                    raise ParseError("INFORMS affiliation has no preceding author group")
+                records[-1]["affiliations"].append(value)
+                affiliation = self.add("component", "affiliation", active)
+                self.informs_author_depth += 1
+                try:
+                    self.parse(value, affiliation, depth+1)
+                finally:
+                    self.informs_author_depth -= 1
+        if not records:
+            raise ParseError("Empty INFORMS authors declaration")
+        self.layout_metadata.append(dict(command="ARTICLEAUTHORS", raw=raw, authors=records))
+
     def parse_algorithm_argument(self, text, parent, depth):
         """Gi? binding algorithm2e c?c b? trong t?ng argument/block."""
         saved = (self.algorithm_keywords.copy(), self.algorithm_functions.copy(), self.algorithm_programs.copy())
@@ -1001,6 +1169,21 @@ class Tree:
             self.algorithm_keywords, self.algorithm_functions, self.algorithm_programs = saved
 
     def parse(self, text, parent=None, depth=0):
+        bindings = formatting_snapshot(self.gatherer.macros)
+        try:
+            return self._parse(text, parent, depth)
+        finally:
+            restore_formatting(self.gatherer.macros, bindings)
+
+    def _parse(self, text, parent=None, depth=0):
+        # A noncharacter is an internal scope boundary, never source syntax.
+        scope_end = "\ufdd0"
+        if scope_end in text:
+            raise ParseError("Reserved formatting scope boundary in source")
+        formatting_scopes = []
+        def scoped(value):
+            formatting_scopes.append(("brace", formatting_snapshot(self.gatherer.macros)))
+            return value + scope_end
         if depth > 60:
             raise ParseError("Hierarchy recursion exceeds 60")
         parent = parent or self.root
@@ -1026,17 +1209,26 @@ class Tree:
             buffer.clear()
 
         while pos < len(text):
+            if text[pos] == scope_end:
+                if not formatting_scopes or formatting_scopes[-1][0] != "brace":
+                    raise ParseError("Unbalanced formatting scope")
+                restore_formatting(self.gatherer.macros, formatting_scopes.pop()[1])
+                pos += 1
+                continue
             if text[pos] == "{":
                 # A TeX scope may span display math/environments. Remove its grouping
                 # without treating it as a prose brace that must close before a leaf.
                 value, end = group(text, pos)
+                if re.search(r"\\defcitealias(?![A-Za-z@])", mask_root_inline_verbatim(mask_literals(value))):
+                    raise ParseError("Scoped citation alias declaration requires explicit scope semantics")
                 if re.search(r"\\lstset(?![A-Za-z@])", mask_root_inline_verbatim(mask_literals(value))):
                     raise ParseError("Scoped lstset requires explicit TeX group semantics")
                 if self.algorithm2e_depth and re.search(
                         r"\\(?:SetKwInput|SetKwInOut|SetKwFunction|SetKwProg)\b",
                         mask_root_inline_verbatim(mask_literals(value))):
                     raise ParseError("Algorithm declarations in literal groups require scoped TeX semantics")
-                text = splice_tokens(text, pos, value, end)
+                formatting_scopes.append(("brace", formatting_snapshot(self.gatherer.macros)))
+                text = splice_tokens(text, pos, value + scope_end, end)
                 continue
             if text[pos] == "}":
                 raise ParseError("Unmatched TeX scope")
@@ -1072,7 +1264,7 @@ class Tree:
                 from .acronyms import active_forms
                 if (self.gatherer.acronyms.entries or self.gatherer.acronyms.providers) and active_forms(text[pos + len(opening):end]):
                     raise ParseError("Acronym in math requires explicit provider semantics")
-                buffer.append("$" + strip_math_padding(text[pos + len(opening):end]) + "$")
+                buffer.append(self.formatting_projection("$" + strip_math_padding(text[pos + len(opening):end]) + "$"))
                 pos = end + len(closing)
                 continue
             if text[pos] != "\\":
@@ -1082,12 +1274,176 @@ class Tree:
                 pos += 1
                 continue
             name, end = command(text, pos)
+            declaration = formatting_declaration(text, pos, self.gatherer.macros)
+            if declaration is not None:
+                pos = declaration[1]
+                continue
+            if name in {"begingroup", "endgroup"} and name not in self.gatherer.macros:
+                if name == "begingroup":
+                    formatting_scopes.append(("explicit", formatting_snapshot(self.gatherer.macros)))
+                else:
+                    if not formatting_scopes or formatting_scopes[-1][0] != "explicit":
+                        raise ParseError("Unbalanced explicit formatting scope")
+                    restore_formatting(self.gatherer.macros, formatting_scopes.pop()[1])
+                pos = end
+                continue
+            if (name in FORMATTING_BINDINGS and name in self.gatherer.macros
+                    and not self.literal_font_override(name)):
+                value, after = formatting_replacement(name, text, end, self.gatherer.macros)
+                self.expansions += 1
+                if self.expansions > 10000 or len(text) + len(value) > 16 * 1024 * 1024:
+                    raise ParseError("Formatting macro expansion limit/cycle")
+                text = splice_tokens(text, pos, value, after)
+                continue
             acronym = self.acronym_usage.replace(name, text, end)
             if acronym is not None:
                 replacement, after = acronym
                 text = splice_tokens(text, pos, replacement, after)
                 continue
-            if name in LEVELS or (name == "bmhead" and name not in self.gatherer.macros):
+            if (name in {"ARTICLEAUTHORS", "TITLE", "ABSTRACT", "KEYWORDS", "HISTORY",
+                         "MSCCLASS", "ORMSCCLASS", "SUBJECTCLASS", "AREAOFREVIEW"}
+                    and self.gatherer.document_class in {"informs3", "informs4"} and name not in self.gatherer.macros):
+                if (name in {"ARTICLEAUTHORS", "HISTORY"}
+                        and self.gatherer.class_options & {"blindrev", "dblanonrev"}):
+                    raise ParseError("INFORMS blinded metadata requires visibility semantics")
+                if self.informs_author_depth:
+                    raise ParseError("Nested INFORMS frontmatter declaration")
+                raw, end = group(text, end)
+                flush()
+                labels = {"ARTICLEAUTHORS":"authors", "TITLE":"title", "ABSTRACT":"abstract",
+                          "KEYWORDS":"keywords", "HISTORY":"history", "MSCCLASS":"MSC classification",
+                          "ORMSCCLASS":"OR/MS classification", "SUBJECTCLASS":"subject classification",
+                          "AREAOFREVIEW":"area of review"}
+                container = self.add("component", labels[name], current())
+                if name == "ARTICLEAUTHORS":
+                    self.informs_authors(raw, container, depth+1)
+                else:
+                    self.parse(raw, container, depth+1)
+                    self.layout_metadata.append(dict(command=name, raw=raw))
+            elif (name == "EMAIL" and self.informs_author_depth
+                    and self.gatherer.document_class in {"informs3", "informs4"} and name not in self.gatherer.macros):
+                value, end = group(text, end)
+                text = splice_tokens(text, pos, value, end)
+                continue
+            elif (name in {"answerYes", "answerNo", "answerNA", "answerTODO", "justificationTODO"}
+                  and self.gatherer.packages & {"neurips_2024", "neurips_2025"}
+                  and name not in self.gatherer.macros):
+                # Official 2024/2025 styles define one OPTIONAL argument and
+                # zero mandatory arguments. The TODO definitions do not use #1.
+                if "textcolor" in self.gatherer.macros or (name.endswith("TODO") and "bf" in self.gatherer.macros):
+                    raise ParseError("Local NeurIPS checklist formatting override changes expansion")
+                start = skip_space(text, end)
+                optional = ""
+                if text[start:start+1] == "[":
+                    optional, end = group(text, start, "[", "]")
+                else:
+                    end = start  # TeX's optional-argument lookahead consumes separator spaces.
+                labels = {"answerYes":"[Yes]", "answerNo":"[No]", "answerNA":"[NA]",
+                          "answerTODO":"[TODO]", "justificationTODO":"[TODO]"}
+                visible = labels[name] + (" " + optional if not name.endswith("TODO") else "")
+                self.layout_metadata.append(dict(command=name, optional=optional))
+                text = splice_tokens(text, pos, visible, end)
+                continue
+            elif (name == "fcolorbox" and name not in self.gatherer.macros
+                  and self.gatherer.packages & {"color", "xcolor"}):
+                raw, end, styles = color_frame_projection(text, end, self.gatherer)
+                self.layout_metadata.append(dict(command=name, styles=styles, effect="color frame normalized"))
+                self.warnings.append("Presentation normalized: color frame; complete body argument retained")
+                text = splice_tokens(text, pos, scoped(raw), end)
+                continue
+            elif (name == "shortcite" and name not in self.gatherer.macros
+                  and ("natbib" in self.gatherer.packages
+                       or any(p.startswith(("acl", "emnlp", "aaai", "ijcai", "naacl", "eacl"))
+                              for p in self.gatherer.packages))):
+                # A source macro may emit this token after bibliography's lexical
+                # projection. Route through the normal citation handler, never
+                # substitute canonical keys twice or drop evidence validation.
+                text = splice_tokens(text, pos, r"\citeyear", end)
+                self.warnings.append("Short citation normalized to citeyear; source keys retained until canonical mapping")
+                continue
+            elif (name == "endnote" and "endnotes" in self.gatherer.packages
+                  and name not in self.gatherer.macros):
+                start = skip_space(text, end)
+                marker = None
+                if text[start:start + 1] == "[":
+                    marker, start = group(text, start, "[", "]")
+                    if not re.fullmatch(r"[0-9]+", marker.strip()):
+                        raise ParseError("Nonliteral endnote marker requires interpretation")
+                raw, end = group(text, start)
+                if re.search(r"\\(?:endnote|endnotemark|endnotetext)\b", mask_literals(raw)):
+                    raise ParseError("Nested/split endnote requires note-state semantics")
+                # Validate every note command before retaining its complete raw
+                # argument in the established footnote representation.
+                validator = Tree(self.aid, self.version, self.gatherer, self.aliases)
+                validator.parse(raw, depth=depth + 1)
+                self.layout_metadata.append(dict(command=name, marker=marker, raw=raw))
+                self.warnings.append("Endnote normalized at its call site; complete note content retained as footnote")
+                text = splice_tokens(text, pos, r"\footnote{" + raw + "}", end)
+                continue
+            elif (name == "theendnotes" and "endnotes" in self.gatherer.packages
+                  and name not in self.gatherer.macros):
+                self.layout_metadata.append(dict(command=name, notes="retained at endnote call sites"))
+                end = skip_space(text, end)
+            elif (name == "defcitealias" and "natbib" in self.gatherer.packages
+                  and name not in self.gatherer.macros):
+                key, start = group(text, end)
+                label, end = group(text, start)
+                keys = citation_keys(r"\cite{" + key + "}")
+                if len(keys) != 1 or keys[0] != key.strip():
+                    raise ParseError("Citation alias requires one literal source key")
+                key = keys[0]
+                if key in self.citation_labels and self.citation_labels[key] != label:
+                    raise ParseError("Conflicting citation alias definition: " + key)
+                self.citation_labels[key] = label
+                # It is a declaration, not a citation. The existing citetalias /
+                # citepalias path retains canonical evidence in elements; keep
+                # the exact source display label here rather than invent prose.
+                self.layout_metadata.append(dict(command=name, source_key=key, label=label))
+            elif ((re.fullmatch(r"[hv](?:fil(?:l|neg)?|ss)", name) or name == "relax")
+                  and name not in self.gatherer.macros and name not in DROP):
+                self.layout_metadata.append(dict(command=name, effect="layout glue/no-op"))
+                self.warnings.append("Presentation normalized: layout glue/no-op; following content retained")
+                end = skip_space(text, end)
+            elif (name in {"@addtoreset", "@removefromreset"} and name not in self.gatherer.macros):
+                counter, start = group(text, end)
+                within, end = group(text, start)
+                known = self.gatherer.counters | {n[3:] for n in KERNEL_COUNTER_MARKERS}
+                if counter not in known or within not in known or counter == within:
+                    raise ParseError("Unsupported counter dependency: " + counter + "/" + within)
+                self.layout_metadata.append(dict(command=name, counter=counter, within=within))
+                self.warnings.append("Presentation normalized: counter reset declaration; literal references retained")
+            elif name in {"MakeUppercase", "MakeLowercase"} and name not in self.gatherer.macros:
+                raw, end = group(text, end)
+                value = literal_case_projection(raw, self.gatherer, upper=name == "MakeUppercase")
+                text = splice_tokens(text, pos, value, end)
+                continue
+            elif name == "unskip" and name not in self.gatherer.macros:
+                # Only glue is removed; never remove punctuation, a node or math.
+                while buffer and not buffer[-1].rstrip():
+                    buffer.pop()
+                if buffer:
+                    buffer[-1] = buffer[-1].rstrip()
+                end = skip_space(text, end)
+                self.layout_metadata.append(dict(command=name))
+            elif name in {"nobreak", "addvspace", "penalty", "addpenalty"} and name not in self.gatherer.macros:
+                if name == "addvspace":
+                    value, end = group(text, end)
+                    if not literal_layout_glue(value):
+                        raise ParseError("Unsupported nonliteral vertical spacing")
+                elif name == "addpenalty":
+                    value, end = group(text, end)
+                    if not re.fullmatch(r"[+-]?[0-9]{1,10}", value.strip()) or abs(int(value)) > 2147483647:
+                        raise ParseError("Unsupported nonliteral layout penalty")
+                elif name == "penalty":
+                    integer = re.match(r"\s*([+-]?[0-9]{1,10})(?![0-9.])", text[end:])
+                    if not integer or abs(int(integer[1])) > 2147483647:
+                        raise ParseError("Unsupported nonliteral layout penalty")
+                    value, end = integer[1], end + integer.end()
+                else:
+                    value = None
+                    end = skip_space(text, end)
+                self.layout_metadata.append(dict(command=name, value=value))
+            elif name in LEVELS or (name == "bmhead" and name not in self.gatherer.macros):
                 front_matter = False
                 flush()
                 if text[end:end + 1] == "*":
@@ -1105,7 +1461,7 @@ class Tree:
                 while headings and headings[-1][0] >= rank:
                     headings.pop()
                 nested_reference = reference_section and reference_rank is not None and rank > reference_rank
-                is_reference_heading = bool(re.fullmatch(r"(?:references|bibliography|references and notes)", normalize(title), re.I))
+                is_reference_heading = bool(re.fullmatch(r"(?:references|bibliography|references and notes)", normalize(self.formatting_projection(title)), re.I))
                 reference_section = nested_reference or is_reference_heading
                 if is_reference_heading:
                     reference_rank = rank
@@ -1272,7 +1628,7 @@ class Tree:
                 label, end = group(text, end)
                 if not label or re.search(r"[\\{}\s]", label):
                     raise ParseError("Unsupported dynamic footnote reference")
-                buffer.append(text[pos:end])  # Giữ label, không tự điền số footnote.
+                buffer.append(self.formatting_projection(text[pos:end]))  # Giữ label, không tự điền số footnote.
             elif name == "IEEEoverridecommandlockouts" and self.gatherer.document_class in {"IEEEtran", "IEEEtai", "ieeecolor"} and name not in self.gatherer.macros:
                 self.layout_metadata.append(dict(command=name))
             elif (name == "copyrightyear" and self.gatherer.document_class == "acmart"
@@ -1287,7 +1643,7 @@ class Tree:
                 value, end = group(text, end)
                 if not value.strip().isdigit() or not 0 <= int(value) <= 255:
                     raise ParseError("Unsupported nonliteral pifont symbol")
-                buffer.append(text[pos:end])
+                buffer.append(self.formatting_projection(text[pos:end]))
             elif re.fullmatch(r"fa[A-Z][A-Za-z]+", name) and self.gatherer.packages & {"fontawesome", "fontawesome5"} and name not in self.gatherer.macros:
                 # Retain the exact icon command, never replace it by an invented
                 # Unicode mapping or erase an icon that conveys information.
@@ -1386,7 +1742,7 @@ class Tree:
                         raise ParseError("Unsupported dynamic relative font size")
                 raw, end = group(text, start)
                 self.layout_metadata.append(dict(command=name, steps=steps))
-                text = splice_tokens(text, pos, raw, end)
+                text = splice_tokens(text, pos, scoped(raw), end)
                 continue
             elif name == "space" and name not in self.gatherer.macros:
                 buffer.append(" ")
@@ -1401,7 +1757,7 @@ class Tree:
                     raise ParseError("Unsupported dynamic page reference")
                 # Page numbers require TeX compilation. Preserve the source
                 # reference exactly, as for ref, rather than inventing a page.
-                buffer.append(text[pos:end])
+                buffer.append(self.formatting_projection(text[pos:end]))
             elif name in {"hyperlink", "hypertarget"} and "hyperref" in self.gatherer.packages and name not in self.gatherer.macros:
                 target, start = group(text, end)
                 visible, end = group(text, start)
@@ -1422,7 +1778,7 @@ class Tree:
                     raise ParseError("Unsupported nonliteral rotatebox angle")
                 raw, end = group(text, start)
                 self.layout_metadata.append(dict(command=name, angle=angle, options=settings))
-                text = splice_tokens(text, pos, raw, end)
+                text = splice_tokens(text, pos, scoped(raw), end)
                 continue
             elif name == "enlargethispage" and name not in self.gatherer.macros:
                 start = end + int(text[end:end + 1] == "*")
@@ -1715,7 +2071,7 @@ class Tree:
                     raise ParseError("Resizebox needs a literal dimension")
                 raw, end = group(text, start)
                 self.layout_metadata.append(dict(command=name, starred=star, width=width, height=height))
-                text = splice_tokens(text, pos, raw, end)
+                text = splice_tokens(text, pos, scoped(raw), end)
                 continue
             elif name == "fontfamily" and name not in self.gatherer.macros:
                 family, end = group(text, end)
@@ -1801,14 +2157,14 @@ class Tree:
                 label, end = group(text, start)
                 if not re.fullmatch(r"[A-Za-z0-9:_.+/-]+", label):
                     raise ParseError("Unsupported dynamic name reference")
-                buffer.append(text[pos:end])  # Never invent a referenced title.
+                buffer.append(self.formatting_projection(text[pos:end]))  # Never invent a referenced title.
             elif (name == "ul" and self.gatherer.packages & {"soul", "soulutf8"}
                   and name not in self.gatherer.macros):
                 # SOUL underline changes appearance, not the argument's tokens.
                 # Reparse rather than normalize raw text: nested citations,
                 # math and local macros must retain their existing semantics.
                 raw, end = group(text, end)
-                text = splice_tokens(text, pos, raw, end)
+                text = splice_tokens(text, pos, scoped(raw), end)
                 continue
             elif (name in {"newgeometry", "restoregeometry"}
                   and "geometry" in self.gatherer.packages
@@ -1838,7 +2194,7 @@ class Tree:
                 self.layout_metadata.append(dict(command=name, value=match[1]))
             elif name == "uline" and "ulem" in self.gatherer.packages and name not in self.gatherer.macros:
                 raw, end = group(text, end)
-                text = splice_tokens(text, pos, raw, end)
+                text = splice_tokens(text, pos, scoped(raw), end)
                 continue
             elif name == "LinesNumbered" and "algorithm2e" in self.gatherer.packages and name not in self.gatherer.macros:
                 self.layout_metadata.append(dict(command=name, meaning="algorithm line numbering"))
@@ -1864,12 +2220,14 @@ class Tree:
                 end = cursor
                 self.layout_metadata.append(dict(command=name, dimensions=dimensions))
             elif name == "proof" and name not in self.gatherer.macros and "endproof" not in self.gatherer.macros and (
-                    "amsthm" in self.gatherer.packages or self.gatherer.document_class in {"amsart", "amsproc", "amsbook"}):
+                    "amsthm" in self.gatherer.packages or self.gatherer.document_class in {"amsart", "amsproc", "amsbook", "informs3", "informs4"}):
                 if "proof" in self.gatherer.local_environments:
                     raise ParseError("Local proof declaration requires command semantics")
                 start = skip_space(text, end)
                 title = None
-                if text[start:start+1] == "[":
+                if self.gatherer.document_class in {"informs3", "informs4"}:
+                    title, start = group(text, start)
+                elif text[start:start+1] == "[":
                     title, start = group(text, start, "[", "]")
                 probe = mask_root_inline_verbatim(mask_literals(text))
                 cursor, nesting, stop = start, 0, None
@@ -2006,7 +2364,7 @@ class Tree:
                     if not all(literal_layout_glue(x) for x in (left, right)):
                         raise ParseError("Unsupported dynamic adjustwidth margins")
                     self.layout_metadata.append(dict(environment=env, left=left, right=right))
-                    text = splice_tokens(text, pos, raw[cursor:] + "\n\n", end)
+                    text = splice_tokens(text, pos, scoped(raw[cursor:] + "\n\n"), end)
                     continue
                 elif env == "displayquote" and "csquotes" in self.gatherer.packages:
                     if env in self.gatherer.local_environments or optional_title is not None:
@@ -2174,7 +2532,7 @@ class Tree:
                     # Kernel penalties only: splice in the same parse context so
                     # sentence boundaries and headings survive beyond the wrapper.
                     self.layout_metadata.append(dict(environment=env))
-                    text = splice_tokens(text, pos, raw, end)
+                    text = splice_tokens(text, pos, scoped(raw), end)
                     continue
                 elif env in {"list", "trivlist"}:
                     if env in self.gatherer.local_environments or {env, "end" + env} & self.gatherer.macros.keys() or optional_title is not None:
@@ -2581,7 +2939,7 @@ class Tree:
                     if env == "singlespace" and "setspace" not in self.gatherer.packages:
                         raise ParseError("Unsupported singlespace provider")
                     self.layout_metadata.append(dict(environment=env))
-                    text = splice_tokens(text, pos, raw, end)
+                    text = splice_tokens(text, pos, scoped(raw), end)
                     continue
                 elif (env == "landscape" and self.gatherer.packages & {"lscape", "pdflscape"}
                       and env not in self.gatherer.local_environments):
@@ -2623,7 +2981,13 @@ class Tree:
                     # citations; unlike float placement, they are not layout.
                     if optional_title is not None and (env == "proof" or env in self.gatherer.theorems):
                         self.parse(optional_title, container, depth + 1)
-                    self.parse(raw, container, depth + 1)
+                    if ((env == "proof" or env in self.gatherer.theorems)
+                            and ("amsthm" in self.gatherer.packages
+                                 or self.gatherer.document_class in {"amsart", "amsproc", "amsbook"})
+                            and env not in self.gatherer.local_environments):
+                        self.items(raw, container, depth + 1, allow_prefix=True)
+                    else:
+                        self.parse(raw, container, depth + 1)
                 else:
                     raise ParseError(f"Unsupported environment: {env}")
             elif name == "end":
@@ -2767,7 +3131,7 @@ class Tree:
                         raise ParseError("Missing author marker index: " + name)
                     end = start
                     self.layout_metadata.append(dict(command=name, option=option, arguments=args))
-            elif name == "appendices" and self.gatherer.document_class in {"IEEEtran", "IEEEAerospaceCLS"} and name not in self.gatherer.macros:
+            elif name == "appendices" and self.gatherer.document_class in {"IEEEtran", "IEEEAerospaceCLS", "IEEEtai", "ieeecolor"} and name not in self.gatherer.macros:
                 flush()
                 headings.clear()
                 self.layout_metadata.append(dict(command=name))
@@ -2780,7 +3144,7 @@ class Tree:
                 value, end = group(text, start)
                 if not re.fullmatch(r"[+\-0-9.eE]+", value.strip()):
                     raise ParseError("Unsupported nonliteral siunitx number")
-                buffer.append(text[pos:end])  # Preserve formatting rather than guess a locale.
+                buffer.append(self.formatting_projection(text[pos:end]))  # Preserve formatting rather than guess a locale.
             elif name in {"SI", "qty"} and "siunitx" in self.gatherer.packages and name not in self.gatherer.macros and (name != "qty" or "physics" not in self.gatherer.packages):
                 # As with num, retain the source quantity rather than guess
                 # locale, unit spelling or package rendering options. Consume
@@ -2800,14 +3164,14 @@ class Tree:
                     raise ParseError("Unsupported siunitx unit; preserve source for interpretation: " + unit)
                 if name == "qty" and self.gatherer.macros.keys() & set(re.findall(r"\\([A-Za-z@]+)", unit)):
                     raise ParseError("Locally redefined siunitx quantity unit")
-                buffer.append(text[pos:end])
+                buffer.append(self.formatting_projection(text[pos:end]))
                 self.layout_metadata.append(dict(command=name, number=value, unit=unit, normalization="source_quantity_retained"))
             elif name == "si" and "siunitx" in self.gatherer.packages and name not in self.gatherer.macros:
                 start = options(text, end)
                 unit, end = group(text, start)
                 if any(token not in SI_UNIT_COMMANDS for token in re.findall(r"\\([A-Za-z@]+|.)", unit)):
                     raise ParseError("Unsupported siunitx unit; preserve source for interpretation: " + unit)
-                buffer.append(text[pos:end])
+                buffer.append(self.formatting_projection(text[pos:end]))
                 self.layout_metadata.append(dict(command=name, unit=unit, normalization="source_unit_retained"))
             elif self.algorithm2e_depth and name in {"SetKwFunction", "SetKwProg"} and name not in self.gatherer.macros:
                 declaration, end = algorithm_declaration(text, end, name)
@@ -2904,12 +3268,7 @@ class Tree:
                 if condition is not None:
                     self.parse_algorithm_argument(condition, container, depth + 1)
                 self.parse_algorithm_argument(raw, container, depth + 1)
-            elif (name in FONT_SIZE_ENVS | {"small", "footnotesize", "scriptsize", "normalsize"}
-                  and name in self.gatherer.macros
-                  and self.gatherer.macros[name][:2] == (0, None)
-                  and re.fullmatch(r"\\@setfontsize\s*\\" + re.escape(name)
-                                   + r"\s*\{\s*\d+(?:\.\d+)?pt\s*\}\s*\{\s*\d+(?:\.\d+)?pt\s*\}",
-                                   self.gatherer.macros[name][2].strip())):
+            elif self.literal_font_override(name):
                 # A proven, literal font-size override is layout only. Other
                 # local definitions must reach the ordinary macro handler.
                 self.layout_metadata.append(dict(command=name, literal_font_override=True))
@@ -2989,7 +3348,7 @@ class Tree:
                 if (not re.fullmatch(r"[A-Z][a-z]?", atom.strip())
                         or not re.fullmatch(r"[1-9][0-9]?|[ivxIVX]+", stage.strip())):
                     raise ParseError("Unsupported nonliteral ion notation")
-                buffer.append(text[pos:end])  # Preserve stage, never infer an ionization value.
+                buffer.append(self.formatting_projection(text[pos:end]))  # Preserve stage, never infer an ionization value.
             elif name == "parbox" and name not in self.gatherer.macros:
                 start, placement = skip_space(text, end), []
                 for _ in range(3):
@@ -3020,12 +3379,13 @@ class Tree:
                         r"\\raisebox\s*\{[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:pt|em|ex)\}\s*\{[A-Za-z0-9]\}", value.strip())
                         and "raisebox" not in self.gatherer.macros):
                     raise ParseError("Unsupported nonliteral circled text")
-                buffer.append(text[pos:end])
+                buffer.append(self.formatting_projection(text[pos:end]))
             elif (name == "text" and name not in self.gatherer.macros
                   and (self.gatherer.packages & {"amsmath", "amstext", "mathtools"}
-                       or self.gatherer.document_class in {"amsart", "amsproc", "amsbook", "acmart"})):
+                       or self.gatherer.document_class in {"amsart", "amsproc", "amsbook", "acmart",
+                           "wlscirep", "optica-article", "informs3", "informs4"})):
                 raw, end = group(text, end)
-                text = splice_tokens(text, pos, raw, end)
+                text = splice_tokens(text, pos, scoped(raw), end)
                 continue
             elif name == "raisebox" and name not in self.gatherer.macros:
                 lift, start = group(text, end)
@@ -3033,13 +3393,13 @@ class Tree:
                 start = options(text, start)
                 raw, end = group(text, start)
                 self.layout_metadata.append(dict(command=name, lift=lift))
-                text = splice_tokens(text, pos, raw, end)
+                text = splice_tokens(text, pos, scoped(raw), end)
                 continue
             elif name == "framebox" and name not in self.gatherer.macros:
                 start = options(text, end)
                 start = options(text, start)
                 raw, end = group(text, start)
-                text = splice_tokens(text, pos, raw, end)
+                text = splice_tokens(text, pos, scoped(raw), end)
                 continue
             elif name in {"textquoteleft", "textquoteright", "textquotedblleft", "textquotedblright"} and name not in self.gatherer.macros:
                 buffer.append({"textquoteleft":"‘", "textquoteright":"’", "textquotedblleft":"“", "textquotedblright":"”"}[name])
@@ -3083,7 +3443,7 @@ class Tree:
                 if stop < 0:
                     raise ParseError("Unclosed inline verbatim")
                 end = stop + 1
-                buffer.append(text[pos:end])
+                buffer.append(self.formatting_projection(text[pos:end]))
             elif name in {"L", "l", "AA"} and name not in self.gatherer.macros:
                 buffer.append({"L": "Ł", "l": "ł", "AA": "Å"}[name])
                 # TeX ignores spaces delimiting a control word: \L ojasiewicz.
@@ -3176,7 +3536,7 @@ class Tree:
                     raise ParseError("IEEE raised heading requires an explicit section")
                 # Splice into the same parse context so following content uses
                 # that section as its parent, not a fresh recursive context.
-                text = splice_tokens(text, pos, raw, end)
+                text = splice_tokens(text, pos, scoped(raw), end)
                 continue
             elif (name == "ccsdesc" and name not in self.gatherer.macros
                   and self.gatherer.document_class == "acmart"):
@@ -3324,7 +3684,7 @@ class Tree:
                   and "cleveref" in self.gatherer.packages):
                 _, start = group(text, end)
                 _, end = group(text, start)
-                buffer.append(text[pos:end])
+                buffer.append(self.formatting_projection(text[pos:end]))
             elif (name in {"facility", "facilities", "software"} and name not in self.gatherer.macros
                   and (self.gatherer.document_class or "").startswith("aastex")):
                 flush()
@@ -3350,7 +3710,8 @@ class Tree:
                 # Keep the declared effect and literal references; no invented numbers.
                 self.layout_metadata.append(dict(command=name, counter=counter, within=within, starred=starred))
             elif (name == "numberwithin" and name not in self.gatherer.macros
-                  and "amsmath" in self.gatherer.packages):
+                  and ("amsmath" in self.gatherer.packages
+                       or self.gatherer.document_class in {"amsart", "amsproc", "amsbook", "informs3", "informs4", "optica-article", "wlscirep"})):
                 counter, start = group(text, end)
                 within, end = group(text, start)
                 if counter not in {"equation", "figure", "table"} or within not in LEVELS:
@@ -3393,7 +3754,7 @@ class Tree:
                   and self.gatherer.packages & {"subcaption", "subfig", "subfigure"}):
                 start = end + int(text[end:end + 1] == "*")
                 _, end = group(text, start)
-                buffer.append(text[pos:end])
+                buffer.append(self.formatting_projection(text[pos:end]))
             elif name == "cleardoublepage" and name not in self.gatherer.macros:
                 buffer.append(" ")
                 self.layout_metadata.append(dict(command=name))
@@ -3424,7 +3785,7 @@ class Tree:
                         raise ParseError("Unsupported nonpositive/nonliteral scalebox factor: " + scale)
                 raw, end = group(text, start)
                 self.layout_metadata.append(dict(command=name, horizontal=horizontal, vertical=vertical))
-                text = splice_tokens(text, pos, raw, end)
+                text = splice_tokens(text, pos, scoped(raw), end)
                 continue
             elif name == "newcolumntype" and name not in self.gatherer.macros:
                 if not self.gatherer.packages & {"array", "tabularx", "tabulary", "colortbl"}:
@@ -3541,7 +3902,7 @@ class Tree:
                 # REVTeX's explicit amsmath class option loads the provider;
                 # do not infer it for unrelated classes or absent options.
                 raw, end = group(text, end)
-                text = splice_tokens(text, pos, raw, end)
+                text = splice_tokens(text, pos, scoped(raw), end)
                 continue
             elif name == "smash" and name not in self.gatherer.macros:
                 start = skip_space(text, end)
@@ -3620,7 +3981,7 @@ class Tree:
                         raise ParseError("Unsupported sized delimiter: " + delimiter)
                 else:
                     raise ParseError("Missing literal sized delimiter")
-                buffer.append(text[pos:end])
+                buffer.append(self.formatting_projection(text[pos:end]))
             elif name in {"textless", "textgreater"} and name not in self.gatherer.macros:
                 buffer.append("<" if name == "textless" else ">")
                 end = skip_space(text, end)
@@ -3631,7 +3992,7 @@ class Tree:
                 if "mdseries" in self.gatherer.macros:
                     raise ParseError("Local medium-series override requires interpretation")
                 value, end = group(text, end)
-                text = splice_tokens(text, pos, value, end)
+                text = splice_tokens(text, pos, scoped(value), end)
                 continue
             elif name in FORMATTING or name in {"fbox", "hbox"}:
                 start = skip_space(text, end)
@@ -3639,8 +4000,9 @@ class Tree:
                     value, end = text[start], start + 1
                 else:
                     value, end = group(text, end)
-                # Re-parse formatting content so nested commands still receive validation.
-                text = splice_tokens(text, pos, value, end)
+                # The default wrapper establishes a group; keep only its
+                # formatting bindings local while parsing every scientific token.
+                text = splice_tokens(text, pos, scoped(value), end)
                 continue
             elif name in {"textcolor", "colorbox"} and name not in self.gatherer.macros:
                 start = skip_space(text, end)
@@ -3650,7 +4012,7 @@ class Tree:
                 color, start = group(text, start)
                 value, end = group(text, start)
                 self.layout_metadata.append(dict(command=name, color_model=model, color=color))
-                text = splice_tokens(text, pos, value, end)
+                text = splice_tokens(text, pos, scoped(value), end)
                 continue
             elif name == "thefootnote" and self.local_footnote_renewal:
                 # Scoping/counter evaluation is not implemented; never expand
@@ -3788,6 +4150,9 @@ class Tree:
                 raise ParseError(f"Unsupported prose command: \\{name}")
             pos = end
         flush()
+        if formatting_scopes:
+            raise ParseError("Unclosed formatting scope")
+        return current()
 
     def algorithmic_closing_spacing(self, text):
         """Only literal layout after a closing statement; never consume prose."""
@@ -4215,7 +4580,7 @@ class Tree:
             out.append(text[cursor:stop]);cursor = stop
         return "".join(out)
 
-    def items(self, text, parent, depth):
+    def items(self, text, parent, depth, *, allow_prefix=False):
         text = self.list_item_projection(text)
         # A paragraph layout scope can wrap an actual list item. Expose it
         # before splitting items; otherwise that item would be silently merged
@@ -4258,9 +4623,14 @@ class Tree:
                 braces += int(text[pos] == "{") - int(text[pos] == "}")
                 pos += 1
         if not positions:
+            if allow_prefix:
+                self.parse(text, parent, depth)
+                return
             raise ParseError("List without explicit items")
         prefix = text[:positions[0][0]]
-        if prefix.strip():
+        if prefix.strip() and allow_prefix:
+            parent = self.parse(prefix, parent, depth)
+        elif prefix.strip():
             # These literal list layout assignments precede the first item in
             # real sources. Validate their boundaries, then reuse normal layout
             # parsing; arbitrary text/macros are not silently discarded.
