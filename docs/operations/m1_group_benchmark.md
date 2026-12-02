@@ -1,0 +1,118 @@
+# Tổng hợp bằng chứng benchmark M1 đã tải về
+
+`scripts/m1_group_benchmark.py` đọc dữ liệu ngoại tuyến theo cấu trúc
+`<base>/<MSSV>/evidence/<MSSV>/{reports,logs}`. Danh sách thành viên và ID lấy
+từ `config/group10_id_ranges.json`. Công cụ không gọi mạng hoặc chạy lại crawler.
+
+```bash
+.venv/bin/python scripts/m1_group_benchmark.py \
+  --base-dir /duong/dan/local_validations/m1_group_final_2026-12 \
+  --output-dir /duong/dan/local_runs/m1_final_2026-12-02/benchmark
+```
+
+Thư mục kết quả phải nằm ngoài dữ liệu đầu vào. CLI chỉ chạy khi
+`<base>/evidence_copy.log` có dòng `24120260 done` hoặc
+`24120260 done <số-tệp> files` (định dạng log copy thật). Hai tệp đầu ra là
+`m1_benchmark_sessions.csv` (mỗi MSSV/session ID một dòng) và
+`m1_benchmark.json` (từng phiên, từng pha, từng thành viên và nhóm).
+Mã thoát `2` báo `INCOMPLETE`, kể cả khi công cụ đã xuất được tổng phụ;
+mã thoát `0` yêu cầu đầy đủ bằng chứng. JSON ghi đường dẫn, kích thước và
+SHA-256 các JSON đầu vào đã đọc để truy nguyên kết quả.
+
+## Thời gian và tập ID
+
+- `wall_seconds` cộng session envelope đã chốt. Observation nằm trong envelope
+  không được cộng thêm. Retry, delay, cooldown và cleanup trong phiên vẫn thuộc wall.
+- Bản sao cùng observation ID được bỏ qua; nội dung khác nhau bị gắn cờ.
+  Các khoảng envelope chồng nhau của cùng session ID chỉ được tính một lần;
+  công cụ giữ wall monotonic và phân bổ phần chồng theo khoảng UTC, đồng thời
+  gắn cờ khi có nhiều khoảng envelope hoặc lệch đồng hồ quá hai giây.
+- Thiếu envelope đã chốt thì `wall_seconds=null`; `known_wall_seconds` chỉ
+  cộng hợp các observation đã đo. Khoảng nghỉ theo thành viên nằm riêng trong
+  `session_gaps_seconds`. Không cộng khoảng nghỉ của nhiều thành viên thành
+  thời gian lịch của nhóm.
+- `processed_papers` đếm ID duy nhất có bằng chứng từng bài. Source lưu lịch sử
+  lũy kế nên số theo phiên chỉ có khi ghép được attempt log cho mọi source batch
+  của phiên. Thiếu log thì để `null`; `observed_history_unique_papers` ghi riêng
+  số ID trong các attempt xuất hiện lần đầu trong bằng chứng đã tải, có thể
+  chứa công việc trước phiên. `paper_count_scope` ghi cách đếm. Pha không có
+  kết quả từng bài để `null`, không lấy số ID mục tiêu trong cấu hình thay cho
+  số bài đã xử lý.
+- `paper_timings.papers` giữ thời gian từng ID, khử attempt source lặp giữa
+  observation/phiên; cộng S2 và phân bổ cooldown theo helper của runtime.
+  `observed_average` có tử số, mẫu số và đơn vị, chỉ là trung bình trên tập đã
+  có cả source và S2. Trung bình đầu-cuối trên toàn bộ ID được giao chỉ có giá
+  trị khi benchmark đầy đủ. Mẫu số 0 luôn cho `null`.
+- `discovery_timings.components` tách arXiv/lịch sử version, chuẩn bị Kaggle
+  và tổng hai phần. Các trường `known_*` là tổng phụ; không nhận là tổng nhóm
+  đầy đủ khi còn ID hoặc thành viên thiếu bằng chứng.
+
+## RAM, disk và kích thước cuối
+
+RSS cây tiến trình và RAM `used` toàn host được ghi riêng. Theo phiên,
+`sample_average_*` bằng tổng byte mẫu chia số mẫu. Theo nhóm/pha/thành viên,
+`time_weighted_average_*` dùng trung bình mẫu của mỗi observation nhân khoảng
+từ mẫu đầu tới mẫu cuối rồi chia tổng khoảng đã đo. Đây là phép gộp có trọng số
+thời gian giữa các observation; dữ liệu không có chuỗi mẫu thô để tính tích
+phân chính xác. Công cụ không nội suy RAM vào setup, cleanup hoặc khoảng nghỉ.
+Nếu observation chồng thời gian, trung bình của phiên để `null` vì không thể
+khử mẫu trùng. JSON giữ tử số byte-giây, mẫu số giây, số phiên có phép đo và
+phạm vi tài nguyên. Peak RAM/disk luôn là **max mẫu**, không cộng qua phiên;
+peak lấy mẫu có thể bỏ sót biến động ngắn.
+
+`official_export_bytes` đo byte logic trong thư mục official, gồm cả shard
+và bản Parquet tương thích thực sự được lưu. `manifest_shard_bytes` ghi riêng
+tổng byte shard khai báo trong manifest. `source_archives_bytes` chỉ có khi
+manifest ghi danh sách archive cohort cuối (`source_archives`, mỗi mục có
+`path` duy nhất và `bytes`). Manifest hiện hành có thể chưa ghi phần này;
+khi đó tổng archive và `final_output_storage_bytes` để `null`. Không lấy
+`archive_bytes` của từng version trong validation làm kích thước archive cohort.
+Nhóm chỉ có tổng chính thức khi đủ cả bốn thành viên; `known_*` giữ tổng phụ.
+
+## Cờ và giới hạn
+
+Runtime khác `54e13ad` hoặc không xác định đều có cờ theo phiên. Bằng chứng
+Colab và chế độ CPU phải được ghi tường minh trong `environment`; Linux,
+`cpu_count=2` và đường dẫn `/content` chưa chứng minh Colab CPU. Log được ghép
+theo session ID hoặc khoảng attempt nằm trọn trong observation của đúng batch;
+log không ghép được vẫn được liệt kê, không suy từ mtime. HTTP wait từ log
+và retry/cooldown từ observation chỉ là số chẩn đoán đã nằm trong wall,
+có thể chồng nhau nên không cộng các trường này vào runtime.
+
+Cold cần starting state rỗng và phiên đầu trong session index; resume cần
+`effective_resume` hoặc bằng chứng starting state có dữ liệu. Cờ cấu hình
+`resume=True` chỉ bật khả năng tiếp tục, không đủ xác định chế độ thực tế.
+
+Runtime M1 hiện tại chưa ghi envelope/observation cho normalization và export.
+Công cụ vẫn tạo mục cho hai pha, để thiếu phép đo và `INCOMPLETE`; timestamp
+manifest không được biến thành thời gian thực thi. Thành viên chưa có dữ liệu
+hoặc official export cũng giữ `INCOMPLETE`.
+
+## Ngày crawl và checkpoint (Q&A câu 23.3)
+
+Sau khi sinh benchmark, chạy trên cùng thư mục bằng chứng:
+
+```bash
+.venv/bin/python scripts/m1_crawl_timeline.py \
+  --base-dir /duong/dan/local_validations/m1_group_final_2026-12 \
+  --benchmark-json /duong/dan/benchmark/m1_benchmark.json \
+  --output-dir /duong/dan/benchmark
+```
+
+`crawl_timeline.csv` giữ MSSV nội bộ, pha, biên thời gian UTC, số session_id
+pipeline và commit runtime đã biết. Khi hiển thị trong Book, đổi MSSV sang tên
+thành viên. Biên thời gian lấy từ envelope/observation; phiên chưa đóng chỉ có
+biên quan sát, không được xem là đã hoàn tất. Pha thiếu phép đo giữ ngày trống
+và số phiên 0, kể cả khi có manifest xuất bảng.
+
+Dòng `discovery` đọc timestamp truy vấn/xác minh lại trong attempt log và
+`revision_history.retrieved_at`; cache giữ ngày truy xuất gốc. Đây là khoảng
+các mốc đã ghi theo từng ID, không phải một cutoff đồng loạt hoặc chứng nhận
+mọi phiên bản hiện tại. Nếu còn attempt chưa ghép được với phiên, số phiên
+discovery để trống; danh sách commit chỉ thuộc các phiên đã ghép.
+
+`crawl_timeline_evidence.json` giữ mốc cuối từng ID, checkpoint arXiv/S2,
+`created_at` và commit của manifest official, cùng đường dẫn/SHA-256 nguồn.
+`updated_at` checkpoint và `created_at` official không thay thế ngày discovery
+hoặc thời gian thực thi. Số session_id pipeline không chứng minh số kernel
+Colab vật lý; thiếu bằng chứng môi trường phải công bố là chưa xác minh.
