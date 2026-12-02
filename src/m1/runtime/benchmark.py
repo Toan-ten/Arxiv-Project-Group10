@@ -12,7 +12,6 @@ import json
 import os
 import platform
 import shutil
-import subprocess
 import time
 import traceback
 from datetime import datetime, timezone
@@ -60,17 +59,8 @@ def _total_ram_bytes() -> int | None:
 
 
 def _git_commit() -> str | None:
-    try:
-        result = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=Path(__file__).resolve().parents[3],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return result.stdout.strip() or None
+    from src.m1.runtime.provenance import runtime_commit
+    return runtime_commit()
 
 
 def _write_report(path: Path, report: dict) -> None:

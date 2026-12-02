@@ -6,9 +6,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
-import platform
-import subprocess
 import time
 import uuid
 from datetime import datetime, timezone
@@ -16,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from src.benchmark_metrics import ResourceSampler
+from src.m1.runtime.provenance import environment, runtime_commit, runtime_dirty, runtime_record
 from src.m1.storage.layout import DriveLayout, session_folder_name, write_member_readme
 from src.storage import _atomic_json
 
@@ -63,8 +61,9 @@ def start_session_envelope(sessions_root: str | Path, session_id: str, stage: st
         raise ValueError("session envelope already exists; create a new session id")
     (directory / "stages").mkdir(parents=True)
     path = directory / "session.json"
-    _atomic_json(path, dict(schema_version=1, session_id=session_id, started_at=started_at,
-                            finished_at=None, wall_seconds=None, status="running", stage=stage))
+    _atomic_json(path, dict(schema_version=2, session_id=session_id, started_at=started_at,
+                            finished_at=None, wall_seconds=None, status="running", stage=stage,
+                            **runtime_record()))
     return path
 
 
@@ -126,15 +125,10 @@ def observe_stage(runner: Any, stage: str, cohort: int, operation: Callable[[], 
     destination.mkdir(parents=True, exist_ok=True)
     observation_id = uuid.uuid4().hex
     target = destination / f"{cohort:04d}_{stage}_{observation_id[-8:]}.json"
-    try:
-        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
-    except (OSError, subprocess.CalledProcessError):
-        commit = None
     record = dict(schema_version=1, observation_id=observation_id, session_id=session_id,
                   stage=stage, cohort=cohort, started_at=_now(), finished_at=None,
-                  execution_status="running", commit=commit, configuration=configuration or {},
-                  environment=dict(python=platform.python_version(), platform=platform.platform(),
-                                   cpu_count=os.cpu_count()),
+                  execution_status="running", commit=runtime_commit(), runtime_dirty=runtime_dirty(),
+                  configuration=configuration or {}, environment=environment(),
                   wall_seconds=None, wall_scope="operation only; includes waits, excludes observation setup and writes",
                   resources=None, result=None, error_type=None,
                   completeness="partial; other stages, sessions and setup require separate evidence")

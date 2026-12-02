@@ -11,7 +11,6 @@ import os
 import platform
 from pathlib import Path
 import re
-import subprocess
 from typing import Callable
 from uuid import uuid4
 
@@ -644,20 +643,8 @@ def aggregate_batch(corpus_root, *, batch_id, log_root, bbl_artifact_root=None):
 
 
 def _environment():
-    root = Path(__file__).resolve().parents[1]
-    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
-    commit, dirty = None, None
-    try:
-        commit = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=root, env=env,
-            stderr=subprocess.DEVNULL, text=True, timeout=5,
-        ).strip()
-        dirty = bool(subprocess.check_output(
-            ["git", "status", "--porcelain", "--untracked-files=normal"],
-            cwd=root, env=env, stderr=subprocess.DEVNULL, timeout=5,
-        ).strip())
-    except (OSError, subprocess.SubprocessError):
-        pass
+    from src.m1.runtime.provenance import runtime_commit, runtime_dirty
+    commit, dirty = runtime_commit(), runtime_dirty()
     return dict(
         git_commit=commit, git_dirty=dirty, python=platform.python_version(),
         operating_system=platform.platform(), cpu_count=os.cpu_count(),

@@ -27,20 +27,9 @@ PERMANENT_SOURCE_FAILURES = {"http_error_404_unverified", "unsupported_source",
 
 
 def _code_commit() -> str | None:
-    """Commit runtime: biến môi trường notebook ghim, rồi ``git rev-parse``."""
-    import os
-    import re
-    import subprocess
-    pinned = os.environ.get("M1_RUNTIME_COMMIT")
-    if pinned and re.fullmatch(r"[0-9a-f]{40}", pinned):
-        return pinned
-    try:
-        completed = subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[3],
-                                   capture_output=True, text=True, timeout=10, check=False)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    value = completed.stdout.strip()
-    return value if completed.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", value) else None
+    """Commit runtime (xem ``src.m1.runtime.provenance.runtime_commit``)."""
+    from src.m1.runtime.provenance import runtime_commit
+    return runtime_commit()
 
 
 def _evidence_fingerprint(runner: FastProductionRunner, phase_root: Path, selection: dict) -> dict:
