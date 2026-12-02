@@ -16,6 +16,7 @@ import time
 from datetime import date, datetime, timezone
 from typing import Iterable
 
+from src.m1.common import file_sha256 as _file_sha256
 from src.m1.arxiv.kaggle_discovery import _parse_iso_date
 from src.m1.arxiv.dates import _calendar_day_utc
 from src.m1.storage.contract import _atomic_json
@@ -32,12 +33,8 @@ def _file_signature(info) -> tuple[int, int, int, int]:
 
 
 def file_sha256(path: str | Path) -> str:
-    """Return SHA-256 of a file using bounded memory."""
-    h = hashlib.sha256()
-    with Path(path).open('rb') as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b''):
-            h.update(block)
-    return h.hexdigest()
+    """Băm tệp bằng helper chung, giữ điểm gọi tương thích."""
+    return _file_sha256(path)
 
 
 def _format_bytes(value: int) -> str:

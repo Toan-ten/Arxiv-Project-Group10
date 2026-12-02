@@ -17,6 +17,7 @@ from typing import (
     Optional,
 )
 
+from src.m1.common import file_sha256 as _file_sha256
 from src.m1.archive.inventory import cleanup_orphaned_archive_tmp
 from src.m1.runtime.cohort import cohort_pairs
 from src.m1.storage.contract import _atomic_json
@@ -32,11 +33,8 @@ class CohortArchiveMixin:
 
     @staticmethod
     def _compute_sha256(file_path: Path) -> str:
-        h = hashlib.sha256()
-        with open(file_path, "rb") as f:
-            for chunk in iter(lambda: f.read(65536), b""):
-                h.update(chunk)
-        return h.hexdigest()
+        """Băm archive theo từng khối 64 KiB."""
+        return _file_sha256(file_path, chunk_size=65536)
 
 
     def backup_cohort_archive(self, number: int, *, require_sidecars: bool = False) -> Optional[Dict[str, Any]]:

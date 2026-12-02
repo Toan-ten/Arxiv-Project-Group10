@@ -20,12 +20,12 @@ Quy tắc chiếu (hợp đồng `m1-tables-v3`):
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
-import hashlib
 import html
 import re
 from pathlib import Path
 from typing import Any, Iterable
 
+from src.m1.common import file_sha256 as _file_sha256
 TABLES_CONTRACT = "m1-tables-v3"
 DEFAULT_ROWS_PER_SHARD = 50_000
 
@@ -302,11 +302,8 @@ def to_arrow(rows: list[dict], table: str):
 
 
 def file_sha256(path: str | Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        for block in iter(lambda: stream.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    """Băm tệp bằng helper chung, giữ điểm gọi tương thích."""
+    return _file_sha256(path)
 
 
 def write_table(rows: list[dict], table: str, destination: str | Path) -> dict:

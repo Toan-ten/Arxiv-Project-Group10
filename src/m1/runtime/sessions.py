@@ -8,10 +8,11 @@ import json
 import math
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
+from src.m1.common import utc_now_iso
 from src.m1.runtime.resources import ResourceSampler
 from src.m1.runtime.provenance import environment, runtime_commit, runtime_dirty, runtime_record
 from src.m1.storage.layout import DriveLayout, session_folder_name, write_member_readme
@@ -45,8 +46,7 @@ class SessionBudget:
                     remaining_seconds=self.remaining_seconds, stop_requested=self.should_stop())
 
 
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+_now = utc_now_iso
 
 
 def start_session_envelope(sessions_root: str | Path, session_id: str, stage: str) -> Path:

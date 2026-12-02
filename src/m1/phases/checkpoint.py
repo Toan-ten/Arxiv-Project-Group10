@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from src.m1.common import file_sha256 as _file_sha256
 from src.m1.runtime.cohort_runner import FastProductionRunner
 from src.m1.runtime.sessions import annotate_session_envelope, start_session_envelope
 from src.m1.config import M1Config
@@ -122,11 +123,8 @@ def _write_json(path: Path, payload: Any) -> str:
 
 
 def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    """Băm tệp bằng helper chung, giữ điểm gọi tương thích."""
+    return _file_sha256(path)
 
 
 def _read_json(path: Path) -> Any:

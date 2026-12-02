@@ -9,10 +9,11 @@ from pathlib import Path
 import re
 import stat
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Callable
 from uuid import uuid4
 
+from src.m1.common import utc_now_iso
 from src.m1.arxiv import client as arxiv_client
 from src.m1.runtime import paper_pipeline as pipeline
 from src.m1.runtime import http_metrics
@@ -27,8 +28,7 @@ class BatchLogError(RuntimeError):
     """Mandatory logging failed; no further paper may be requested."""
 
 
-def _now():
-    return datetime.now(timezone.utc).isoformat()
+_now = utc_now_iso
 
 
 def _safe(path):
