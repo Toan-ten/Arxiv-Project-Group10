@@ -45,7 +45,7 @@ print(result)
   device, đường dẫn trùng hoặc xung đột chữ hoa/thường. Không dùng `extractall()`.
 - Xử lý trong thư mục tạm rồi chuyển các file đã kiểm tra sang đích.
   Thư mục đích phải chưa tồn tại; không ghi đè dữ liệu cũ.
-- Giới hạn kỹ thuật: payload 100 MiB, dữ liệu giải nén 200 MiB, 10.000 entries.
+- Giới hạn kỹ thuật: payload 100 MiB, dữ liệu giải nén 1 GiB (`source-extract-v2`), 10.000 entries.
   Đây là giới hạn bảo vệ do chương trình đặt ra.
 
 ## Trạng thái

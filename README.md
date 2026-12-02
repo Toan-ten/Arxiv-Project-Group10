@@ -8,6 +8,28 @@ Kho mã này chứa một quy trình thu thập và kiểm toán dữ liệu arX
 
 ## Bắt đầu
 
+### M1 cuối — môi trường và thứ tự chạy
+
+M1 hỗ trợ Python **3.11/3.12**. Từ gốc repo, cài môi trường chạy:
+
+```bash
+python -m pip install -r requirements.txt -r requirements-colab.txt
+```
+
+`requirements.txt` ở gốc là danh sách phụ thuộc chung; `requirements-colab.txt`
+ghim phụ thuộc bổ sung cho Colab. Repo đã có [`src/requirements.txt`](src/requirements.txt)
+chỉ dẫn lại bằng `-r ../requirements.txt`, đáp ứng cấu trúc `src/` +
+`src/requirements.txt` + `README.md` trong đề mà không duy trì hai danh sách gói.
+
+Mở [`notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb`](notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb),
+thêm hai Colab Secrets `KAGGLE_API_TOKEN`, `SEMANTIC_SCHOLAR_API_KEY` và nhập MSSV.
+Chạy lần lượt `run_m1_arxiv_member()` → `run_m1_s2_member()` →
+`run_m1_validation_member()` → `run_m1_normalization_member()` →
+`run_m1_official_export_member()` (bật `RUN_OFFICIAL_EXPORT` khi đủ điều kiện).
+Bảng chính thức và manifest nằm ở `<drive_root>/exports/<fingerprint>/official/`;
+bảng làm việc ở `working/` chưa chứng nhận bàn giao. Runtime chốt là `54e13ad`,
+commit ghim notebook là `014ea31`; xem [bảng chính sách](docs/operations/m1_production.md#runtime-chốt-m1).
+
 Quy trình Colab nằm trong [sổ tay M1](notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb). Mỗi thành viên dùng danh sách ID xác định theo MSSV và thực hiện theo thứ tự: thu thập arXiv, thu thập Semantic Scholar, kiểm định bằng chứng rồi tạo bảng làm việc. Hai pha thu thập lưu điểm khôi phục riêng; kiểm định lưu báo cáo tiến độ; chuẩn hóa tạo lại bảng từ bằng chứng đã lưu.
 
 Notebook vận hành tải mã theo SHA trong `M1_RUNTIME_COMMIT`. Ô cấu hình xác minh commit thực thi trước khi nhập mã M1. Xem [quy tắc ghim và phát hành runtime](docs/guides/colab.md).
@@ -21,6 +43,27 @@ Notebook vận hành tải mã theo SHA trong `M1_RUNTIME_COMMIT`. Ô cấu hìn
 Notebook gọi riêng `run_m1_validation_member()` và `run_m1_normalization_member()` sau hai pha thu thập. Kiểm định đọc điểm khôi phục arXiv/S2, khôi phục archive vào ổ cục bộ và ghi báo cáo cùng tiến độ lên Drive; không sửa corpus, archive nguồn hay điểm khôi phục arXiv/S2. Khi kiểm định hoàn tất, chuẩn hóa tạo bảng làm việc. `run_m1_official_export_member()` chỉ tạo bảng chính thức khi bằng chứng đáp ứng điều kiện trên toàn bộ phạm vi được giao.
 
 Khi tạo bảng làm việc thành công, ô 4 đọc `papers.parquet` qua `WORKING_RESULT["output_dir"]`, in kích thước, tên cột và số giá trị thiếu, rồi hiển thị 20 dòng đầu. Ô này chỉ đọc bảng làm việc.
+
+## Công cụ chốt M1
+
+Chạy các công cụ từ gốc repo; dùng thư mục kết quả riêng để giữ bằng chứng nguồn.
+
+| Công cụ | Hướng dẫn | Đầu ra |
+|---|---|---|
+| [Thống kê nhóm](scripts/m1_group_statistics.py) | [Official, validation và cách tính](docs/operations/m1_production.md#thống-kê-dữ-liệu-nhóm-ngoại-tuyến) | `m1_summary.json`, `m1_member_table.csv`, `m1_distributions.csv` |
+| [Benchmark nhóm](scripts/m1_group_benchmark.py) | [Tổng hợp bằng chứng phiên](docs/operations/m1_group_benchmark.md) | `m1_benchmark.json`, `m1_benchmark_sessions.csv` |
+| [Giới hạn an toàn E5](scripts/m1_safety_limits_report.py) | [Kiểm kê tham số và CSV dùng cho Book](docs/operations/m1_parameters.md) | `<out-prefix>.json`, `<out-prefix>.csv` |
+| [Thí nghiệm tham số](scripts/m1_param_experiments.py) | [Giao thức E1–E4/E6 và Colab CPU](docs/operations/m1_param_experiments.md) | Thư mục từng lượt và `summary.json`; [notebook thí nghiệm](notebooks/m1_param_experiments.ipynb) |
+
+Ba công cụ đầu đọc dữ liệu ngoại tuyến. Thí nghiệm online mặc định chỉ in kế
+hoạch; `--execute` mới gọi dịch vụ. E4 đọc log ngoại tuyến. E5 nằm trong công cụ
+giới hạn an toàn riêng. Notebook thí nghiệm cần cấu hình nhánh và SHA `PIN` đã
+chứa mã thí nghiệm trên remote; xem hướng dẫn trước khi chạy.
+
+Thống kê thiếu official/validation hợp lệ của thành viên phải giữ `INCOMPLETE`.
+Benchmark còn cần bằng chứng phiên và môi trường Colab CPU; đủ bảng dữ liệu
+chưa chứng minh đủ phép đo. Thí nghiệm mẫu không thay benchmark toàn nhóm và
+không tự đổi default production.
 
 ## Phạm vi ID
 
@@ -45,7 +88,7 @@ Kết thúc thu thập S2 và khớp `referenceCount` là hai kết quả riêng
 
 ### Bảng `papers` và `references`
 
-Hai bảng được chiếu theo hợp đồng `m1-tables-v2` (`src/m1_tables.py`): ngày dạng `YYYY-MM-DD` (UTC), văn bản đã gộp khoảng trắng, khóa `NOT NULL`, `venue` lấy từ `journal-ref` arXiv rồi tới Semantic Scholar. Kiểm định và chuẩn hóa hợp nhất metadata S2 trong bộ nhớ, không sửa corpus.
+Hai bảng được chiếu theo hợp đồng `m1-tables-v3` (`src/m1_tables.py`): ngày dạng `YYYY-MM-DD` (UTC), văn bản đã gộp khoảng trắng, khóa `NOT NULL`, `venue` lấy từ `journal-ref` Kaggle rồi tới Semantic Scholar (giải mã HTML và bỏ tên máy chủ preprint). Kiểm định và chuẩn hóa hợp nhất metadata S2 trong bộ nhớ, không sửa corpus.
 
 1. `run_m1_validation_member()` ghi báo cáo `m1-validation-v2` gồm trạng thái từng bài, `ready_for_m3`, `source_exceptions` và `evidence_fingerprint`.
 2. `run_m1_normalization_member()` tạo bảng làm việc, `coverage.csv` và `normalization_report.json`. Lô S2 chưa hoàn tất được liệt kê, không bị bỏ qua.
