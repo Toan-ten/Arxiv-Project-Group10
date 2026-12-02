@@ -365,6 +365,16 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/kaggle_candidates.py` | `35de9069f4e37b413cf3a1b080fcdfa777bc6f9f69d2629ca9a0924348fb7914` |
 | `src/kaggle_discovery.py` | `fbed1fa3e6814ab7f44684760dcc944d57379fba3048aeaf34c05286f2cef3d4` |
 | `src/local_config.py` | `207f382e9beef221c48016a28a48d4a2e865d2a49c1492a8d5f69e0f6b11ad23` |
+| `src/m1/__init__.py` | `df2fd6189f42962f01b08a0ac81ed30461f42ea3f5dfa0a882f8620bca0efac8` |
+| `src/m1/storage/__init__.py` | `92183004e11e60254a7285ccf6f20993205b2d310e715158681c093393c8ee5e` |
+| `src/m1/storage/safe_io.py` | `b391f6bd061ff145bed0c7b6fef2c704fdc8e41709cd726257e47a78c5c74fee` |
+| `src/m1/validation/__init__.py` | `ffd1e278dfed0ca6e15528f6a1ad46f31a580995c1f63e45ee40797bd7a51c99` |
+| `src/m1/validation/cohort.py` | `d6d9bc3057aed9916a23e4634324dd6a08f193b819f6f29dea4c5e2eeac298e6` |
+| `src/m1/validation/markdown.py` | `72fa182837c5e5ce930ca61e7606492a856b9997be183bd8e7adc1e52c147797` |
+| `src/m1/validation/models.py` | `fef0196704c67a61d215fdf57e627bf01de45e950da3817be4dd8055bbdcd634` |
+| `src/m1/validation/paper.py` | `b74854df5a343919e7be249e017fa9a574ccca8f3ae8f9f53baed59051b5df22` |
+| `src/m1/validation/version.py` | `083748570c9530568db4b5ddcfbb0f8a17977ecbeb8ca68f1f4a1ec9b8baf7fb` |
+| `src/m1/validation/withdrawn.py` | `310b177d92e4dcfab5e00cb6a932f95434c1c8847f0dba4998df31cc2f2af0b7` |
 | `src/m1_phase_modules/__init__.py` | `9dfb7be488c8930c246f4d12c1e954163f64d4cf2b4bc67c989ca71bc2bdaa7b` |
 | `src/m1_phase_modules/arxiv_phase.py` | `4aceb424ce8da836662a2d4d2d227af8c48502847f936f06997723b2e7d3cc9a` |
 | `src/m1_phase_modules/audit_phase.py` | `483e74a96b9b4053cc0708db8fec1be88c10dbbf82d4e23d3e98c435f6020466` |
@@ -386,7 +396,7 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/semantic_scholar.py` | `edf3862fd3994a577c51d04db91df946d34847da5dcf25d61f5c3d1bd48c029b` |
 | `src/session_evidence.py` | `cc48f0823321c4ab65635ed339042b2ed6805ee25855b734faa28de82abff10b` |
 | `src/storage.py` | `d97a483b4d8cd93ce4ff0a31bfcf823251d86824f5c014319da3dd537d1dd0c5` |
-| `src/storage_integrity.py` | `62daa768ffa4eb3b113983df84d14a9b3eca478f1ef669f82ce372f736751467` |
+| `src/storage_integrity.py` | `26bea98489f35827836185fb513c14a5d9b13f282a6da9011b1de49c233a54d2` |
 | `src/withdrawal_classifier.py` | `a9aa91a62a150f29bbfd4c115829b6cc0a6c00a8f6992340df6be5bcfecbf387` |
 | `src/withdrawal_evidence.py` | `65d778ef4e1c50e99c4bbfe0f14574b23862c8dfdc1f2a54742fcd986d4986ea` |
 | `notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb` | `a725d87bf37290a567f109aae60b24b4de4872c397d24174eec81bb98f1f7173` |

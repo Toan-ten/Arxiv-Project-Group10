@@ -117,6 +117,12 @@ Mỗi bước là một thay đổi độc lập, không trộn sửa hành vi. 
 
 Không xóa shim trong S1–S9. Việc xóa cần đợt chuyển caller riêng và kiểm các nhánh tích hợp đã sử dụng import mới.
 
+## Tiến độ thực hiện
+
+| Bước | Trạng thái | Kết quả |
+|---|---|---|
+| S1–S3 | Đã làm | `storage_integrity.py` (2.774 dòng) tách thành `src/m1/validation/{models,version,paper,cohort,markdown,withdrawn}.py` và `src/m1/storage/safe_io.py`; module cũ là shim re-export cùng object. Code trong hàm giữ nguyên từng dòng; import tính lại theo AST. |
+
 ## Import M2/M3 và danh sách shim bắt buộc
 
 [Inventory](../../tests/golden/m1_import_inventory.json) ghi SHA của 35 ref cục bộ, đường dẫn/line của 58 vị trí import, gồm import tuyệt đối và tương đối. Không fetch do S0 cấm mạng. Script [m1_import_inventory.py](../../tests/m1_import_inventory.py) dùng `git grep` rồi AST để đọc import nhiều dòng trong Python và cell notebook. Phạm vi consumer gồm đường dẫn module/script/test/notebook có dấu hiệu `m2`/`m3`; không tính bản sao implementation M1 trên từng nhánh là consumer M2/M3. Đây là kiểm symbol M1, không chạy toàn bộ pipeline M2/M3 hay cài phụ thuộc của hai milestone đó.
