@@ -104,10 +104,9 @@ def run():
         stack.enter_context(patch.object(platform, 'python_version', lambda: '3.11.0'))
         stack.enter_context(patch.object(shutil, 'disk_usage', lambda _: SimpleNamespace(
             total=8192, used=2048, free=6144)))
-        from src import benchmark, reporting
+        from src import benchmark
         stack.enter_context(patch.object(benchmark, '_total_ram_bytes', lambda: 4096))
         stack.enter_context(patch.object(benchmark, '_git_commit', lambda: RUNTIME))
-        stack.enter_context(patch.object(reporting, '_get_git_commit', lambda *a, **kw: RUNTIME))
 
         def git_metadata(command, **kwargs):
             if command == ['git', 'rev-parse', 'HEAD']:

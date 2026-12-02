@@ -151,7 +151,7 @@ Disk là tổng byte logic của tệp thường trong các thư mục gốc kh�
 
 Kết quả tổng hợp nhóm có các trường `arxiv_discovery_and_version_history_wall_seconds`, `kaggle_snapshot_and_index_preparation_wall_seconds` và `discovery_with_kaggle_preparation_wall_seconds`. Các trường này cần đủ quan sát pha của từng thành viên. Khi thiếu bằng chứng ở điểm khôi phục, cấu phần tương ứng là `null`.
 
-Phép đo cuối cần nhật ký đủ bốn thành viên và 20.000 vị trí ID. `scripts/aggregate_m1_group_benchmark.py` kiểm tra độ bao phủ, dấu vân tay, phiên và kiểm toán trước khi xác nhận tổng hợp. Công cụ cộng kích thước cuối theo loại đầu ra và chỉ công nhận RAM toàn hệ thống khi có đủ quan sát. Nếu thiếu RAM toàn hệ thống hoặc thời gian theo toàn bộ ID, phép đo chưa hoàn chỉnh. Lượt thử 100 ID chỉ dùng để đánh giá vận hành, không thay thế phép đo toàn nhóm.
+Phép đo cuối cần nhật ký đủ bốn thành viên và 20.000 vị trí ID. [`scripts/m1_group_benchmark.py`](m1_group_benchmark.md) kiểm tra độ bao phủ, phiên và bằng chứng trước khi xác nhận tổng hợp (mã thoát 0 chỉ khi đủ bằng chứng). Công cụ cộng kích thước cuối theo loại đầu ra và chỉ công nhận RAM toàn hệ thống khi có đủ quan sát. Nếu thiếu RAM toàn hệ thống hoặc thời gian theo toàn bộ ID, phép đo chưa hoàn chỉnh. Lượt thử 100 ID chỉ dùng để đánh giá vận hành, không thay thế phép đo toàn nhóm.
 
 ## Thống kê dữ liệu nhóm ngoại tuyến
 
@@ -199,5 +199,4 @@ Nguồn venue lấy từ `coverage.csv`; thiếu nguồn được ghi `unknown`,
 
 Chỉ đủ bốn thành viên hợp lệ mới có `is_placeholder=false`. Thiếu thành viên hoặc
 bằng chứng không hợp lệ thì `status=INCOMPLETE`; nhóm vẫn có thống kê của phần hợp lệ.
-Mã thoát CLI là 0 khi đủ nhóm, 1 khi chưa đủ. Công cụ này không đo lại benchmark
-và không thay `aggregate_m1_group.py` hay `aggregate_m1_group_benchmark.py`.
+Mã thoát CLI là 0 khi đủ nhóm, 1 khi chưa đủ. Công cụ này không đo lại benchmark; benchmark nhóm do `m1_group_benchmark.py` tổng hợp.

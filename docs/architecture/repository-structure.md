@@ -53,7 +53,7 @@ Arxiv-Project-Group10/
 | Mô-đun nền giữ vì tương thích/test | `src/batch.py` | Batch, lịch sử và tiếp tục; vẫn phục vụ lớp vận hành phía trên và kiểm thử |
 | Mô-đun nền giữ vì tương thích/test | `src/benchmark_runner.py` | Đo một lượt Batch; không tự chứng nhận benchmark cuối toàn nhóm |
 | API cũ trong lịch sử | `run_m1_audit_member()` | Không còn được xuất trong runtime chốt; dùng validation và normalization riêng. `tests/test_m1_refactor_equivalence.py` kiểm việc loại API này khỏi wrapper công khai |
-| Công cụ ngoại tuyến | `scripts/m1_group_statistics.py` | Thống kê từ official/validation đã đối chiếu; độc lập với `aggregate_m1_group.py` cũ |
+| Công cụ ngoại tuyến | `scripts/m1_group_statistics.py` | Thống kê từ official/validation đã đối chiếu |
 
 Đối chiếu bằng `rg -n 'run_m1_(arxiv|s2|validation|normalization|official_export|audit)_member' src/m1_workflow.py src/m1_phases.py tests/test_m1_refactor_equivalence.py`
 và `rg -n 'pipeline|Batch|benchmark' src/pipeline.py src/batch.py src/benchmark_runner.py`.
@@ -90,15 +90,12 @@ Cấu trúc này mô tả mã trong checkout đang đọc. Runtime Colab do SHA 
 | `src/` | Xác minh arXiv, tải source, lấy dữ liệu S2, lưu trữ, kiểm toán và đo lường | Kiểm thử ngoại tuyến theo mô-đun |
 | `src/m1_phases.py` | API công khai và điều phối các pha | `tests/test_m1_workflow.py`, `tests/test_m1_refactor_equivalence.py` |
 | `src/m1_phase_modules/` | Các trách nhiệm nội bộ của M1 | `tests/test_m1_phases.py`, `tests/test_m1_arxiv_phase_policy.py`, `tests/test_m1_phase_cleanup.py` |
-| `scripts/aggregate_m1_group.py` | Kiểm tra độ bao phủ ID và tính toàn vẹn archive | `tests/test_group_aggregator.py` |
 | `src/m1_tables.py` | Chuẩn hóa ngày/văn bản/venue, schema Arrow, kiểm bảng, ghi shard | `tests/test_m1_tables.py`, `tests/test_m1_normalization_gates.py` |
 | `scripts/verify_m1_group_tables.py` | Kiểm bốn bộ bảng M1 chính thức trước khi tách dữ liệu lên HF | `tests/test_verify_m1_group_tables.py` |
-| `scripts/aggregate_m1_group_benchmark.py` | Tổng hợp phép đo theo thành viên và phiên | `tests/test_group_benchmark_aggregator.py` |
 | [scripts/m1_group_benchmark.py](../../scripts/m1_group_benchmark.py) | [Tổng hợp JSON/CSV từ bằng chứng phiên](../operations/m1_group_benchmark.md), giữ rõ số đo thiếu | `tests/test_m1_group_benchmark.py` |
 | [scripts/m1_group_statistics.py](../../scripts/m1_group_statistics.py) | [Thống kê official/validation nhóm](../operations/m1_production.md#thống-kê-dữ-liệu-nhóm-ngoại-tuyến) | `tests/test_m1_group_statistics.py` |
 | [scripts/m1_safety_limits_report.py](../../scripts/m1_safety_limits_report.py) | [E5 và kiểm kê tham số đầy đủ/key dùng cho Book](../operations/m1_parameters.md) | `tests/test_m1_safety_limits_report.py`, `tests/test_m1_parameters_inventory.py` |
 | [scripts/m1_param_experiments.py](../../scripts/m1_param_experiments.py) | [Thí nghiệm E2 và E4](../operations/m1_param_experiments.md) | `tests/test_m1_param_experiments.py` |
-| `scripts/generate_m1_report.py` | Tạo báo cáo thống kê và kiểm toán M1 | `tests/test_generate_m1_report.py` |
 | `docs/contracts/` | Định nghĩa dữ liệu, lưu trữ và thống kê | Mã lưu trữ và kiểm thử hợp đồng |
 | `docs/guides/`, `docs/operations/` | Hướng dẫn thành phần và vận hành | README và kiểm thử tương ứng |
 | `tests/` | Kiểm thử ngoại tuyến, không gọi dịch vụ thật | `pytest` |

@@ -100,16 +100,9 @@ chỉ tập đã được xác nhận đầy đủ mới có thể là 0.
 
 `run_benchmark()` chuyển cùng `bbl_artifact_dir` mà Batch dùng sang lần
 `aggregate_batch()` tự động. Khi gọi aggregation riêng, truyền
-`bbl_artifact_root` rõ ràng. `scripts/generate_m1_report.py` nhận cùng đường dẫn
-qua `--bbl-artifact-root`; nếu corpus có checkpoint chính sách `.bbl` mà thiếu
-root hoặc artifact không hợp lệ, script dừng trước khi xuất báo cáo.
-
-```bash
-python3 scripts/generate_m1_report.py \
-  --corpus data/corpus \
-  --bbl-artifact-root data/reports/derived_bibliography/bbl-exception-v1 \
-  --output reports/m1_summary.md
-```
+`bbl_artifact_root` rõ ràng. Thống kê và benchmark nhóm dùng
+[`m1_group_statistics.py`](../../scripts/m1_group_statistics.py) và
+[`m1_group_benchmark.py`](m1_group_benchmark.md).
 
 ## Lược đồ báo cáo và xuất xứ dữ liệu
 

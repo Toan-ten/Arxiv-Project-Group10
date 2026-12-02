@@ -141,7 +141,7 @@ Cách giữ tương thích: module cũ trong `src/` là bí danh `sys.modules` (
 | `src.bbl_handling` | `BblConversionError`, `apply_bbl_source_policy`, `validate_bbl_source_policy` |
 | `src.id_ranges` | `ConfigError`, `arxiv_id_to_folder_key`, `format_arxiv_id`, `iter_assigned_ids`, `load_config` |
 
-Ngoài hai module trên, mọi module cũ trong bảng ánh xạ vẫn giữ shim cho caller M1 và test. Đặc biệt: `src.m1_workflow`, `src.m1_phases`, `src.storage`, `src.storage_integrity`, `src.fast_production`, `src.pipeline`, `src.batch`, `src.benchmark_runner`, `src.semantic_scholar`, `src.arxiv_client`, `src.arxiv_source`, `src.reporting`, `src.export` và `src.m1_phase_modules.*`. Không suy ra phải khôi phục API audit cũ chỉ vì tài liệu nhánh lịch sử còn nhắc tới nó; inventory này ghi các import thực có trong consumer.
+Ngoài hai module trên, mọi module cũ trong bảng ánh xạ vẫn giữ shim cho caller M1 và test. Đặc biệt: `src.m1_workflow`, `src.m1_phases`, `src.storage`, `src.storage_integrity`, `src.fast_production`, `src.pipeline`, `src.batch`, `src.benchmark_runner`, `src.semantic_scholar`, `src.arxiv_client`, `src.arxiv_source`, `src.export` và `src.m1_phase_modules.*`. Không suy ra phải khôi phục API audit cũ chỉ vì tài liệu nhánh lịch sử còn nhắc tới nó; inventory này ghi các import thực có trong consumer.
 
 ## Lưới golden và giới hạn
 
