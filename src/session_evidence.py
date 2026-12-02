@@ -46,37 +46,6 @@ class SessionBudget:
                     remaining_seconds=self.remaining_seconds, stop_requested=self.should_stop())
 
 
-def load_campaign_state(path: str | Path, *, mssv: str, cohorts: list[int]) -> dict:
-    """Load compatible durable campaign state; preserve unknown prior fields."""
-    path = Path(path)
-    if not path.exists():
-        return dict(schema_version=1, mssv=mssv, cohorts={str(c): {"status": "not_started"} for c in cohorts})
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise ValueError("campaign state is unreadable; preserve and inspect it") from exc
-    if (not isinstance(value, dict) or value.get("schema_version") != 1
-            or value.get("mssv") != mssv or not isinstance(value.get("cohorts"), dict)):
-        raise ValueError("campaign state identity/schema mismatch; preserve and inspect it")
-    states = value["cohorts"]
-    for cohort in cohorts:
-        states.setdefault(str(cohort), {"status": "not_started"})
-    return value
-
-
-def save_campaign_state(path: str | Path, state: dict, *, cohort: int, update: dict) -> None:
-    """Atomically update one cohort without dropping history from other cohorts."""
-    current = dict(state)
-    if Path(path).exists():
-        persisted = load_campaign_state(path, mssv=state["mssv"], cohorts=[])
-        current["cohorts"] = {**current.get("cohorts", {}), **persisted.get("cohorts", {})}
-    current.setdefault("cohorts", {}).setdefault(str(cohort), {}).update(update)
-    current["updated_at"] = _now()
-    _atomic_json(Path(path), current)
-    state.clear()
-    state.update(current)
-
-
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -213,25 +182,6 @@ def observe_stage(runner: Any, stage: str, cohort: int, operation: Callable[[], 
             _atomic_json(target, record)
         if cleanup_interrupt is not None and record["execution_status"] != "raised":
             raise cleanup_interrupt
-
-
-def revision_history_counts(runner: Any, cohort: int) -> dict:
-    """Count evidence-verified revision histories for discovered papers, offline."""
-    from src.arxiv_history import _cached, _single_version_cached
-    from src.fast_production import cohort_pairs
-
-    counts = dict(verified=0, missing_or_unverified=0, invalid=0)
-    for mssv, arxiv_id in cohort_pairs(cohort):
-        try:
-            manifest = runner.store.read_manifest(mssv, arxiv_id)
-            if manifest.get("discovery_status") != "found":
-                continue
-            metadata = runner.store.read_metadata(mssv, arxiv_id)
-            verified = _cached(metadata) or _single_version_cached(metadata)
-            counts["verified" if verified else "missing_or_unverified"] += 1
-        except Exception:
-            counts["invalid"] += 1
-    return counts
 
 
 def summarize_observations(records: list[dict]) -> dict:

@@ -13,8 +13,6 @@ import os
 import platform
 import shutil
 import subprocess
-import sys
-import threading
 import time
 import traceback
 from datetime import datetime, timezone
@@ -25,11 +23,6 @@ try:
     import psutil
 except ImportError:  # pragma: no cover - depends on the environment
     psutil = None
-
-try:
-    import resource
-except ImportError:  # pragma: no cover - Windows
-    resource = None
 
 from src.benchmark_metrics import ResourceSampler
 
@@ -52,93 +45,6 @@ def _existing_path(path: Path) -> Path:
         if current.exists():
             return current
     return Path.cwd()
-
-
-def get_directory_size(path: str | os.PathLike[str]) -> int:
-    """Return the total size of regular files under ``path`` in bytes."""
-
-    root = Path(path)
-    if not root.exists():
-        return 0
-
-    total = 0
-    try:
-        entries = list(os.scandir(root))
-    except OSError:
-        return 0
-
-    for entry in entries:
-        try:
-            if entry.is_symlink():
-                continue
-            if entry.is_dir(follow_symlinks=False):
-                total += get_directory_size(entry.path)
-            elif entry.is_file(follow_symlinks=False):
-                total += entry.stat(follow_symlinks=False).st_size
-        except OSError:
-            continue
-    return total
-
-
-def _read_proc_rss_bytes(pid: int = 0) -> int | None:
-    """Read current RSS from Linux procfs, or return None when unavailable."""
-
-    if not sys.platform.startswith("linux"):
-        return None
-    try:
-        page_size = os.sysconf("SC_PAGE_SIZE")
-        statm = Path(f"/proc/{pid or 'self'}/statm").read_text(encoding="ascii")
-        return int(statm.split()[1]) * page_size
-    except (OSError, ValueError, AttributeError, IndexError):
-        return None
-
-
-def _psutil_tree_rss_bytes() -> int | None:
-    if psutil is None:
-        return None
-    try:
-        process = psutil.Process(os.getpid())
-        processes = [process, *process.children(recursive=True)]
-    except (psutil.Error, OSError):
-        return None
-
-    total = 0
-    for item in processes:
-        try:
-            total += item.memory_info().rss
-        except (psutil.Error, OSError):
-            continue
-    return total
-
-
-def _resource_peak_rss_bytes() -> int | None:
-    if resource is None:
-        return None
-    try:
-        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    except (OSError, ValueError):
-        return None
-    # Linux báo KiB; macOS báo byte.
-    return int(peak * 1024) if sys.platform.startswith("linux") else int(peak)
-
-
-def _current_rss_bytes() -> int:
-    value = _psutil_tree_rss_bytes()
-    if value is None:
-        value = _read_proc_rss_bytes()
-    if value is None:
-        value = _resource_peak_rss_bytes()
-    return value or 0
-
-
-def _ram_source() -> str:
-    if psutil is not None:
-        return "psutil process tree"
-    if sys.platform.startswith("linux"):
-        return "linux procfs (/proc/self/statm)"
-    if resource is not None:
-        return "resource.ru_maxrss"
-    return "unavailable"
 
 
 def _total_ram_bytes() -> int | None:
@@ -165,29 +71,6 @@ def _git_commit() -> str | None:
     except (OSError, subprocess.CalledProcessError):
         return None
     return result.stdout.strip() or None
-
-
-class _RssMonitor:
-    """Sample RSS in a background thread and keep the peak value."""
-
-    def __init__(self, interval_seconds: float) -> None:
-        self.interval_seconds = max(0.01, float(interval_seconds))
-        self.initial_bytes = _current_rss_bytes()
-        self.peak_bytes = self.initial_bytes
-        self._stop_event = threading.Event()
-        self._thread = threading.Thread(target=self._run, daemon=True)
-
-    def start(self) -> None:
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._stop_event.set()
-        self._thread.join(timeout=max(1.0, self.interval_seconds * 10))
-        self.peak_bytes = max(self.peak_bytes, _current_rss_bytes())
-
-    def _run(self) -> None:
-        while not self._stop_event.wait(self.interval_seconds):
-            self.peak_bytes = max(self.peak_bytes, _current_rss_bytes())
 
 
 def _write_report(path: Path, report: dict) -> None:
@@ -330,14 +213,3 @@ def benchmark_pipeline(
     if failure is not None:
         raise failure
     return report
-
-
-def _dummy_crawler() -> None:
-    target = Path("./data/corpus/dummy_paper/v1")
-    target.mkdir(parents=True, exist_ok=True)
-    time.sleep(1.0)
-    (target / "main.tex").write_text("A" * (1024 * 1024), encoding="utf-8")
-
-
-if __name__ == "__main__":
-    benchmark_pipeline(_dummy_crawler)

@@ -39,7 +39,7 @@ results = fetch_metadata(
 
 Không truyền `limiter` thì mọi lời gọi dùng chung `DEFAULT_LIMITER`.
 
-Mặc định RateLimiter giữ cửa sổ 100 request/300 giây. Với API key có hạn mức 1 request/giây đã xác định, có thể dùng `RateLimiter(min_interval=1.0, max_requests_per_window=None)` để bỏ riêng cửa sổ không xác thực; pacing, khóa kết nối và cooldown vẫn có hiệu lực. Pha M1 yêu cầu key và dùng cùng instance xuyên cohort trong mỗi phiên. Các tiến trình độc lập không chia sẻ limiter trong bộ nhớ.
+Mặc định `RateLimiter` giữ giãn cách `min_interval=1.0` giây và không bật cửa sổ giới hạn (`max_requests_per_window=None`); bên gọi có thể đặt `max_requests_per_window` khi cần bật giới hạn cửa sổ, còn pacing, khóa kết nối và cooldown vẫn luôn có hiệu lực. Pha M1 yêu cầu key và dùng cùng instance xuyên cohort trong mỗi phiên. Các tiến trình độc lập không chia sẻ limiter trong bộ nhớ.
 `RateLimiter.request_slot()` cung cấp khóa/cooldown chung cho cả metadata và references. Context giữ khóa đến khi đóng response, rồi chờ ít
 nhất `min_interval` trước request kế tiếp. Mặc định 1 giây là lựa chọn cấu hình,
 không bảo đảm quota cho mọi API key. Cần điều chỉnh theo quyền truy cập thực tế;
@@ -168,8 +168,8 @@ Nếu 429 còn tồn tại sau attempts cuối:
 ## Khóa API: biến môi trường hoặc tệp .env tại thư mục gốc
 
 Metadata, References và các entrypoint Pipeline/Batch/Benchmark bật S2 dùng chung
-`src.local_config.get_semantic_scholar_api_key()`. Live Smoke dùng cùng bộ đọc
-để kiểm tra cấu hình và che secret, kể cả ở dry run. Không đọc key khi import;
+`src.local_config.get_semantic_scholar_api_key()` để kiểm tra cấu hình và che
+secret. Không đọc key khi import;
 Các lời gọi thư viện arXiv-only không cần đọc `.env`; notebook M1 vẫn yêu cầu bước S2.
 
 Bộ đọc dùng thư viện chuẩn, không cần cài package mới. Nó chỉ mở `.env` cạnh

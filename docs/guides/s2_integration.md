@@ -29,7 +29,7 @@ Pha M1 xác minh số phần tử, thứ tự và ID arXiv của phản hồi ba
 
 Notebook yêu cầu Colab Secret `SEMANTIC_SCHOLAR_API_KEY` trước khi bắt đầu M1 và gửi khóa qua header `x-api-key`. Nếu thiếu khóa hoặc không đọc được Secret, pha S2 dừng trước khi tạo checkpoint hay gửi request. M1 không gửi request ẩn danh. Không ghi khóa vào mã nguồn notebook, điểm khôi phục hoặc báo cáo.
 
-Trong mã hiện hành, một limiter được dùng suốt phiên S2, xuyên cohort và các lượt tự tiếp tục. M1 có key nên áp dụng tối thiểu một giây sau phản hồi và giữ cooldown của nhà cung cấp; không áp thêm cửa sổ dành cho request không xác thực. Client cấp thấp vẫn mặc định giữ giới hạn 100 request/300 giây. Limiter nằm trong bộ nhớ tiến trình; các runtime dùng chung key cần được vận hành tuần tự.
+Trong mã hiện hành, một limiter được dùng suốt phiên S2, xuyên cohort và các lượt tự tiếp tục. M1 có key nên áp dụng tối thiểu một giây sau phản hồi và giữ cooldown của nhà cung cấp; không áp thêm cửa sổ dành cho request không xác thực. Client cấp thấp cũng mặc định không bật cửa sổ giới hạn (`max_requests_per_window=None`); bên gọi có thể đặt giới hạn cửa sổ cụ thể khi cần. Limiter nằm trong bộ nhớ tiến trình; các runtime dùng chung key cần được vận hành tuần tự.
 
 ## Batch references phục vụ M1
 

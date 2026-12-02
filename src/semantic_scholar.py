@@ -68,13 +68,13 @@ class RateLimiter:
     Interval is measured from response completion, conservatively. request_slot()
     yields postpone(seconds), called while holding the slot to extend cooldown.
     Share the same instance with future references code; do not make one per ID.
-    Enforces min_interval pacing AND rolling window (100 req / 300s by default).
+    Giãn cách theo min_interval; chỉ bật cửa sổ khi bên gọi đặt giới hạn cụ thể.
     """
     def __init__(
         self,
         min_interval=1.0,
         window_seconds=300.0,
-        max_requests_per_window=100,
+        max_requests_per_window=None,
         monotonic_fn=None,
         sleep_fn=None,
     ):
