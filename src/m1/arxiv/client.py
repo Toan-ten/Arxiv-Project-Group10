@@ -16,7 +16,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree as ET
 
 from src import http_metrics
-from src.arxiv_discovery import ID_PATTERN, parse_arxiv_response, parse_arxiv_batch_response, _entry_id
+from src.arxiv_discovery import ID_PATTERN, parse_arxiv_response, parse_arxiv_batch_response
 
 
 API_URL = "https://export.arxiv.org/api/query"
@@ -25,7 +25,6 @@ USER_AGENT = (
     "(+https://github.com/Toan-ten/Arxiv-Project-Group10)"
 )
 MIN_INTERVAL = 3.0
-RETRY_429_FALLBACK_SECONDS = 60.0
 PHI = (1.0 + math.sqrt(5.0)) / 2.0
 XML_CONTENT_TYPES = {"application/atom+xml", "application/xml", "text/xml"}
 
@@ -40,43 +39,7 @@ _opener = build_opener(_NoRedirect())
 _request_lock = Lock()
 _next_request_at = 0.0
 _REQUEST_LOG = ContextVar("arxiv_request_log", default=None)
-_RETRY_429 = ContextVar("arxiv_experimental_retry_429", default=None)
 _BACKOFF_SCHEDULE = ContextVar("arxiv_backoff_schedule", default=None)
-
-
-class _Retry429:
-    """One explicit Production Run's budget; ordinary pacing is not charged."""
-
-    def __init__(self, budget):
-        if type(budget) not in (int, float) or not math.isfinite(budget) or budget < 0:
-            raise ValueError("429 wait budget must be a finite nonnegative number")
-        self.budget = float(budget)
-        self.waited = 0.0
-        self.exhausted = False
-
-    @property
-    def remaining(self):
-        return max(0.0, self.budget - self.waited)
-
-    def snapshot(self):
-        return dict(mode="retry_once", wait_budget_seconds=self.budget,
-                    waited_seconds=self.waited, remaining_seconds=self.remaining,
-                    budget_exhausted=self.exhausted, fallback_seconds=RETRY_429_FALLBACK_SECONDS)
-
-
-@contextmanager
-def retry_429_policy(wait_budget_seconds=None):
-    """Opt-in bounded 429 retry shared across cohorts in one Production Run.
-
-    Requires max_attempts=1 and a durable request sink. Restart admission still
-    checks stored deadlines; an interrupted Run never restarts itself.
-    """
-    policy = None if wait_budget_seconds is None else _Retry429(wait_budget_seconds)
-    token = _RETRY_429.set(policy)
-    try:
-        yield policy
-    finally:
-        _RETRY_429.reset(token)
 
 
 class _BackoffPolicy:
@@ -234,38 +197,6 @@ def _retry_after(value: str | None) -> float:
         return 0.0
 
 
-def _retry_wait_deadline(server, received, *, fallback_seconds=None):
-    if fallback_seconds is None:
-        fallback_seconds = RETRY_429_FALLBACK_SECONDS
-    if (type(fallback_seconds) not in (int, float)
-            or not math.isfinite(fallback_seconds) or fallback_seconds < MIN_INTERVAL):
-        raise ValueError("Invalid recorded arXiv 429 fallback")
-    stamp = _parse_utc(received).timestamp()
-    # Giữ nguyên bằng chứng từ máy chủ; thời gian chờ thực tế cũng tuân thủ giãn cách
-    # sau khi khởi động lại môi trường, kể cả Retry-After hợp lệ bằng 0 hoặc ngày đã qua.
-    return _utc(max(_parse_utc(server).timestamp(), stamp + MIN_INTERVAL)
-                if server is not None else stamp + fallback_seconds)
-
-
-def _plan_429(event, attempt, policy):
-    """Plan/persist evidence before the existing limiter performs any sleep."""
-    global _next_request_at
-    server = event["cooldown_deadline_utc"]
-    deadline = _retry_wait_deadline(server, event["response_received_at_utc"])
-    delay = max(0.0, _parse_utc(deadline).timestamp() - time.time())
-    _next_request_at = max(_next_request_at, time.monotonic() + delay)
-    planned = max(0.0, _next_request_at - time.monotonic())
-    decision = "retry_once"
-    if attempt == 2:
-        decision = "retry_exhausted"
-    elif planned > policy.remaining:
-        decision = "budget_exceeded"
-        policy.exhausted = True
-    event.update(retry_wait_source="retry_after" if server is not None else "internal_backoff",
-                 retry_wait_deadline_utc=deadline, retry_wait_seconds=planned,
-                 retry_429_decision=decision)
-
-
 def _network_status(error: Exception) -> str:
     reason = error.reason if isinstance(error, URLError) else error
     if isinstance(reason, TimeoutError):
@@ -297,10 +228,6 @@ def _request_arxiv(
             or not user_agent.isascii() or "\r" in user_agent or "\n" in user_agent):
         raise ValueError("user_agent must be a non-empty ASCII header without newlines")
 
-    policy = _RETRY_429.get()
-    if policy is not None and (max_attempts != 1 or _REQUEST_LOG.get() is None):
-        raise ValueError("Experimental 429 retry requires max_attempts=1 and durable HTTP logging")
-
     request = Request(url, headers={
         "User-Agent": user_agent,
         "Accept": accept,
@@ -309,11 +236,8 @@ def _request_arxiv(
     with _request_lock:
         last_failure = None
         backoff_policy = _BACKOFF_SCHEDULE.get()
-        for attempt in range(1, (2 if policy is not None else max_attempts) + 1):
+        for attempt in range(1, max_attempts + 1):
             while (delay := _next_request_at - time.monotonic()) > 0:
-                if policy is not None and attempt == 2 and delay > policy.remaining + 1e-6:
-                    policy.exhausted = True
-                    return last_failure
                 if (
                     isinstance(backoff_policy, _BackoffPolicy)
                     and backoff_policy.budget is not None
@@ -328,13 +252,8 @@ def _request_arxiv(
                 finally:
                     elapsed = max(0.0, time.monotonic() - started_wait)
                     http_metrics.waited("arxiv", elapsed)
-                    if policy is not None and attempt == 2:
-                        policy.waited += elapsed
                     if isinstance(backoff_policy, _BackoffPolicy) and attempt > 1:
                         backoff_policy.waited += elapsed
-                if policy is not None and attempt == 2 and policy.waited > policy.budget + 1e-6:
-                    policy.exhausted = True
-                    return last_failure
                 if (
                     isinstance(backoff_policy, _BackoffPolicy)
                     and backoff_policy.budget is not None
@@ -389,8 +308,6 @@ def _request_arxiv(
                 _next_request_at = max(
                     _next_request_at, time.monotonic() + max(MIN_INTERVAL, retry_after)
                 )
-                if policy is not None and http_status == 429:
-                    _plan_429(event, attempt, policy)
                 if sink is not None and not event_flushed:
                     sink(event)
 
@@ -398,10 +315,6 @@ def _request_arxiv(
                 "status": status, "http_status": http_status,
                 "attempts": attempt, "error": error,
             }
-            if policy is not None:
-                if http_status != 429 or event["retry_429_decision"] != "retry_once":
-                    return last_failure
-                continue  # Dùng lại cùng đối tượng Request; thời gian chờ vẫn do bộ giới hạn dùng chung quản lý.
             if not retry or attempt == max_attempts:
                 if http_status == 429:
                     print(
@@ -657,93 +570,3 @@ def query_arxiv_batch(
     for value in response["results"].values():
         value.update(http_status=response.get("http_status"), attempts=response.get("attempts"))
     return response
-
-
-def query_arxiv_official(
-    mssv: str,
-    arxiv_id: str,
-    *,
-    client=None,
-    timeout: float = 30.0,
-    user_agent: str = USER_AGENT,
-) -> dict:
-    """Resolve paper discovery using the official arxiv.py >= 4.0.0 Client."""
-    if not isinstance(mssv, str) or not re.fullmatch(r"[0-9]+", mssv):
-        raise ValueError("mssv must be a non-empty string of digits")
-    match = ID_PATTERN.fullmatch(arxiv_id) if isinstance(arxiv_id, str) else None
-    if match is None or match.group("version") is not None:
-        raise ValueError("arxiv_id must be a base ID without a version suffix")
-
-    if client is None:
-        try:
-            import arxiv
-            client = arxiv.Client(page_size=1, delay_seconds=MIN_INTERVAL, num_retries=3)
-        except ImportError:
-            # Dùng client Atom qua HTTP nếu chưa cài arxiv.py.
-            return query_arxiv(mssv, arxiv_id, timeout=timeout, user_agent=user_agent)
-
-    try:
-        try:
-            import arxiv
-            search = arxiv.Search(id_list=[arxiv_id])
-        except ImportError:
-            class _DummySearch:
-                def __init__(self, id_list):
-                    self.id_list = id_list
-            search = _DummySearch(id_list=[arxiv_id])
-        results_iter = client.results(search)
-        first_result = next(results_iter, None)
-    except Exception as exc:
-        return {
-            "mssv": mssv, "arxiv_id": arxiv_id,
-            "status": "api_error", "error": str(exc),
-            "version_status": "needs_verification", "version_ids": [],
-            "latest_version_id": None, "title": None, "authors": [],
-            "published": None, "updated": None, "missing_fields": ["title", "authors"],
-        }
-
-    if first_result is None:
-        return {
-            "mssv": mssv, "arxiv_id": arxiv_id,
-            "status": "not_found", "version_status": "not_applicable",
-            "version_ids": [], "latest_version_id": None, "title": None,
-            "authors": [], "published": None, "updated": None, "missing_fields": [],
-        }
-
-    raw_id = getattr(first_result, "entry_id", "")
-    try:
-        base_id, latest_ver = _entry_id(raw_id)
-    except Exception:
-        cleaned = raw_id.split("/abs/")[-1] if "/abs/" in raw_id else raw_id
-        m = ID_PATTERN.fullmatch(cleaned)
-        if m:
-            base_id = m.group("base")
-            ver_str = m.group("version")
-            latest_ver = int(ver_str) if ver_str is not None else 1
-        else:
-            base_id = arxiv_id
-            latest_ver = 1
-
-    if base_id != arxiv_id:
-        return {
-            "mssv": mssv, "arxiv_id": arxiv_id, "status": "invalid_response",
-            "error": f"Requested {arxiv_id}, received {base_id}",
-        }
-
-    title = " ".join(str(getattr(first_result, "title", "")).split()) if first_result.title else None
-    authors = [" ".join(str(a.name).split()) for a in getattr(first_result, "authors", []) if getattr(a, "name", None)]
-    pub = getattr(first_result, "published", None)
-    upd = getattr(first_result, "updated", None)
-    published_iso = pub.date().isoformat() if hasattr(pub, "date") else None
-    updated_iso = upd.date().isoformat() if hasattr(upd, "date") else None
-
-    version_ids = [f"{base_id}v{n}" for n in range(1, latest_ver + 1)] if latest_ver else []
-    return {
-        "mssv": mssv, "arxiv_id": arxiv_id, "status": "found",
-        "version_status": "resolved" if latest_ver else "needs_verification",
-        "version_ids": version_ids,
-        "latest_version_id": f"{base_id}v{latest_ver}" if latest_ver else None,
-        "title": title, "authors": authors,
-        "published": published_iso, "updated": updated_iso,
-        "missing_fields": [f for f, v in [("title", title), ("authors", authors), ("published", published_iso)] if not v],
-    }

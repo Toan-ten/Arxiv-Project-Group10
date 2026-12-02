@@ -8,8 +8,6 @@ from urllib.error import URLError
 
 import test_pipeline as fixtures
 from src import batch, storage
-from src.id_ranges import load_config
-from src.pilots import build_smoke_set
 
 
 PAIR, OTHER, THIRD = fixtures.PAIR, fixtures.OTHER, fixtures.THIRD
@@ -122,18 +120,6 @@ class BatchTests(unittest.TestCase):
         definition = json.loads(next((Path(self.temp.name) / "logs").rglob("batch.json")).read_text())["definition"]
         self.assertEqual(definition["selection"], [list(PAIR)])
         self.assertEqual(len(definition["input_pairs"]), 3)
-
-    def test_pilot_adapter_preserves_order_and_delegates_validation(self):
-        entries = build_smoke_set(list(load_config().values()))
-        pairs = batch.pilot_pairs(entries)
-        self.assertEqual(pairs, [(e.mssv, e.arxiv_id) for e in entries])
-        self.successes(pairs[:2])
-        result = self.run_batch(pairs, max_ids=2)
-        self.assertEqual([(r["mssv"], r["arxiv_id"]) for r in result["papers"]], pairs[:2])
-        self.assertEqual(self.opener.open.call_count, 4)
-        for invalid in ([{}], "not entries"):
-            with self.assertRaises(batch.BatchError):
-                batch.pilot_pairs(invalid)
 
     def test_invalid_inputs_including_beyond_limit_fail_before_io(self):
         invalid = [

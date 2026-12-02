@@ -4,7 +4,6 @@ Single process/writer. Importing this module performs no I/O or requests.
 """
 import copy
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -15,7 +14,6 @@ from typing import Callable
 from uuid import uuid4
 
 from src import arxiv_client, pipeline, http_metrics
-from src.pilots import PilotEntry
 from src.storage import CorpusStorage, _atomic_json, _pairs
 
 
@@ -25,15 +23,6 @@ class BatchError(ValueError):
 
 class BatchLogError(RuntimeError):
     """Mandatory logging failed; no further paper may be requested."""
-
-
-def pilot_pairs(entries):
-    """Adapt PilotEntry objects; run_batch still validates every pair."""
-    if not isinstance(entries, (list, tuple)):
-        raise BatchError("entries must be an explicit list/tuple of PilotEntry")
-    if any(not isinstance(entry, PilotEntry) for entry in entries):
-        raise BatchError("Each pilot entry must be a PilotEntry")
-    return [(entry.mssv, entry.arxiv_id) for entry in entries]
 
 
 def _now():
@@ -106,30 +95,9 @@ def check_arxiv_cooldown(log_root):
                     arxiv_client._parse_utc(received)
                 deadline = event["cooldown_deadline_utc"]
                 _require(deadline == arxiv_client._retry_deadline(raw, received))
-                retry_fields = {"retry_wait_source", "retry_wait_deadline_utc",
-                                "retry_wait_seconds", "retry_429_decision"}
-                if retry_fields.intersection(event):
-                    _require(retry_fields.issubset(event) and http == 429 and received is not None)
-                    server = arxiv_client._retry_deadline(raw, received)
-                    fallback = None
-                    if server is None:
-                        # Phát lại chính sách đã ghi, không dùng mặc định của bộ ghi hiện tại.
-                        policy = value.get("arxiv_retry_429")
-                        _require(isinstance(policy, dict))
-                        fallback = policy["fallback_seconds"]
-                        _require(type(fallback) in (int, float)
-                                 and math.isfinite(fallback)
-                                 and fallback >= arxiv_client.MIN_INTERVAL)
-                    expected = arxiv_client._retry_wait_deadline(
-                        server, received, fallback_seconds=fallback)
-                    _require(event["retry_wait_source"] ==
-                             ("retry_after" if server is not None else "internal_backoff"))
-                    _require(event["retry_wait_deadline_utc"] == expected)
-                    seconds = event["retry_wait_seconds"]
-                    _require(type(seconds) in (int, float) and math.isfinite(seconds) and seconds >= 0)
-                    _require(event["retry_429_decision"] in
-                             ("retry_once", "retry_exhausted", "budget_exceeded"))
-                    deadline = expected
+                # Trường retry_once cũ (đã bỏ) không còn được ghi; log mang chúng là log cũ.
+                _require(not {"retry_wait_source", "retry_wait_deadline_utc",
+                              "retry_wait_seconds", "retry_429_decision"}.intersection(event))
                 if deadline is not None:
                     date = arxiv_client._parse_utc(deadline)
                     if latest is None or date > latest:
@@ -327,9 +295,6 @@ def run_batch(
 
     def persist():
         value["wall_seconds"] = max(0.0, time.perf_counter() - started)
-        policy = arxiv_client._RETRY_429.get()
-        if policy is not None:
-            value["arxiv_retry_429"] = policy.snapshot()
         value["stats"] = _stats(value["papers"])
         value["http_metrics"] = metrics.snapshot(complete=value["status"] != "running")
         total = value["http_metrics"]["total"]

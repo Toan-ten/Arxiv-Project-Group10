@@ -18,9 +18,6 @@ kể cả phần vượt giới hạn, được kiểm tra ownership, định d�
 HTTP hoặc ghi output. Chỉ N ID đầu được chọn khi `max_ids=N`; không bổ sung ID
 thay thế cho not_found. Giới hạn này là số ID, không phải request budget tổng quát.
 
-`pilot_pairs(entries)` chuyển danh sách `PilotEntry` thành các cặp đầu vào,
-giữ nguyên thứ tự. Hàm này hỗ trợ kiểm thử tập con, không thay đổi dải ID được giao.
-
 `versions`, timeout và attempts được chuyển vào Pipeline. Bộ giới hạn tốc độ
 dùng chung, số lượt thử hữu hạn, lựa chọn lần nộp và chính sách 403/429 được áp dụng.
 Batch Runner dùng mặc định `max_attempts=1`; lời gọi Pipeline trực tiếp có cấu hình riêng.

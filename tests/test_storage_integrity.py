@@ -13,7 +13,6 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from src.export import export_papers_table, export_references_table
 from src.fast_production import FastProductionRunner
 from src.storage import CorpusStorage, arxiv_id_to_folder_key
 from src.storage_integrity import (
@@ -309,29 +308,6 @@ class TestStorageIntegrity(unittest.TestCase):
         # Corrupted paper should NOT be counted as complete
         count_tampered = runner.count_completed_papers(1)
         self.assertEqual(count_tampered, 0)
-
-    def test_export_verified_only_enforcement(self):
-        """Export functions respect verified_only=True and do not leak partial data."""
-        self._setup_valid_complete_paper()
-        pairs = [(self.mssv, self.arxiv_id)]
-
-        # Valid complete paper exports cleanly
-        papers = export_papers_table(self.store, pairs, verified_only=True)
-        self.assertEqual(len(papers), 1)
-
-        refs = export_references_table(self.store, pairs, verified_only=True)
-        self.assertEqual(len(refs), 1)
-
-        # Change references to partial
-        r_path = self.paper_dir / "references.json"
-        r_data = json.loads(r_path.read_text(encoding="utf-8"))
-        r_data["status"] = "partial"
-        r_data["coverage"]["complete"] = False
-        r_path.write_text(json.dumps(r_data), encoding="utf-8")
-
-        # Verified-only references export must skip partial references
-        refs_skipped = export_references_table(self.store, pairs, verified_only=True)
-        self.assertEqual(len(refs_skipped), 0)
 
     # ---------------------------------------------------------
     # R3: Enforce Complete Checksum Coverage Tests

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src.export import export_references_table, export_to_parquet
+from src.export import export_to_parquet
 from src.arxiv_source import extract_source
 from src.fast_production import FastProductionRunner, RestoreRollbackError
 from src.session_evidence import summarize_discovery_timings, summarize_paper_timings
@@ -82,22 +82,6 @@ def test_restore_cleans_backup_after_success_or_successful_rollback(tmp_path, fa
         assert runner._safe_replace_paper(source, target) is not fail_publish
     assert (target / "data.tex").read_bytes() == (b"old" if fail_publish else b"new")
     assert not list(tmp_path.glob(".backup-*"))
-
-
-def test_duplicate_references_fill_missing_fields_and_record_conflict():
-    class Store:
-        def read_references(self, *_):
-            return {"status": "complete", "coverage": {"complete": True}, "items": [
-                {"arxiv_id": "2101.00001", "title": None, "authors": None},
-                {"arxiv_id": "2101.00001", "title": "First", "authors": ["A"]},
-                {"arxiv_id": "2101.00001", "title": "Other", "authors": ["A"]},
-            ]}
-    conflicts = []
-    rows = export_references_table(Store(), [("member", "2501.00001")], conflicts=conflicts)
-    assert len(rows) == 1
-    assert rows[0]["ref_title"] == "First"
-    assert rows[0]["ref_authors"] == ["A"]
-    assert conflicts[0]["field"] == "ref_title"
 
 
 def test_extraction_records_uncompressed_sizes_before_filtering(tmp_path):

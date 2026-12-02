@@ -29,20 +29,6 @@ WITHDRAWAL_PATTERN = re.compile(
     r"(?i)\b(?:withdrawn|withdraw|withdrew|withdrawing|retracted|retract|withdrawal)\b"
 )
 
-TERMINAL_SOURCE_STATUSES = {"success", "no_tex_source", "withdrawn_version", "version_not_found"}
-RETRYABLE_SOURCE_STATUSES = {"rate_limited", "transient_error"}
-
-
-def is_terminal_source_status(status: str) -> bool:
-    """Return True if the version source status represents a verified terminal state."""
-    return status in TERMINAL_SOURCE_STATUSES
-
-
-def is_retryable_source_status(status: str) -> bool:
-    """Return True if the version source status is transient and eligible for retry."""
-    return status in RETRYABLE_SOURCE_STATUSES
-
-
 def classify_version_outcome(
     arxiv_id: str,
     version: str,
