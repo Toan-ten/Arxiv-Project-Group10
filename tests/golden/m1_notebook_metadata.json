@@ -1,0 +1,13 @@
+{
+  "source_head": "27e79b6ab9bceb72e6972707a590af6eeabd2335",
+  "source_runtime": "462c691fa9e593b7a57f3c5a338e6c999e2f0079",
+  "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]",
+  "pyarrow": "26.0.1",
+  "files": 1867,
+  "atomic_json_writes": 3313,
+  "http_calls": 415,
+  "generation": "PYTHONHASHSEED=0 PYTHONPATH=\"$PWD/tests/offline_runtime:$PWD\" .venv/bin/python tests/m1_golden_fixture.py /tmp/m1-s0-snapshot.json",
+  "sha256_raw_snapshot": "95c4c4362facc7aad8de5a7c0340846ae22c19d5d15e53ed57dcf9c06ee302ca",
+  "source_src_tree": "d18fea632b593a97d189912ce710222cfebb3e4e",
+  "fixture_environment": "Đồng hồ/UUID/PID/tên tạm/tar metadata/resource readers/Git/platform/cpu/cwd được cố định; runtime thật ghi ở các trường trên."
+}

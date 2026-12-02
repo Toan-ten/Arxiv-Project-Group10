@@ -1,0 +1,236 @@
+{
+  "scope": "AST: import cấp module và import cục bộ, kể cả nhánh điều kiện; không phải đồ thị import-time",
+  "edges": {
+    "src.archive_validation": [],
+    "src.arxiv_client": [
+      "src.arxiv_discovery",
+      "src.http_metrics"
+    ],
+    "src.arxiv_discovery": [],
+    "src.arxiv_history": [
+      "src.arxiv_client",
+      "src.arxiv_discovery",
+      "src.kaggle_candidates",
+      "src.s2_integration",
+      "src.storage"
+    ],
+    "src.arxiv_source": [
+      "src.arxiv_client",
+      "src.arxiv_discovery",
+      "src.bbl_handling"
+    ],
+    "src.arxiv_version_page": [
+      "src.arxiv_client",
+      "src.arxiv_discovery"
+    ],
+    "src.batch": [
+      "src.arxiv_client",
+      "src.http_metrics",
+      "src.pilots",
+      "src.pipeline",
+      "src.s2_integration",
+      "src.storage"
+    ],
+    "src.bbl_handling": [
+      "src.storage"
+    ],
+    "src.benchmark": [
+      "src.benchmark_metrics"
+    ],
+    "src.benchmark_metrics": [],
+    "src.benchmark_runner": [
+      "src.arxiv_client",
+      "src.batch",
+      "src.bbl_handling",
+      "src.benchmark",
+      "src.benchmark_metrics",
+      "src.http_metrics",
+      "src.pipeline",
+      "src.s2_integration",
+      "src.storage"
+    ],
+    "src.export": [
+      "src.m1_tables",
+      "src.reference_dates",
+      "src.s2_quality",
+      "src.storage"
+    ],
+    "src.fast_production": [
+      "src.archive_validation",
+      "src.arxiv_client",
+      "src.batch",
+      "src.bbl_handling",
+      "src.benchmark_runner",
+      "src.id_ranges",
+      "src.s2_integration",
+      "src.storage",
+      "src.storage_integrity"
+    ],
+    "src.http_metrics": [],
+    "src.id_ranges": [],
+    "src.kaggle_candidates": [
+      "src.arxiv_history",
+      "src.kaggle_discovery",
+      "src.storage"
+    ],
+    "src.kaggle_discovery": [
+      "src.storage"
+    ],
+    "src.local_config": [],
+    "src.m1_phase_modules.arxiv_phase": [
+      "src.archive_validation",
+      "src.arxiv_client",
+      "src.batch",
+      "src.benchmark_runner",
+      "src.fast_production",
+      "src.kaggle_candidates",
+      "src.m1_phase_modules.checkpoint",
+      "src.m1_phase_modules.common",
+      "src.session_evidence",
+      "src.storage"
+    ],
+    "src.m1_phase_modules.audit_phase": [
+      "src.bbl_handling",
+      "src.export",
+      "src.fast_production",
+      "src.kaggle_candidates",
+      "src.m1_phase_modules.arxiv_phase",
+      "src.m1_phase_modules.benchmark_summary",
+      "src.m1_phase_modules.checkpoint",
+      "src.m1_phase_modules.common",
+      "src.m1_phase_modules.s2_evidence",
+      "src.m1_tables",
+      "src.s2_integration",
+      "src.session_evidence",
+      "src.storage",
+      "src.storage_integrity"
+    ],
+    "src.m1_phase_modules.benchmark_summary": [
+      "src.benchmark_metrics",
+      "src.fast_production",
+      "src.m1_phase_modules.checkpoint",
+      "src.m1_phase_modules.common",
+      "src.session_evidence"
+    ],
+    "src.m1_phase_modules.checkpoint": [
+      "src.fast_production",
+      "src.m1_phase_modules.common",
+      "src.session_evidence",
+      "src.storage"
+    ],
+    "src.m1_phase_modules.common": [
+      "src.fast_production"
+    ],
+    "src.m1_phase_modules.s2_evidence": [
+      "src.fast_production",
+      "src.m1_phase_modules.checkpoint",
+      "src.m1_phase_modules.common",
+      "src.s2_integration",
+      "src.s2_quality",
+      "src.storage"
+    ],
+    "src.m1_phase_modules.s2_phase": [
+      "src.fast_production",
+      "src.m1_phase_modules.checkpoint",
+      "src.m1_phase_modules.common",
+      "src.m1_phase_modules.s2_evidence",
+      "src.s2_batch",
+      "src.s2_integration",
+      "src.s2_quality",
+      "src.semantic_scholar",
+      "src.session_evidence",
+      "src.storage"
+    ],
+    "src.m1_phases": [
+      "src.fast_production",
+      "src.m1_phase_modules.arxiv_phase",
+      "src.m1_phase_modules.audit_phase",
+      "src.m1_phase_modules.benchmark_summary",
+      "src.m1_phase_modules.checkpoint",
+      "src.m1_phase_modules.common",
+      "src.m1_phase_modules.s2_evidence",
+      "src.m1_phase_modules.s2_phase",
+      "src.session_evidence",
+      "src.storage"
+    ],
+    "src.m1_tables": [],
+    "src.m1_workflow": [
+      "src.m1_phases"
+    ],
+    "src.pilots": [
+      "src.id_ranges"
+    ],
+    "src.pipeline": [
+      "src.arxiv_client",
+      "src.arxiv_history",
+      "src.arxiv_source",
+      "src.arxiv_version_page",
+      "src.kaggle_candidates",
+      "src.s2_integration",
+      "src.semantic_scholar",
+      "src.storage"
+    ],
+    "src.reference_dates": [
+      "src.arxiv_client",
+      "src.arxiv_discovery",
+      "src.arxiv_history",
+      "src.m1_phase_modules.checkpoint",
+      "src.storage"
+    ],
+    "src.reporting": [
+      "src.id_ranges",
+      "src.local_config",
+      "src.storage",
+      "src.storage_integrity"
+    ],
+    "src.s2_batch": [
+      "src.semantic_scholar"
+    ],
+    "src.s2_integration": [
+      "src.s2_batch",
+      "src.semantic_scholar",
+      "src.storage"
+    ],
+    "src.s2_quality": [],
+    "src.semantic_scholar": [
+      "src.arxiv_discovery",
+      "src.http_metrics",
+      "src.local_config"
+    ],
+    "src.session_evidence": [
+      "src.benchmark_metrics",
+      "src.storage",
+      "src.storage_integrity"
+    ],
+    "src.storage": [
+      "src.arxiv_source",
+      "src.bbl_handling",
+      "src.id_ranges",
+      "src.storage_integrity",
+      "src.withdrawal_classifier",
+      "src.withdrawal_evidence"
+    ],
+    "src.storage_integrity": [
+      "src.id_ranges",
+      "src.storage",
+      "src.withdrawal_classifier",
+      "src.withdrawal_evidence"
+    ],
+    "src.withdrawal_classifier": [
+      "src.withdrawal_evidence"
+    ],
+    "src.withdrawal_evidence": []
+  },
+  "strongly_connected_components": [
+    [
+      "src.arxiv_history",
+      "src.kaggle_candidates"
+    ],
+    [
+      "src.arxiv_source",
+      "src.bbl_handling",
+      "src.storage",
+      "src.storage_integrity"
+    ]
+  ]
+}

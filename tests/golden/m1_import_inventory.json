@@ -1,0 +1,3420 @@
+{
+  "scope": "Consumer có m2/m3 trong đường dẫn; Python và cell code notebook; import tuyệt đối/tương đối.",
+  "refs": {
+    "feat/m3-group-pipeline": "d98c711239495a2c35468b8934dafa9b32dce878",
+    "origin/feat/m2-bbl-artifacts": "48640f85e1dbc4f362196b1bd763e370a32d65f9",
+    "origin/feat/m2-bbl-conversion-pipeline": "85ad453b5b432fcdf58cefd9aa7a48e5940a0e61",
+    "origin/feat/m2-benchmark-instrumentation": "22b6f8dc6aa0fdeb76aad31b6af11a39c2eebb18",
+    "origin/feat/m2-bib-key-and-root-fixes": "b80378b0136ec8d67e2579326b74b1191a53e61d",
+    "origin/feat/m2-colab-benchmark": "4da6c83ad6fc63b6c53d786d1368c8e954bb48f4",
+    "origin/feat/m2-compact-attempt-summary": "a5270e9c5194aeaaaa5d546809ef0659c49c804d",
+    "origin/feat/m2-conference-title-metadata": "974986f881122223f265608c0c3ae611c5985e6d",
+    "origin/feat/m2-content-safe-commands": "d01251b6861b07d0853a53b554174702c5a3089c",
+    "origin/feat/m2-counter-and-metadata-declarations": "4d6e1e52d1ab5a6799503338d99c17a13cdd68f8",
+    "origin/feat/m2-counter-print-tokens": "409d855df3440ee4b95cb65e9e949139b1d3d682",
+    "origin/feat/m2-dat-parser": "48b9a8c724cfd4a31fc8451f7103b887114bb7f0",
+    "origin/feat/m2-error-origin": "544fd345391b4321e7be76ce4dd1f7b6296d1d11",
+    "origin/feat/m2-integration": "40f3d565bd27ce450277170c4f30bbbd6cf4e6e9",
+    "origin/feat/m2-parser": "36d1ea2d8fa57feb41a2f98a15188fa89e681d8e",
+    "origin/feat/m2-prose-batch": "7404aa1517361852d7eead1299276e049e8b4f3b",
+    "origin/feat/m3-candidate-matrix": "94b3bd008b66d8fa15d147d074b6a5c1a01082ac",
+    "origin/feat/m3-group-pipeline": "d98c711239495a2c35468b8934dafa9b32dce878",
+    "origin/feat/m3-matching": "2b95feb5ed56652c99c95fdec33dbde983af9b02",
+    "origin/feat/m3-matching-split": "6cbf8b1eefb693922dd8eb2f30f0d1ffca125b5f",
+    "origin/feat/m3-supervised-member-export": "9388d9cd85eef914fbe4d04a7d805f611746dcd7",
+    "origin/feat/m3-v2": "f2f95c3ffcc0925da364a1aa162efbcab5ee1eb0",
+    "origin/feat/m3-v2-pools": "0e2eb8252c8037f6c638e0cf08b7cf1d6ea381f8",
+    "origin/fix/m2-bbl-evidence-absence": "315322681a2cfb01a623172a9fda21f419b14fd4",
+    "origin/fix/m2-bbl-qa-convert": "4e02707351a097b8e4f3e19d9a2148de0b188af5",
+    "origin/fix/m2-bibliography-recovery": "91daa82afe90ae8aa5869fdbeac0e2c0d0c43af3",
+    "origin/fix/m2-full-corpus-round2": "17389a6916a05593b60efb65c6a307e49673139a",
+    "origin/fix/m2-high-impact-parser-errors": "e5f298946de296375482f064078dce19656269b6",
+    "origin/fix/m2-nocite-checkpoint-migration": "74e846b74b8692dd717cf127681001c3613db9e2",
+    "origin/fix/m2-review-guards": "a431e5eb8dbc2a1d59fa60cd2c3768c83f4e1bf4",
+    "origin/integration/m2-reconcile": "93c4ef6bfeb095e7f115b8240c670036b794b657",
+    "origin/integration/m2-reconcile-safe": "2abb6d2aea9ebd7710b44aaa9ae6b97f3013edf1",
+    "origin/integration/m2-review": "d9c2d87c931a7beb84e844fb48aec72d2674fe9c",
+    "origin/integration/m2-safe-plus": "f7ab26e95d9e15a94488f0a13ddd3a469696e3cf",
+    "origin/integration/m2-safe-plus-fixed": "26b267cbbc128935a6729d8d4ec43ba4e84f0f4e"
+  },
+  "scanned_consumers": [
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "scripts/audit_m3_group_inputs.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "scripts/audit_m3_snapshot.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "scripts/check_m3_input_contract.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "scripts/m2_colab_export.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "scripts/m3.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/analysis.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/data.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/evaluate.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/export.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/features.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/labels.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/model.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/pools.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/release.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/review.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/rules.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/split.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m2_biblatex_dispatch.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m2_colab_export.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m2_nocite_aliases.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m3_evaluate.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m3_export_release.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m3_features_model.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m3_pipeline.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m3_pools_split.py"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "tests/test_m3_rules_labels.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-artifacts",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-conversion-pipeline",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-conversion-pipeline",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-conversion-pipeline",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-conversion-pipeline",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-conversion-pipeline",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-conversion-pipeline",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-conversion-pipeline",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-conversion-pipeline",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-conversion-pipeline",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-bbl-conversion-pipeline",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-benchmark-instrumentation",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-benchmark-instrumentation",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m2-benchmark-instrumentation",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m2-benchmark-instrumentation",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-benchmark-instrumentation",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-benchmark-instrumentation",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-benchmark-instrumentation",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-benchmark-instrumentation",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-benchmark-instrumentation",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-benchmark-instrumentation",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-bib-key-and-root-fixes",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "scripts/m2_colab_benchmark.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "scripts/m2_colab_export.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "scripts/m2_colab_recovery.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2_benchmark_batches.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2_benchmark_serialization.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2_benchmark_shortcuts.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2_biblatex_dispatch.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2_colab_benchmark.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2_colab_export.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2_colab_recovery.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2_nocite.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/feat/m2-compact-attempt-summary",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-compact-attempt-summary",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m2-compact-attempt-summary",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m2-compact-attempt-summary",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-compact-attempt-summary",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-compact-attempt-summary",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-compact-attempt-summary",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-compact-attempt-summary",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-compact-attempt-summary",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-compact-attempt-summary",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-conference-title-metadata",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-conference-title-metadata",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m2-conference-title-metadata",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m2-conference-title-metadata",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-conference-title-metadata",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-conference-title-metadata",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-conference-title-metadata",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-conference-title-metadata",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-conference-title-metadata",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-conference-title-metadata",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-content-safe-commands",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-content-safe-commands",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m2-content-safe-commands",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m2-content-safe-commands",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-content-safe-commands",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-content-safe-commands",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-content-safe-commands",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-content-safe-commands",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-content-safe-commands",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-content-safe-commands",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-and-metadata-declarations",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-and-metadata-declarations",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-and-metadata-declarations",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-and-metadata-declarations",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-and-metadata-declarations",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-and-metadata-declarations",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-and-metadata-declarations",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-and-metadata-declarations",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-and-metadata-declarations",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-and-metadata-declarations",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-print-tokens",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-print-tokens",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-print-tokens",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-print-tokens",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-print-tokens",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-print-tokens",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-print-tokens",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-print-tokens",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-print-tokens",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-counter-print-tokens",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-dat-parser",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-dat-parser",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-dat-parser",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-dat-parser",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-dat-parser",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-dat-parser",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-error-origin",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-error-origin",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m2-error-origin",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m2-error-origin",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-error-origin",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-error-origin",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-error-origin",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-error-origin",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-error-origin",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-error-origin",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-integration",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-integration",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-integration",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-integration",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-integration",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-integration",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-parser",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-parser",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-parser",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-parser",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-parser",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-parser",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-prose-batch",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-prose-batch",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m2-prose-batch",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m2-prose-batch",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m2-prose-batch",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m2-prose-batch",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m2-prose-batch",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m2-prose-batch",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m2-prose-batch",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m2-prose-batch",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "scripts/auto_match_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "scripts/merge_m3_labels.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "scripts/split_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "scripts/train_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m3/auto_match.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m3/matrix.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m3/model.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m3/review.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "tests/test_m2_biblatex_dispatch.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "scripts/audit_m3_group_inputs.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "scripts/audit_m3_snapshot.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "scripts/check_m3_input_contract.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "scripts/m2_colab_export.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "scripts/m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/analysis.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/data.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/evaluate.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/export.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/features.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/labels.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/model.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/pools.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/release.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/review.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/rules.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/split.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m2_biblatex_dispatch.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m2_colab_export.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m2_nocite_aliases.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m3_evaluate.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m3_export_release.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m3_features_model.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m3_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m3_pools_split.py"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "tests/test_m3_rules_labels.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-matching-split",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "scripts/audit_m3_group_inputs.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "scripts/audit_m3_snapshot.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "scripts/check_m3_input_contract.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "scripts/m2_colab_export.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "scripts/run_m3_supervised.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "tests/test_m2_biblatex_dispatch.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "tests/test_m2_colab_export.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "tests/test_m2_nocite_aliases.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "tests/test_m3_supervised.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "scripts/audit_m3_group_inputs.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "scripts/audit_m3_snapshot.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "scripts/check_m3_input_contract.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "scripts/m2_colab_export.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "scripts/m3_ablation.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "scripts/m3_feature_distribution.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "scripts/run_m3_supervised.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "tests/test_m2_biblatex_dispatch.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "tests/test_m2_colab_export.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "tests/test_m2_nocite_aliases.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "tests/test_m3_pools_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "tests/test_m3_supervised.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "scripts/audit_m3_group_inputs.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "scripts/audit_m3_snapshot.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "scripts/check_m3_input_contract.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "scripts/m2_colab_export.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "scripts/run_m3_supervised.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "tests/test_m2_biblatex_dispatch.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "tests/test_m2_colab_export.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "tests/test_m2_nocite_aliases.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "tests/test_m3_pools_pipeline.py"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "tests/test_m3_supervised.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "notebooks/m2/m2_bbl_convert.ipynb"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "scripts/audit_m2_bibliography.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "scripts/eval_m2_bbl_fields.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "scripts/m2_colab_export.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_biblatex.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_cohort.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_decode.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_evaluate.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_fields.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_group_a.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_projection.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_selection.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_static.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_thebibliography.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/helpers.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_aliases.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_audit_fields.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_biblatex.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_bibliography_only.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_bibliography_regressions.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_cohort.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_decode.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_evaluate.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_fields_gates.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_group_a.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_native_titles.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_selection.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_thebibliography_formatting.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_thebibliography_names.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_thebibliography_readers.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_thebibliography_static.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_thebibliography_titles.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_thebibliography_years.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/test_m2_bibitem_fields.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/test_m2_bibitem_spacing_regressions.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/test_m2_colab_export.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "scripts/audit_m2_bibliography.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "scripts/m2_colab_export.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m2/bbl_static.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_audit_m2_bibliography.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_apa_continuation.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bbl_aliases.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bbl_formatting_ms5.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bbl_layouts_ms5.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bbl_names_ms5.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bbl_static.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bbl_titles_ms5.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bbl_years_ms5.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bibitem_fields.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bibitem_spacing_regressions.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_biblatex_dispatch.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bibliography_only.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bibliography_regressions.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_bibliography_titles.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_colab_export.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_native_titles_ms5.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_title_boundaries_continuation.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m2_year_continuation.py"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "notebooks/m2/m2_b2_colab_pilot.ipynb"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "scripts/m2_b2_audit.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "scripts/m2_b2_coverage.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "scripts/m2_b2_release.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "scripts/m2_b2_workflow.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "scripts/m2_colab_benchmark.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "scripts/m2_colab_export.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "scripts/m2_colab_recovery.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "scripts/m2_parser_candidate.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m2/acronyms.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_acronym_family.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_acronym_glossary_recovery.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_b2_colab_readiness.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_b2_coverage.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_b2_qualification.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_b2_release.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_b2_workflow.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_benchmark_batches.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_benchmark_serialization.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_benchmark_shortcuts.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_biblatex_dispatch.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_bibliography_dependencies.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_bibliography_union_release.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_caption_normalization.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_citation_alias_boundary.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_colab_benchmark.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_colab_export.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_colab_recovery.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_cross_team_recovery.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_environment_recovery.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_focused_formatting.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_focused_headers_captions.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_high_impact.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_nocite.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_parser_candidate.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_resource_library_inputs.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_round2.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_semantic_layout.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "scripts/m2_colab_benchmark.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "scripts/m2_colab_export.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "scripts/m2_colab_recovery.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "scripts/m2_parser_candidate.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_benchmark_batches.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_benchmark_serialization.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_benchmark_shortcuts.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_biblatex_dispatch.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_colab_benchmark.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_colab_export.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_colab_recovery.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_high_impact.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_nocite.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_parser_candidate.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "scripts/m2_colab_export.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "scripts/m2_colab_recovery.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "tests/test_m2_biblatex_dispatch.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "tests/test_m2_colab_export.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "tests/test_m2_colab_recovery.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "tests/test_m2_nocite.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/fix/m2-review-guards",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-review-guards",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/fix/m2-review-guards",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/fix/m2-review-guards",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/fix/m2-review-guards",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/fix/m2-review-guards",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/fix/m2-review-guards",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/fix/m2-review-guards",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/fix/m2-review-guards",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/fix/m2-review-guards",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile-safe",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile-safe",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile-safe",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile-safe",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile-safe",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile-safe",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile-safe",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile-safe",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile-safe",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile-safe",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile-safe",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/integration/m2-reconcile-safe",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/integration/m2-review",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/integration/m2-review",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/integration/m2-review",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/integration/m2-review",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-review",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/integration/m2-review",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/integration/m2-review",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/integration/m2-review",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/integration/m2-review",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/integration/m2-review",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus",
+      "path": "tests/test_m3.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "scripts/label_m3.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "scripts/m2_colab_export.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "scripts/run_m2.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "scripts/run_m2_bbl.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "scripts/run_m3.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m2/artifacts.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m2/bbl_formats.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m2/bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m2/biblatex.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m2/bibliography.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m2/latex.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m2/parser.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m2/runner.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m3/__init__.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m3/labeling.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m3/pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "tests/test_m2.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "tests/test_m2_artifact_integrity.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "tests/test_m2_bbl_pipeline.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "tests/test_m2_biblatex_dispatch.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "tests/test_m2_colab_export.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "tests/test_m2_reconcile_safe.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "tests/test_m2_team_integration.py"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "tests/test_m3.py"
+    }
+  ],
+  "consumers": [
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "scripts/check_m3_input_contract.py",
+      "line": 41,
+      "module": "src.id_ranges",
+      "symbol": "iter_assigned_ids"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/data.py",
+      "line": 19,
+      "module": "src.id_ranges",
+      "symbol": "iter_assigned_ids"
+    },
+    {
+      "ref": "feat/m3-group-pipeline",
+      "path": "src/m3/data.py",
+      "line": 19,
+      "module": "src.id_ranges",
+      "symbol": "load_config"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/feat/m2-colab-benchmark",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/feat/m3-candidate-matrix",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "scripts/check_m3_input_contract.py",
+      "line": 41,
+      "module": "src.id_ranges",
+      "symbol": "iter_assigned_ids"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/data.py",
+      "line": 19,
+      "module": "src.id_ranges",
+      "symbol": "iter_assigned_ids"
+    },
+    {
+      "ref": "origin/feat/m3-group-pipeline",
+      "path": "src/m3/data.py",
+      "line": 19,
+      "module": "src.id_ranges",
+      "symbol": "load_config"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "scripts/check_m3_input_contract.py",
+      "line": 41,
+      "module": "src.id_ranges",
+      "symbol": "iter_assigned_ids"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/feat/m3-supervised-member-export",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "scripts/check_m3_input_contract.py",
+      "line": 41,
+      "module": "src.id_ranges",
+      "symbol": "iter_assigned_ids"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/feat/m3-v2",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "scripts/check_m3_input_contract.py",
+      "line": 41,
+      "module": "src.id_ranges",
+      "symbol": "iter_assigned_ids"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/feat/m3-v2-pools",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-evidence-absence",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/artifacts.py",
+      "line": 10,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/artifacts.py",
+      "line": 10,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/artifacts.py",
+      "line": 11,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_cohort.py",
+      "line": 18,
+      "module": "src.id_ranges",
+      "symbol": "ConfigError"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_cohort.py",
+      "line": 18,
+      "module": "src.id_ranges",
+      "symbol": "format_arxiv_id"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "src/m2/bbl_cohort.py",
+      "line": 18,
+      "module": "src.id_ranges",
+      "symbol": "load_config"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_cohort.py",
+      "line": 12,
+      "module": "src.bbl_handling",
+      "symbol": "apply_bbl_source_policy"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_cohort.py",
+      "line": 13,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_group_a.py",
+      "line": 16,
+      "module": "src.bbl_handling",
+      "symbol": "apply_bbl_source_policy"
+    },
+    {
+      "ref": "origin/fix/m2-bbl-qa-convert",
+      "path": "tests/m2_bbl/test_group_a.py",
+      "line": 17,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/fix/m2-bibliography-recovery",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/fix/m2-full-corpus-round2",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/fix/m2-high-impact-parser-errors",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/fix/m2-nocite-checkpoint-migration",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "BblConversionError"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m2/artifacts.py",
+      "line": 8,
+      "module": "src.bbl_handling",
+      "symbol": "validate_bbl_source_policy"
+    },
+    {
+      "ref": "origin/integration/m2-safe-plus-fixed",
+      "path": "src/m2/artifacts.py",
+      "line": 9,
+      "module": "src.id_ranges",
+      "symbol": "arxiv_id_to_folder_key"
+    }
+  ],
+  "imports": [
+    [
+      "src.bbl_handling",
+      "BblConversionError"
+    ],
+    [
+      "src.bbl_handling",
+      "apply_bbl_source_policy"
+    ],
+    [
+      "src.bbl_handling",
+      "validate_bbl_source_policy"
+    ],
+    [
+      "src.id_ranges",
+      "ConfigError"
+    ],
+    [
+      "src.id_ranges",
+      "arxiv_id_to_folder_key"
+    ],
+    [
+      "src.id_ranges",
+      "format_arxiv_id"
+    ],
+    [
+      "src.id_ranges",
+      "iter_assigned_ids"
+    ],
+    [
+      "src.id_ranges",
+      "load_config"
+    ]
+  ]
+}
