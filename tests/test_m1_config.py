@@ -4,11 +4,13 @@ import json
 from types import SimpleNamespace
 
 import pytest
+import unittest
 
 from src import m1_workflow
 from src.m1.config import CONFIG_SCHEMA, M1Config, S2Settings
 from src.m1.phases.checkpoint import _session_start
 from src.m1.storage.layout import DriveLayout
+from src.m1.s2 import integration as adapter
 
 SELECTION = {"mssv": "24120260", "fingerprint": "f" * 64, "scope": "full",
              "cohorts": [151], "expected_count": 100}
@@ -70,3 +72,47 @@ def test_public_phases_take_config_instead_of_flat_tunables():
         parameters = inspect.signature(function).parameters
         assert parameters["config"].default is None
         assert not {"budget_seconds", "auto_resume_429", "reference_strategy"} & set(parameters)
+
+
+class TestS2ClientConfiguration(unittest.TestCase):
+    """S2Settings.client_defaults() đi qua s2_integration.configuration(); kiểm phần xác thực."""
+
+    def test_s2_configuration_parameter_validation(self):
+        """Verify that max_attempts, min_interval, max_retry_wait, backoff_base, backoff_cap
+        are all accepted, validated, and normalized by s2_integration.configuration().
+        """
+        valid_cfg = {
+            "timeout": 30.0,
+            "max_attempts": 5,
+            "min_interval": 3.5,
+            "reference_limit": 100,
+            "max_retry_wait": 300.0,
+            "backoff_base": 5.0,
+            "backoff_cap": 60.0,
+        }
+        res = adapter.configuration(valid_cfg)
+        self.assertEqual(res["max_attempts"], 5)
+        self.assertEqual(res["min_interval"], 3.5)
+        self.assertEqual(res["max_retry_wait"], 300.0)
+        self.assertEqual(res["backoff_base"], 5.0)
+        self.assertEqual(res["backoff_cap"], 60.0)
+
+        # max_attempts must be >= 1 integer
+        with self.assertRaises(ValueError):
+            adapter.configuration(dict(valid_cfg, max_attempts=0))
+        with self.assertRaises(ValueError):
+            adapter.configuration(dict(valid_cfg, max_attempts="5"))
+
+        # min_interval must be positive finite float/int
+        with self.assertRaises(ValueError):
+            adapter.configuration(dict(valid_cfg, min_interval=-1.0))
+        with self.assertRaises(ValueError):
+            adapter.configuration(dict(valid_cfg, min_interval=0.0))
+
+        # max_retry_wait must be positive finite float/int
+        with self.assertRaises(ValueError):
+            adapter.configuration(dict(valid_cfg, max_retry_wait=-5.0))
+
+        # backoff_base must not exceed backoff_cap
+        with self.assertRaises(ValueError):
+            adapter.configuration(dict(valid_cfg, backoff_base=70.0, backoff_cap=60.0))

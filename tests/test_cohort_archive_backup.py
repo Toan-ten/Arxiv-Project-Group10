@@ -1,7 +1,6 @@
-"""Kiểm cấu hình S2, sao lưu archive cohort và đếm bài hoàn tất M1.
+"""Sao lưu archive cohort lên Drive và đếm bài hoàn tất M1 của cohort.
 
-Các ca S2 chạy trong batch arXiv đã bỏ cùng đường S2 trong pha arXiv; S2 429 được
-kiểm ở pha S2 riêng (tests/test_m1_phases.py, tests/test_s2_batch_optimization.py).
+S2 429 được kiểm ở pha S2 (tests/test_m1_phases.py, tests/test_s2_batch_optimization.py).
 """
 import io
 import json
@@ -14,7 +13,6 @@ import unittest
 from unittest.mock import Mock, patch
 from typing import Tuple
 
-from src.m1.s2 import integration as adapter
 from src.m1.s2 import client as s2
 from src.m1.runtime.cohort import cohort_pairs
 from src.m1.runtime.cohort_runner import FastProductionRunner
@@ -27,7 +25,7 @@ OTHER = ("24120260", "2501.02643")
 THIRD = ("24120260", "2501.02644")
 
 
-class TestSemanticScholar429Qualification(unittest.TestCase):
+class TestCohortArchiveBackup(unittest.TestCase):
     sleep = fx.PipelineTests.sleep
     open_response = fx.PipelineTests.open_response
     manifest = fx.PipelineTests.manifest
@@ -85,46 +83,6 @@ class TestSemanticScholar429Qualification(unittest.TestCase):
         if isinstance(val, BaseException):
             raise val
         return val
-
-    def test_s2_configuration_parameter_validation(self):
-        """Verify that max_attempts, min_interval, max_retry_wait, backoff_base, backoff_cap
-        are all accepted, validated, and normalized by s2_integration.configuration().
-        """
-        valid_cfg = {
-            "timeout": 30.0,
-            "max_attempts": 5,
-            "min_interval": 3.5,
-            "reference_limit": 100,
-            "max_retry_wait": 300.0,
-            "backoff_base": 5.0,
-            "backoff_cap": 60.0,
-        }
-        res = adapter.configuration(valid_cfg)
-        self.assertEqual(res["max_attempts"], 5)
-        self.assertEqual(res["min_interval"], 3.5)
-        self.assertEqual(res["max_retry_wait"], 300.0)
-        self.assertEqual(res["backoff_base"], 5.0)
-        self.assertEqual(res["backoff_cap"], 60.0)
-
-        # max_attempts must be >= 1 integer
-        with self.assertRaises(ValueError):
-            adapter.configuration(dict(valid_cfg, max_attempts=0))
-        with self.assertRaises(ValueError):
-            adapter.configuration(dict(valid_cfg, max_attempts="5"))
-
-        # min_interval must be positive finite float/int
-        with self.assertRaises(ValueError):
-            adapter.configuration(dict(valid_cfg, min_interval=-1.0))
-        with self.assertRaises(ValueError):
-            adapter.configuration(dict(valid_cfg, min_interval=0.0))
-
-        # max_retry_wait must be positive finite float/int
-        with self.assertRaises(ValueError):
-            adapter.configuration(dict(valid_cfg, max_retry_wait=-5.0))
-
-        # backoff_base must not exceed backoff_cap
-        with self.assertRaises(ValueError):
-            adapter.configuration(dict(valid_cfg, backoff_base=70.0, backoff_cap=60.0))
 
     def _create_mock_valid_archive(self, runner: FastProductionRunner, number: int = 151) -> Tuple[Path, str]:
         """Helper to create a cryptographically valid readable tar.gz archive with sidecars on Drive."""
