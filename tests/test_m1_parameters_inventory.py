@@ -95,7 +95,7 @@ def test_rate_limiter_inventory_distinguishes_keyed_scope_from_defaults():
         path, line = row["location"].rsplit(":", 1)
         assert path == "src/m1/s2/client.py"
         assert field in (ROOT / path).read_text().splitlines()[int(line) - 1]
-    phase = source("src/m1_phase_modules/s2_phase.py")
+    phase = source("src/m1/phases/s2.py")
     scope = function(phase, "_s2_request_scope")
     call, = attribute_calls(scope, "RateLimiter")
     window, = [kw.value for kw in call.keywords if kw.arg == "max_requests_per_window"]
@@ -124,7 +124,7 @@ def test_effective_sampler_and_metadata_branch_are_not_marked_unused():
         assert row["in_final_flow"] == "yes" and row["group"] == "P"
     assert "legacy.benchmark.join_timeout" not in inventory
     assert not any("enrich_cohort_s2" in name for name in inventory)
-    phase = source("src/m1_phase_modules/s2_phase.py")
+    phase = source("src/m1/phases/s2.py")
     metadata = function(phase, "_fetch_s2_metadata_batch")
     call, = attribute_calls(metadata, "fetch_metadata")
     batch, = [kw.value for kw in call.keywords if kw.arg == "batch_size"]

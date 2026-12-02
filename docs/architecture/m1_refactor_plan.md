@@ -124,7 +124,13 @@ Không xóa shim trong S1–S9. Việc xóa cần đợt chuyển caller riêng 
 | S1–S3 | Đã làm | `storage_integrity.py` (2.774 dòng) tách thành `src/m1/validation/{models,version,paper,cohort,markdown,withdrawn}.py` và `src/m1/storage/safe_io.py`; module cũ là shim re-export cùng object. Code trong hàm giữ nguyên từng dòng; import tính lại theo AST. |
 | S4 | Đã làm | `fast_production.py` (1.946 dòng) tách thành `src/m1/runtime/{cohort,cohort_runner,progress}.py` và `src/m1/archive/{inventory,backup,restore,handoff,errors}.py`. `FastProductionRunner` ghép từ `CohortProgressMixin`, `CohortArchiveMixin`, `CohortRestoreMixin`; method giữ nguyên thân, chữ ký và tên. Vị trí dòng tham số trong `docs/operations/m1_parameters*` được ánh xạ sang tệp mới. |
 | S8 | Đã làm | `benchmark_runner.py` chuyển nguyên vẹn sang `src/m1/runtime/measured_run.py` (lượt chạy production có đo đạc). `src/benchmark_runner.py` là bí danh trong `sys.modules` trỏ tới cùng module object, nên import và `patch("src.benchmark_runner.X")` cũ vẫn trúng code thật. Phần tách điều phối khỏi archive của `FastProductionRunner` đã làm ở S4 bằng mixin. |
-| S5–S7, S9 | Hoãn | Làm sau khi M2/M3 hoàn thành. |
+| S5 | Đã làm | `semantic_scholar`, `s2_batch`, `s2_integration`, `s2_quality`, `reference_dates` → `src/m1/s2/{client,batch,integration,quality,dates}.py`. Không tách nội dung `client.py`: test patch dày vào biến module (limiter, opener, sleep), tách sẽ làm patch trượt khỏi code thật. |
+| S6 | Đã làm | `reporting` → `src/m1/reporting/statistics.py`, phần hiển thị Markdown/JSON tách sang `render.py`; `m1_tables`, `export` → `src/m1/tables/{projection,export}.py`. Đối chiếu độc lập và thống kê giữ chung module vì cùng dùng các hàm audit mà test patch. |
+| S7 | Đã làm | Nhóm arXiv/Kaggle/source → `src/m1/arxiv/`, `bbl_handling` → `src/m1/archive/bbl.py`, `archive_validation` → `src/m1/archive/sidecars.py`, `withdrawal_*` → `src/m1/validation/`. Phá hai vòng: hằng/ngoại lệ/helper thuần của storage → lá `src/m1/storage/contract.py` (storage chuyển sang `src/m1/storage/corpus.py`); `_calendar_day_utc` → lá `src/m1/arxiv/dates.py`. Kiểm đồ thị import (bí danh quy về module đích): 0 vòng. |
+| S8b | Đã làm | `batch`, `pipeline`, `benchmark`, `benchmark_metrics`, `http_metrics`, `session_evidence` → `src/m1/runtime/{batch,paper_pipeline,benchmark,resources,http_metrics,sessions}.py`. |
+| S9 | Đã làm | `src/m1_phase_modules/*` → `src/m1/phases/{arxiv,s2,audit,s2_evidence,checkpoint,common,benchmark_summary}.py`; facade `m1_phases`/`m1_workflow` import đường dẫn mới, giữ nguyên chữ ký và binding cho monkeypatch. |
+
+Cách giữ tương thích: module cũ trong `src/` là bí danh `sys.modules` (cùng một object với module mới) hoặc shim re-export (`storage_integrity`, `fast_production`). Import M2/M3 (`src.bbl_handling`, `src.id_ranges`) và mọi `patch("src.<cũ>.X")` vẫn tác động code đang chạy. Golden đầu-cuối khớp từng byte sau mọi bước.
 
 ## Import M2/M3 và danh sách shim bắt buộc
 

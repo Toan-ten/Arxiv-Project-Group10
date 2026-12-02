@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Callable
 
 from src.arxiv_discovery import ID_PATTERN, parse_arxiv_batch_response
-from src.m1_phase_modules.checkpoint import _ensure_directory, _read_json, _write_json
+from src.m1.phases.checkpoint import _ensure_directory, _read_json, _write_json
 from src.storage import CorpusStorage
 
 

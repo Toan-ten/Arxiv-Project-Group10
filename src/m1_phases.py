@@ -1,6 +1,6 @@
 """Backward-compatible entry points for the independent M1 phases.
 
-Implementation lives in m1_phase_modules. The historical names remain here for
+Implementation lives in src.m1.phases. The historical names remain here for
 callers and test patches; wrappers resolve runner and archive callbacks at call
 time. The sequential compatibility workflow intentionally stays in this module.
 """
@@ -26,7 +26,7 @@ from src.fast_production import (
     member_cohort_range,
     verify_cohort_handoff,
 )
-from src.m1_phase_modules.arxiv_phase import (
+from src.m1.phases.arxiv import (
     _auto_resume_429_policy,
     _durable_discovery_429_checkpoint,
     _kaggle_source_provenance_issue,
@@ -34,22 +34,22 @@ from src.m1_phase_modules.arxiv_phase import (
     _provider_cooldown_from_logs,
     _source_state_manifest,
 )
-from src.m1_phase_modules.arxiv_phase import (
+from src.m1.phases.arxiv import (
     run_m1_arxiv_member as _run_m1_arxiv_member_impl,
 )
-from src.m1_phase_modules.audit_phase import (
+from src.m1.phases.audit import (
     _validate_source_paper,
 )
-from src.m1_phase_modules.audit_phase import (
+from src.m1.phases.audit import (
     run_m1_validation_member as _run_m1_validation_member_impl,
     run_m1_normalization_member as _run_m1_normalization_member_impl,
     run_m1_official_export_member as _run_m1_official_export_member_impl,
 )
-from src.m1_phase_modules.benchmark_summary import (
+from src.m1.phases.benchmark_summary import (
     _load_phase_observations,
     _member_benchmark_summary,
 )
-from src.m1_phase_modules.checkpoint import (
+from src.m1.phases.checkpoint import (
     _ensure_directory,
     _ensure_starting_state,
     _member_writer_lock,
@@ -62,13 +62,13 @@ from src.m1_phase_modules.checkpoint import (
     _validate_starting_state,
     _write_json,
 )
-from src.m1_phase_modules.common import (
+from src.m1.phases.common import (
     PHASE_SCHEMA_VERSION,
     M1PhaseError,
     _required_m1_secret,
     build_member_selection,
 )
-from src.m1_phase_modules.s2_evidence import (
+from src.m1.phases.s2_evidence import (
     _cohort_s2_paths,
     _evidence_file,
     _load_s2_manifest,
@@ -79,7 +79,7 @@ from src.m1_phase_modules.s2_evidence import (
     _save_s2_references,
     _validate_s2_cohort,
 )
-from src.m1_phase_modules.s2_phase import (
+from src.m1.phases.s2 import (
     S2_DEFAULTS,
     S2_METADATA_BATCH_SIZE,
     _api_key_environment,
@@ -90,7 +90,7 @@ from src.m1_phase_modules.s2_phase import (
     _reuse_corpus_s2,
     _s2_provider_cooldown_seconds,
 )
-from src.m1_phase_modules.s2_phase import run_m1_s2_member as _run_m1_s2_member_impl
+from src.m1.phases.s2 import run_m1_s2_member as _run_m1_s2_member_impl
 from src.session_evidence import (
     SessionBudget,
     annotate_session_envelope,
