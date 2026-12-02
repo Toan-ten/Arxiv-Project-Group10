@@ -201,6 +201,9 @@ def _request_event(url, attempt):
         elif parts.path.startswith("/src/") and ID_PATTERN.fullmatch(unquote(parts.path[5:])):
             endpoint = "https://export.arxiv.org" + parts.path
             identifier = unquote(parts.path[5:])
+        elif parts.path.startswith("/abs/") and ID_PATTERN.fullmatch(unquote(parts.path[5:])):
+            endpoint = "https://export.arxiv.org" + parts.path
+            identifier = unquote(parts.path[5:])
     return dict(request_started_at_utc=_utc(time.time()), response_received_at_utc=None,
                 endpoint=endpoint, query_identifier=identifier, attempt=attempt,
                 http_status=None, retry_after=None, cooldown_deadline_utc=None)

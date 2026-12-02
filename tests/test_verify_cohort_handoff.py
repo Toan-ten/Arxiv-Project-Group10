@@ -558,7 +558,7 @@ class TestVerifyCohortHandoffEdgeCases(unittest.TestCase):
                                 "details": {
                                     "arxiv_id": aid_target,
                                     "versioned_id": f"{aid_target}v2",
-                                    "official_url": f"https://arxiv.org/abs/{aid_target}v2",
+                                    "official_url": f"https://export.arxiv.org/abs/{aid_target}v2",
                                     "withdrawal_reason": "This paper has been withdrawn by the author.",
                                 },
                             },

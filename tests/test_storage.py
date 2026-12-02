@@ -325,7 +325,7 @@ class StorageTests(unittest.TestCase):
             "details": {
                 "arxiv_id": ARXIV_ID,
                 "versioned_id": ARXIV_ID + "v1",
-                "official_url": f"https://arxiv.org/abs/{ARXIV_ID}v1",
+                "official_url": f"https://export.arxiv.org/abs/{ARXIV_ID}v1",
                 "withdrawal_reason": "This paper has been withdrawn by the author.",
             },
         }

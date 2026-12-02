@@ -14,7 +14,7 @@ def official(arxiv_id="2501.02724", version="v2"):
         "arxiv_id": arxiv_id,
         "versioned_id": f"{arxiv_id}{version}",
         "version_ids": [f"{arxiv_id}v1", f"{arxiv_id}v2"],
-        "official_url": f"https://arxiv.org/abs/{arxiv_id}{version}",
+        "official_url": f"https://export.arxiv.org/abs/{arxiv_id}{version}",
         "is_withdrawn": True,
         "withdrawal_reason": "Withdrawn by the author due to insufficient proof",
     }
@@ -26,10 +26,12 @@ def test_positive_exact_official_version():
 
 @pytest.mark.parametrize("difference", [
     {"versioned_id": "2501.02724v1"},
-    {"official_url": "https://arxiv.org/abs/2501.02724v1"},
-    {"official_url": "https://arxiv.org.evil.test/abs/2501.02724v2"},
-    {"official_url": "https://arxiv.org:bad/abs/2501.02724v2"},
-    {"official_url": "https://arxiv.org/abs/2501.02724v2?redirect=1"},
+    {"official_url": "https://export.arxiv.org/abs/2501.02724v1"},
+    {"official_url": "https://export.arxiv.org.evil.test/abs/2501.02724v2"},
+    {"official_url": "https://export.arxiv.org:bad/abs/2501.02724v2"},
+    {"official_url": "https://export.arxiv.org/abs/2501.02724v2?redirect=1"},
+    # Site chính arxiv.org không còn là nguồn bằng chứng hợp lệ (withdrawal-evidence-v2).
+    {"official_url": "https://arxiv.org/abs/2501.02724v2"},
     {"arxiv_id": "2501.02725"},
     {"version_ids": ["2501.02724v1"]},
 ])

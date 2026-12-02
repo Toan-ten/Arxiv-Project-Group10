@@ -163,7 +163,7 @@ class TestReconcileWithdrawnVersionEvidence(unittest.TestCase):
             "arxiv_id": self.arxiv_id,
             "version": "v2",
             "versioned_id": f"{self.arxiv_id}v2",
-            "official_url": f"https://arxiv.org/abs/{self.arxiv_id}v2",
+            "official_url": f"https://export.arxiv.org/abs/{self.arxiv_id}v2",
             "withdrawal_reason": "Withdrawn by the author: insufficient proof",
             "comments": "The proof of constant breadth of domain is insufficient. After the modification, I will upload it again.",
             "abstract": "This paper has been withdrawn by the author due to an insufficient proof of constant breadth of domain.",

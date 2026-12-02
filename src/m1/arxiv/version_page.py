@@ -9,6 +9,7 @@ from urllib.parse import quote, urlsplit
 
 from src import arxiv_client
 from src.arxiv_discovery import ID_PATTERN
+from src.m1.validation.withdrawal_evidence import OFFICIAL_ABS_HOST, WITHDRAWAL_EVIDENCE_POLICY
 
 MAX_PAGE_BYTES = 2 * 1024 * 1024
 _WITHDRAWN_NOTICE = re.compile(
@@ -46,7 +47,7 @@ def verify_version_withdrawal(arxiv_id: str, version: str, *, timeout=30.0,
     if not isinstance(version, str) or not re.fullmatch(r"v[1-9][0-9]*", version):
         raise ValueError("version must be a canonical vN name")
     target = arxiv_id + version
-    url = "https://arxiv.org/abs/" + quote(target, safe="/")
+    url = f"https://{OFFICIAL_ABS_HOST}/abs/" + quote(target, safe="/")
 
     def read_page(response):
         content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
@@ -64,7 +65,7 @@ def verify_version_withdrawal(arxiv_id: str, version: str, *, timeout=30.0,
             return {"status": "invalid_response", "error": "Official page is not valid UTF-8 HTML"}
         final_url = response.geturl() if callable(getattr(response, "geturl", None)) else url
         parsed = urlsplit(final_url)
-        if (parsed.scheme != "https" or parsed.netloc != "arxiv.org"
+        if (parsed.scheme != "https" or parsed.netloc != OFFICIAL_ABS_HOST
                 or parsed.path != urlsplit(url).path or parsed.query or parsed.fragment):
             return {"status": "invalid_response", "error": "Official page redirected to a different identity"}
         text = " ".join(" ".join(parser.parts).split())
@@ -82,6 +83,7 @@ def verify_version_withdrawal(arxiv_id: str, version: str, *, timeout=30.0,
             "withdrawal_reason": excerpt,
             "page_sha256": sha256(raw).hexdigest(),
             "verification_method": "official_arxiv_version_page",
+            "evidence_policy": WITHDRAWAL_EVIDENCE_POLICY,
             "verified_at": datetime.now(timezone.utc).isoformat(),
         }
 

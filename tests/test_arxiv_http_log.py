@@ -555,3 +555,11 @@ class HistoricalFallbackTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_request_event_records_version_page_on_export_mirror():
+    event = client._request_event("https://export.arxiv.org/abs/2501.02724v2", 1)
+    assert event["endpoint"] == "https://export.arxiv.org/abs/2501.02724v2"
+    assert event["query_identifier"] == "2501.02724v2"
+    main_site = client._request_event("https://arxiv.org/abs/2501.02724v2", 1)
+    assert main_site["endpoint"] is None and main_site["query_identifier"] is None

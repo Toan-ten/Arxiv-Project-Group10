@@ -154,6 +154,7 @@ def classify_version_outcome(
                     "page_sha256": meta.get("page_sha256"),
                     "verification_method": meta.get("verification_method"),
                     "verified_at": meta.get("verified_at"),
+                    "evidence_policy": meta.get("evidence_policy"),
                 },
             }
 

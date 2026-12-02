@@ -375,14 +375,14 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/archive/restore.py` | `0ccd09e8ff402328d347d8de15001590595fbaa794ce2721f68a62c184c1fca9` |
 | `src/m1/archive/sidecars.py` | `1f722b53ae251a4de2d375e7ce947c50a1850969061e59f00a929d1219cf5a5c` |
 | `src/m1/arxiv/__init__.py` | `ea10a8709b87d3b31204e426590fea08b492822d852c4c56e178ba221bfd79e8` |
-| `src/m1/arxiv/client.py` | `c4222b0fbe47cdbd608cf0b49b32eb4956655d0bfd4791de975a59e2e714faa3` |
+| `src/m1/arxiv/client.py` | `6ea0fe123d9b3b6842cbd69dd9559950135ea4f8dfc0365cf618a1f87b4f9fea` |
 | `src/m1/arxiv/dates.py` | `ce592fa5f57bb03618026b1d0b22a1edc75c507eb71c822dff7ed184faa50fdc` |
 | `src/m1/arxiv/discovery.py` | `248e2467adb11aae58994350c41092d2105c8ce57df2e0cecb198ce332c7dcc0` |
 | `src/m1/arxiv/history.py` | `4fa07206b33f1b1aaceb03c1a8b592f1294f5f52014a378366b6ef78503c5aee` |
 | `src/m1/arxiv/kaggle_candidates.py` | `be812d3138ad6d1762ef08539768120e5db23748b693d3980d035802a5faf18a` |
 | `src/m1/arxiv/kaggle_discovery.py` | `dd34e2cd9dcf8b612eff1a863b4444ea6cc54cfb2f8c4c294329c678e039c9dd` |
 | `src/m1/arxiv/source.py` | `af1a0d07e4f7ccd7309b18dbc0e87a203e7839fb24e106cb7767cd9001e41224` |
-| `src/m1/arxiv/version_page.py` | `3354a8589cdbe25a9619583a79d462cd7285e73a1b7f0b50ef77f92805cfd835` |
+| `src/m1/arxiv/version_page.py` | `16527b519a7e2073afdff05e319901ccaef3031cc6544b5db8b3ce0d0bedaf73` |
 | `src/m1/phases/__init__.py` | `8fb645882d059a7101a7538240cdc26d45591fb3c42cc18f548ecebcc0236078` |
 | `src/m1/phases/arxiv.py` | `7f18f9e5470372a686567d29ab4f06b0577fe63ab14682170d2f00e262c5fe56` |
 | `src/m1/phases/audit.py` | `bbfb4ecb874fdbf4fa28b3439400a959a06f3ad9a07d4072358b18d257e74226` |
@@ -424,8 +424,8 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/validation/models.py` | `fef0196704c67a61d215fdf57e627bf01de45e950da3817be4dd8055bbdcd634` |
 | `src/m1/validation/paper.py` | `62f27c6676947d81750adf1a1d72343a3f05a5a85e3d771e65a7133fd3ae0bc3` |
 | `src/m1/validation/version.py` | `82911d6a1ddb825d980f9c4deba380e2268afae6492ac3d71ce66e91504476ff` |
-| `src/m1/validation/withdrawal_classifier.py` | `a9aa91a62a150f29bbfd4c115829b6cc0a6c00a8f6992340df6be5bcfecbf387` |
-| `src/m1/validation/withdrawal_evidence.py` | `65d778ef4e1c50e99c4bbfe0f14574b23862c8dfdc1f2a54742fcd986d4986ea` |
+| `src/m1/validation/withdrawal_classifier.py` | `53d69804b4e936d21b0ef0730fe5ab2c0ea56319143c1e68a7a35eb46b029d65` |
+| `src/m1/validation/withdrawal_evidence.py` | `907701489251e7bc53084655148a9047e3d15cbcbf7b80fe10fe3614511b417e` |
 | `src/m1/validation/withdrawn.py` | `251d1033a4a72e8570f9b77099405f35d90404003f307deafcabb3268c1efe58` |
 | `src/m1_phase_modules/__init__.py` | `0403e90223d78ee191693dddbe79d71cbc05979b0339e0b4969e1e491011e43a` |
 | `src/m1_phase_modules/arxiv_phase.py` | `53c901bd8d354401220cc23aaf4c90a81e10d643716c6b5b508250e91686c357` |
