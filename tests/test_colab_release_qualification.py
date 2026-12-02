@@ -173,7 +173,8 @@ class TestUnifiedNotebookContract(unittest.TestCase):
                        cwd=self.root, check=True, capture_output=True)
         colab_guide = (self.root / "docs" / "guides" / "colab.md").read_text(encoding="utf-8")
         self.assertIn(expected, colab_guide)
-        for module in ("session_evidence.py", "kaggle_candidates.py", "m1_workflow.py", "bbl_handling.py"):
+        for module in ("m1/runtime/sessions.py", "m1/arxiv/kaggle/index.py", "m1_workflow.py",
+                       "bbl_handling.py"):
             self.assertTrue((self.root / "src" / module).is_file())
         pinned_api = subprocess.check_output(
             ["git", "show", f"{expected}:src/m1_phases.py"], cwd=self.root, text=True,
@@ -183,7 +184,7 @@ class TestUnifiedNotebookContract(unittest.TestCase):
         )
         self.assertIn('reference_strategy: str = "batch_m1"', pinned_config)
         self.assertIn("config=config", pinned_api)
-        subprocess.run(["git", "cat-file", "-e", f"{expected}:src/s2_batch.py"],
+        subprocess.run(["git", "cat-file", "-e", f"{expected}:src/m1/s2/batch.py"],
                        cwd=self.root, check=True, capture_output=True)
 
     def test_notebook_selects_batch_m1_and_isolates_experiment_data(self):

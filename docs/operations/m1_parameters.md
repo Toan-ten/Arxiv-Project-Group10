@@ -1,9 +1,9 @@
 # Kiểm kê tham số M1 và kiểm chứng giới hạn an toàn E5
 
-Đối chiếu ngày 02/12/2026, worktree `Arxiv-Project-Group10-m1-structure`, nhánh
-`refactor/m1-structure`, HEAD `0eef626`. Notebook ghim runtime
-`54e13ad6ef806546e8c720341c5d502f3f306f35` (pin `014ea31`). JOB R đồng bộ kiểm kê theo `src/` hiện tại;
-không sửa runtime hoặc pin, không gọi mạng.
+Đối chiếu ngày 03/12/2026, nhánh `refactor/m1-structure`. Notebook ghim runtime
+`51e645e0d38f7b79d7f95cc31f49312e33624ab1` (sau đợt tổ chức lại M1). Vị trí dòng và hash nguồn
+được kiểm bằng `tests/test_m1_parameters_inventory.py`; giá trị tham số không đổi so với runtime
+`54e13ad` đã chạy ngày 02/12.
 Đây là bằng chứng local, không phải phép đo Colab hay CI từ xa.
 
 ## Cách đọc bảng
@@ -298,7 +298,7 @@ Cờ hiệu lực và toàn bộ vị trí phụ nằm trong [CSV đầy đủ](
 
 | name | location | default | notebook_value | unit | group | basis | evidence_status | experiment | note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| notebook.M1_RUNTIME_COMMIT | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:47](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L47) | '0eef62656fdbccebff57e34c6df67fbc070859a3' | '0eef62656fdbccebff57e34c6df67fbc070859a3' | SHA | B | notebook và runtime chốt | Đã đối chiếu tĩnh; không thay cấu hình |  | cell 3, dòng code 8. |
+| notebook.M1_RUNTIME_COMMIT | [notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb:47](../../notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb#L47) | '51e645e0d38f7b79d7f95cc31f49312e33624ab1' | '51e645e0d38f7b79d7f95cc31f49312e33624ab1' | SHA | B | notebook và runtime chốt | Đã đối chiếu tĩnh; không thay cấu hình |  | cell 3, dòng code 8. |
 | config.S2Settings.reference_strategy | [src/m1/config.py:46](../../src/m1/config.py#L46) | "batch_m1" | "batch_m1" (M1Config mặc định) | chiến lược | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E2 | cell 7, dòng code 11; đối chiếu cả override cùng tên trong API. Notebook ghi đè default paginated thành batch_m1; hồ sơ so sánh batch_m1/paginated phải giữ identity, complete, tập ID và pacing có key. Từ commit M1Config: giá trị nằm trong src/m1/config.py; notebook tạo M1_CONFIG = M1Config() và truyền config=M1_CONFIG cho mọi pha; session.json ghi bản ghi cấu hình. |
 | config.AutoResume429.enabled | [src/m1/config.py:82](../../src/m1/config.py#L82) | True | True (M1Config mặc định; dùng chung pha arXiv và S2) | bool | C | notebook gọi API pha; src/m1_phases.py:110–180 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | cell 7, dòng code 12; đối chiếu cả override cùng tên trong API. Hồ sơ auto-resume S2: True; tối đa 1 lần/cohort, 2 lần/phiên; cooldown U(300,600) s, max với Retry-After; admission cần cooldown+600+30 s. Đếm riêng theo pha/phiên; các dòng con và wrapper ở P thuộc cùng hồ sơ. Từ commit M1Config: giá trị nằm trong src/m1/config.py; notebook tạo M1_CONFIG = M1Config() và truyền config=M1_CONFIG cho mọi pha; session.json ghi bản ghi cấu hình. |
 | arxiv.MIN_INTERVAL | [src/m1/arxiv/client.py:30](../../src/m1/arxiv/client.py#L30) | 3.0 | 3.0 | giây sau response | A | request/crawling.md:36; Q&A chung câu cuối | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu |  | Một khóa dùng chung cho Atom/source/history/Range trong process. |
@@ -428,4 +428,4 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1_phases.py` | `5a8ce72dae86446f1ed870a33f2c90e5d58585e1c42b2bffc9279f6207900814` |
 | `src/m1_workflow.py` | `232054107524123c510120360f12fbdd13dfc9531b9fc875177c886e7dbbdf54` |
 | `src/pilots.py` | `95890fe43e7046706a7291222065d091b12c353bd24f2e98db8bc6b6a79649b6` |
-| `notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb` | `98dcd8a8a65c0b314af8779b56c92e7f4b62c0e8ce82cbcce9b053f6d0cfadf8` |
+| `notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb` | `cef5aa650e9482ef28c56edddd0dc33a88e199fd2295175d1eae61c4995ee541` |

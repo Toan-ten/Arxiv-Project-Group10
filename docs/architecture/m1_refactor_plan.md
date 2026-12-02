@@ -115,7 +115,7 @@ Mỗi bước là một thay đổi độc lập, không trộn sửa hành vi. 
 | S8 | Tách `FastProductionRunner` điều phối khỏi archive; làm rõ measured production run | Giữ thứ tự pipeline → batch → attempt/report, callback, backup và restore. |
 | S9 | Gọn điều phối pha và facade cuối cùng | Chạy import-compat M2/M3, signature/monkeypatch tests; giữ log notebook và số lần validation/normalization của official export. |
 
-Không xóa shim trong S1–S9. Việc xóa cần đợt chuyển caller riêng và kiểm các nhánh tích hợp đã sử dụng import mới.
+S1–S9 giữ shim; đợt dọn sau (bảng "Đợt kiểm toán M1, 02–03/12/2026") đã chuyển mọi caller và xóa shim.
 
 ## Tiến độ thực hiện
 
@@ -131,6 +131,32 @@ Không xóa shim trong S1–S9. Việc xóa cần đợt chuyển caller riêng 
 | S9 | Đã làm | `src/m1_phase_modules/*` → `src/m1/phases/{arxiv,s2,audit,s2_evidence,checkpoint,common,benchmark_summary}.py`; facade `m1_phases`/`m1_workflow` import đường dẫn mới, giữ nguyên chữ ký và binding cho monkeypatch. |
 
 Cách giữ tương thích: module cũ trong `src/` là bí danh `sys.modules` (cùng một object với module mới) hoặc shim re-export (`storage_integrity`, `fast_production`). Import M2/M3 (`src.bbl_handling`, `src.id_ranges`) và mọi `patch("src.<cũ>.X")` vẫn tác động code đang chạy. Golden đầu-cuối khớp từng byte sau mọi bước.
+
+### Đợt kiểm toán M1, 02–03/12/2026
+
+Các mục theo bản kiểm toán M1 (Sửa đổi, Tái cấu trúc T, Loại bỏ, Bổ sung). Mỗi commit chạy full suite và golden; commit đổi output có ghi rõ lý do.
+
+| Mục | Commit | Kết quả |
+|---|---|---|
+| Sửa đổi 1 | `895c52c` | Xác minh withdrawn qua `export.arxiv.org/abs`, quy tắc `withdrawal-evidence-v2`. |
+| Sửa đổi 2 | — | `version_history` chỉ từ Atom; giữ dừng có kiểm soát khi Atom lỗi, không thêm nguồn thay thế. Ngày Kaggle cho phiên bản trung gian (khi Kaggle khớp hai đầu Atom) vẫn được dùng: chờ quyết định, có TODO trong `src/m1/arxiv/kaggle/history.py`. |
+| T2, Bổ sung 1–2 | `b2fd884`, `6773ad6` | Bố cục Drive đánh số; runtime SHA, cấu hình, môi trường và thời gian theo stage trong mọi phiên. |
+| T3 | `0f6fcdc` | `M1Config` là nguồn tham số duy nhất; kiểm kê `docs/operations/m1_parameters.*` có test vị trí dòng và hash. |
+| Loại bỏ 3, 5, 2 | `5f42030`, `43fbd97`, `58f4952` | Bỏ đường S2 trong pha arXiv, mở lại theo chính sách cũ, chuyển đổi dữ liệu cũ và hàm production không gọi. Dữ liệu/batch cũ bị từ chối, phải chạy lại. |
+| T1 | `28ef99d` | Bỏ `reporting` và ba script tổng hợp cũ; thống kê/benchmark nhóm còn `scripts/m1_group_statistics.py`, `scripts/m1_group_benchmark.py`. |
+| Loại bỏ 1, 6 | `7e5675c`, `7f1fd90` | Xóa shim, import thẳng `src.m1.*`; dọn test cũ. |
+| Sửa đổi 4 | `add0916`, `4e176b7` | `audit_version_integrity` 1.307 → 702 dòng, so sánh vi sai trên 650 phiên bản thật + 10.550 bản đột biến; sửa mã vi phạm chưa khai báo `UNEXPECTED_SOURCE_FILES` (lỗi cả trên `main`). Hai hàm khổng lồ còn lại đã bị xóa ở T1. |
+| T6 | `9ae64fb` | `src/m1/common.py`: `file_sha256`, `utc_now_iso`; các `_require`/`_read_json` khác ngữ nghĩa được giữ riêng. |
+| T5 | `f6f6c5b` | `src/m1/http/`: `parse_retry_after` (tràn số `zero`/`max`), `backoff_delay`; limiter hai dịch vụ giữ riêng vì khác ngữ nghĩa. |
+| Sửa đổi 6 | `c87bacd` | Gói `src/m1/arxiv/kaggle/` (snapshot, index, history, discrepancy, dates); thân hàm giữ nguyên. |
+| Sửa đổi 3, 5 | `3fdf351` | Đường gọi pha arXiv: pha → `run_cohort` → `run_benchmark` → `run_selected`; `run_batch` là context manager attempt. Thêm 6 test hành vi qua `run_cohort`. |
+| Bổ sung 3 | `c3dd92c` | `python -m scripts.m1_readiness` kiểm sẵn sàng bàn giao từng thành viên. |
+| Bổ sung 4 | `f7c8782` | Smoke test thực thi các ô notebook ngoại tuyến trong CI. |
+| Bổ sung 5 | `7a4ea13` | `docs/guides/m2_bbl_from_hf.md` và `scripts/verify_m1_bbl_download.py`. |
+| T7 | `51e645e` | Docstring tiếng Việt; log tiến độ qua `common.log_progress`. |
+| T4 | Hoãn | Converter BBL chung với M2: converter đầy đủ (`bbl_pipeline`) nằm trên nhánh M2 `origin/fix/m2-bbl-qa-convert`, phụ thuộc module M2 chưa có trên `main`. Làm sau khi M2 vào `main`; đến lúc đó M1 vẫn dùng `convert_structured_bbl` theo `bbl-exception-v1`. |
+
+Còn tồn tại từ trước, chưa sửa: `fingerprint_complete_corpus`/`data_signature` luôn là `None` trong production.
 
 ## Import M2/M3 và danh sách shim bắt buộc
 
