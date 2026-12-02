@@ -6,7 +6,7 @@ Mốc chốt ngày 02/12/2026: `main` tại `09ef066`, runtime
 `54e13ad6ef806546e8c720341c5d502f3f306f35`, commit ghim notebook `014ea31`.
 SHA runtime quyết định mã thực thi; commit ghim chỉ cập nhật cấu hình notebook.
 Sau đợt tổ chức lại M1 (nhánh `refactor/m1-structure`, 03/12/2026), notebook ghim runtime
-`51e645e0d38f7b79d7f95cc31f49312e33624ab1`. Runtime này KHÔNG tương thích ngược với dữ liệu của `54e13ad`:
+`11f6f995109628823f5eadd959c0cd17499f3522`. Runtime này KHÔNG tương thích ngược với dữ liệu của `54e13ad`:
 bố cục Drive mới (`00_inputs` … `07_tables`, xem `src/m1/storage/layout.py`), bỏ đường S2 trong pha arXiv,
 không mở lại bản ghi theo chính sách cũ, Kaggle chỉ nhận provenance `m1-kaggle-reconcile-v2`. Batch,
 log và corpus cũ bị từ chối thay vì chuyển đổi; mỗi thành viên chạy lại M1 vào thư mục Drive mới rồi kiểm
