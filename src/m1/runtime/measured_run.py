@@ -332,13 +332,15 @@ def _valid_resources(value):
         _require(isinstance(raw_samples, dict)
                  and set(raw_samples) == set(disk["roots"]))
         root_samples = {}
-        keys = {
+        # Tuple, không phải set: thứ tự khóa trong report phải tất định
+        # (set chuỗi đổi thứ tự theo PYTHONHASHSEED giữa các tiến trình).
+        keys = (
             "latest_status", "latest_bytes", "latest_error_type",
             "final_status", "final_bytes", "final_error_type",
-        }
+        )
         for root in disk["roots"]:
             item = raw_samples[root]
-            _require(isinstance(item, dict) and keys <= item.keys())
+            _require(isinstance(item, dict) and set(keys) <= item.keys())
             _require(item["latest_status"] in {"not_collected", "failed", "collected"})
             _require(item["final_status"] in {
                 "not_attempted", "not_collected", "failed", "collected",

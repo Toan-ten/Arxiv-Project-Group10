@@ -10,6 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from src.m1.config import M1Config
 from src import m1_phases, s2_batch, s2_integration, semantic_scholar as s2
 from src.fast_production import FastProductionRunner
 from src.m1_phase_modules import s2_evidence, s2_phase
@@ -182,7 +183,7 @@ def test_s2_resume_resolves_merged_record_and_completes_cohort(tmp_path, monkeyp
     monkeypatch.setattr(s2_batch, "fetch_enrichment", Mock(return_value=stuck_rows))
     settings = dict(drive_root=tmp_path / "drive", local_root=tmp_path / "local",
                     semantic_scholar_api_key="offline-key", cohort_limit=1,
-                    reference_strategy="batch_m1")
+                    config=M1Config.from_options(auto_resume_429=False))
     first = m1_phases.run_m1_s2_member("24120260", **settings)
     assert (first["metadata_complete"], first["references_complete"]) == (99, 100)
 

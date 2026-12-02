@@ -43,6 +43,7 @@ def run():
     from src import arxiv_client, arxiv_source, m1_workflow as workflow
     from src import semantic_scholar as s2, session_evidence
     from src.benchmark_metrics import ResourceSampler
+    from src.m1.config import M1Config
     from src.storage import _atomic_json
 
     # Nạp trước các binding datetime/ResourceSampler được thay trong môi trường test.
@@ -219,14 +220,17 @@ def run():
         stack.enter_context(patch.object(arxiv_client, '_opener', SimpleNamespace(open=arxiv_open)))
         stack.enter_context(patch.object(s2, '_opener', SimpleNamespace(open=s2_open)))
         settings = dict(drive_root=drive, local_root=local, cohort_limit=2)
+        # arXiv dùng đúng cấu hình production như notebook. S2 tắt tự tiếp tục để
+        # kiểm nhánh dừng ở HTTP 429 rồi chạy lại thủ công từ checkpoint.
+        s2_stop_on_429 = M1Config.from_options(auto_resume_429=False)
         with redirect_stdout(stdout):
             results.append(workflow.run_m1_arxiv_member(MEMBER, kaggle_token='offline-fixture', **settings))
             first = workflow.run_m1_s2_member(MEMBER, semantic_scholar_api_key='offline-fixture',
-                                             reference_strategy='batch_m1', auto_resume_429=False, **settings)
+                                             config=s2_stop_on_429, **settings)
             assert first['stopped'] and first['stop_reason']['http_status'] == 429, first.get('stop_reason')
             results.append(first)
             results.append(workflow.run_m1_s2_member(MEMBER, semantic_scholar_api_key='offline-fixture',
-                                                     reference_strategy='batch_m1', auto_resume_429=False, **settings))
+                                                     config=s2_stop_on_429, **settings))
             results.append(workflow.run_m1_validation_member(MEMBER, **settings))
             results.append(workflow.run_m1_normalization_member(MEMBER, **settings))
             official = workflow.run_m1_official_export_member(MEMBER, **settings)
@@ -241,7 +245,7 @@ def run():
             try:
                 workflow.run_m1_s2_member(
                     MEMBER, semantic_scholar_api_key='offline-fixture',
-                    reference_strategy='batch_m1', auto_resume_429=False, **settings)
+                    config=s2_stop_on_429, **settings)
             except M1PhaseError as exc:
                 assert 'Checksum' in str(exc)
                 results.append({'api': 's2_corrupt_checkpoint',

@@ -80,8 +80,6 @@ from src.m1.phases.s2_evidence import (
     _validate_s2_cohort,
 )
 from src.m1.phases.s2 import (
-    S2_DEFAULTS,
-    S2_METADATA_BATCH_SIZE,
     _api_key_environment,
     _auto_resume_s2_429_policy,
     _durable_s2_429_checkpoint,
@@ -98,6 +96,9 @@ from src.session_evidence import (
     observe_stage,
     start_session_envelope,
 )
+from dataclasses import replace
+
+from src.m1.config import M1Config
 from src.storage import (
     IntegrityError,
     StorageError,
@@ -113,17 +114,12 @@ def run_m1_arxiv_member(
     local_root: str | Path,
     kaggle_token: str,
     cohort_limit: int | None = None,
-    budget_seconds: float = 10 * 60 * 60,
-    auto_resume_429: bool = False,
-    auto_resume_429_max_per_cohort: int = 1,
-    auto_resume_429_max_per_session: int = 2,
-    auto_resume_429_cooldown_min_seconds: float = 300.0,
-    auto_resume_429_cooldown_max_seconds: float = 600.0,
+    config: M1Config | None = None,
 ) -> dict:
     """Xác minh ID được giao và lưu mã nguồn của mọi phiên bản, không chạy S2.
 
-    Tự tiếp tục có giới hạn chỉ áp dụng cho HTTP 429 ở discovery khi checkpoint
-    đã được xác minh. Snapshot và index Kaggle hợp lệ phải sẵn sàng trước đó.
+    Tham số chạy lấy từ ``config`` (mặc định ``M1Config()``). Tự tiếp tục có giới
+    hạn chỉ áp dụng cho HTTP 429 ở discovery khi checkpoint đã được xác minh.
     """
     return _run_m1_arxiv_member_impl(
         mssv,
@@ -131,12 +127,7 @@ def run_m1_arxiv_member(
         local_root=local_root,
         kaggle_token=kaggle_token,
         cohort_limit=cohort_limit,
-        budget_seconds=budget_seconds,
-        auto_resume_429=auto_resume_429,
-        auto_resume_429_max_per_cohort=auto_resume_429_max_per_cohort,
-        auto_resume_429_max_per_session=auto_resume_429_max_per_session,
-        auto_resume_429_cooldown_min_seconds=auto_resume_429_cooldown_min_seconds,
-        auto_resume_429_cooldown_max_seconds=auto_resume_429_cooldown_max_seconds,
+        config=config,
         runner_factory=FastProductionRunner,
         mark_archive_arxiv_only=_mark_archive_arxiv_only,
     )
@@ -149,28 +140,16 @@ def run_m1_s2_member(
     local_root: str | Path,
     semantic_scholar_api_key: str,
     cohort_limit: int | None = None,
-    budget_seconds: float = 10 * 60 * 60,
-    auto_resume_429: bool = False,
-    auto_resume_429_max_per_cohort: int = 1,
-    auto_resume_429_max_per_session: int = 2,
-    auto_resume_429_cooldown_min_seconds: float = 300.0,
-    auto_resume_429_cooldown_max_seconds: float = 600.0,
-    reference_strategy: str = "paginated",
+    config: M1Config | None = None,
 ) -> dict:
-    """Lấy metadata/references S2; có thể tự tiếp tục hữu hạn sau HTTP 429."""
+    """Lấy metadata/references S2 theo ``config.s2``; tự tiếp tục hữu hạn sau HTTP 429."""
     return _run_m1_s2_member_impl(
         mssv,
         drive_root=drive_root,
         local_root=local_root,
         semantic_scholar_api_key=semantic_scholar_api_key,
         cohort_limit=cohort_limit,
-        budget_seconds=budget_seconds,
-        auto_resume_429=auto_resume_429,
-        auto_resume_429_max_per_cohort=auto_resume_429_max_per_cohort,
-        auto_resume_429_max_per_session=auto_resume_429_max_per_session,
-        auto_resume_429_cooldown_min_seconds=auto_resume_429_cooldown_min_seconds,
-        auto_resume_429_cooldown_max_seconds=auto_resume_429_cooldown_max_seconds,
-        reference_strategy=reference_strategy,
+        config=config,
         runner_factory=FastProductionRunner,
     )
 
@@ -181,8 +160,7 @@ def run_m1_validation_member(
     drive_root: str | Path,
     local_root: str | Path,
     cohort_limit: int | None = None,
-    output_dir: str | Path | None = None,
-    budget_seconds: float = 10 * 60 * 60,
+    config: M1Config | None = None,
 ) -> dict:
     """Read and report phase evidence without reconciling or exporting it."""
     return _run_m1_validation_member_impl(
@@ -190,7 +168,7 @@ def run_m1_validation_member(
         drive_root=drive_root,
         local_root=local_root,
         cohort_limit=cohort_limit,
-        budget_seconds=budget_seconds,
+        config=config,
         runner_factory=FastProductionRunner,
     )
 
@@ -217,9 +195,11 @@ def run_m1_member(
     kaggle_token: str,
     semantic_scholar_api_key: str,
     cohort_limit: int | None = None,
-    budget_seconds: float = 10 * 60 * 60,
+    config: M1Config | None = None,
 ) -> dict:
     """Chạy cùng quy trình M1 mà notebook dùng trên một phạm vi ID."""
+    config = config or M1Config()
+    budget_seconds = config.session_budget_seconds
     kaggle_token = _required_m1_secret(kaggle_token, "KAGGLE_API_TOKEN")
     semantic_scholar_api_key = _required_m1_secret(
         semantic_scholar_api_key, "SEMANTIC_SCHOLAR_API_KEY",
@@ -235,8 +215,7 @@ def run_m1_member(
         local_root=local_root,
         kaggle_token=kaggle_token,
         cohort_limit=cohort_limit,
-        budget_seconds=remaining_budget(),
-        auto_resume_429=True,
+        config=replace(config, session_budget_seconds=remaining_budget()),
     )
     if arxiv_result["stopped"]:
         return {"stage": "arxiv", "arxiv": arxiv_result, "s2": None,
@@ -247,9 +226,7 @@ def run_m1_member(
         local_root=local_root,
         semantic_scholar_api_key=semantic_scholar_api_key,
         cohort_limit=cohort_limit,
-        budget_seconds=remaining_budget(),
-        auto_resume_429=True,
-        reference_strategy="batch_m1",
+        config=replace(config, session_budget_seconds=remaining_budget()),
     )
     if s2_result["stopped"]:
         return {"stage": "s2", "arxiv": arxiv_result, "s2": s2_result,
@@ -259,7 +236,7 @@ def run_m1_member(
         drive_root=drive_root,
         local_root=local_root,
         cohort_limit=cohort_limit,
-        budget_seconds=remaining_budget(),
+        config=replace(config, session_budget_seconds=remaining_budget()),
     )
     working = run_m1_normalization_member(mssv, drive_root=drive_root, local_root=local_root,
                                           cohort_limit=cohort_limit)

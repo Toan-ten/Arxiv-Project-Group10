@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from src.m1.config import M1Config
 from src.m1.storage.layout import DriveLayout
 from src import m1_phases, semantic_scholar
 from src.fast_production import FastProductionRunner, cohort_pairs
@@ -133,7 +134,7 @@ class TestIndependentS2Phase(unittest.TestCase):
         self.first_response_is_429 = True
 
         def fetch_metadata(ids, **_kwargs):
-            self.assertLessEqual(len(ids), m1_phases.S2_METADATA_BATCH_SIZE)
+            self.assertLessEqual(len(ids), M1Config().s2.metadata_batch_size)
             self.metadata_batches.append(list(ids))
             self.metadata_calls.extend(ids)
             if self.first_id in ids and self.first_response_is_429:
@@ -166,17 +167,18 @@ class TestIndependentS2Phase(unittest.TestCase):
         self.temp.cleanup()
 
     def run_s2(self, **options):
-        settings = {
-            "budget_seconds": 60,
-            "semantic_scholar_api_key": "offline-s2-fixture-key",
-        }
-        settings.update(options)
+        api_key = options.pop("semantic_scholar_api_key", "offline-s2-fixture-key")
+        # Các ca này kiểm đường phân trang và tắt tự tiếp tục trừ khi ca bật rõ.
+        options.setdefault("budget_seconds", 60)
+        options.setdefault("auto_resume_429", False)
+        options.setdefault("reference_strategy", "paginated")
         return m1_phases.run_m1_s2_member(
             MSSV,
             drive_root=self.drive,
             local_root=self.local,
             cohort_limit=1,
-            **settings,
+            semantic_scholar_api_key=api_key,
+            config=M1Config.from_options(**options),
         )
 
     def test_s2_requires_key_before_creating_phase_state(self):
@@ -529,7 +531,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
                 drive_root=self.drive,
                 local_root=self.local,
                 cohort_limit=1,
-                budget_seconds=60,
+                config=M1Config.from_options(budget_seconds=60, auto_resume_429=False),
             )
 
         self.assertEqual(result["status"], "completed")
@@ -598,7 +600,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
                 drive_root=self.drive,
                 local_root=self.local,
                 cohort_limit=1,
-                budget_seconds=60,
+                config=M1Config.from_options(budget_seconds=60, auto_resume_429=False),
                 kaggle_token="offline-kaggle-fixture-token",
             )
         self.assertEqual(result["source_complete_papers"], 100)
@@ -627,7 +629,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
         ):
             result = m1_phases.run_m1_arxiv_member(
                 MSSV, drive_root=self.drive, local_root=self.local,
-                cohort_limit=1, budget_seconds=60,
+                cohort_limit=1, config=M1Config.from_options(budget_seconds=60, auto_resume_429=False),
                 kaggle_token="offline-kaggle-fixture-token",
             )
         self.assertTrue(result["stopped"])

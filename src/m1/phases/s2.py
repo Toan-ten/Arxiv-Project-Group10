@@ -16,6 +16,7 @@ from src.session_evidence import SessionBudget, finish_session_envelope, observe
 from src.s2_quality import summarize_quality
 from src.storage import IntegrityError, StorageError
 
+from src.m1.config import M1Config, S2Settings
 from .checkpoint import (
     _ensure_directory,
     _ensure_starting_state,
@@ -42,33 +43,26 @@ from .s2_evidence import (
     _save_s2_references,
 )
 
-S2_DEFAULTS = {
-    "timeout": 30.0,
-    "max_attempts": 8,
-    "min_interval": 1.0,
-    "reference_limit": 100,
-    "max_pages": 1000,
-    "max_response_bytes": 10_000_000,
-    "max_retry_wait": 600.0,
-    "backoff_base": 3.0,
-    "backoff_cap": 60.0,
-}
-
-
-S2_METADATA_BATCH_SIZE = 50
-S2_ENRICHMENT_BATCH_SIZE = 100
+# Tham số S2 nằm trong ``src.m1.config.S2Settings``; phạm vi request của phiên
+# mang (limiter, settings) để mọi lô dùng cùng cấu hình đã ghi vào session.json.
 _REQUEST_SCOPE = ContextVar("m1_s2_request_scope", default=None)
 
 
+def _scope_settings() -> S2Settings:
+    """Cấu hình S2 của phạm vi request hiện tại; mặc định khi gọi ngoài phiên."""
+    scope = _REQUEST_SCOPE.get()
+    return scope[1] if scope is not None else S2Settings()
+
+
 @contextmanager
-def _s2_request_scope(strategy: str):
+def _s2_request_scope(settings: S2Settings):
     """Keep authenticated pacing/cooldown across cohorts and automatic resumes."""
     from src import semantic_scholar
 
     limiter = semantic_scholar.RateLimiter(
-        S2_DEFAULTS["min_interval"], max_requests_per_window=None,
+        settings.min_interval_seconds, max_requests_per_window=None,
     )
-    token = _REQUEST_SCOPE.set((limiter, strategy))
+    token = _REQUEST_SCOPE.set((limiter, settings))
     try:
         yield
     finally:
@@ -91,7 +85,7 @@ def _fetch_s2_enrichment_batch(
         calls += 1
 
     rows = s2_batch.fetch_enrichment(
-        identifiers, batch_size=S2_ENRICHMENT_BATCH_SIZE, limiter=limiter,
+        identifiers, batch_size=_scope_settings().enrichment_batch_size, limiter=limiter,
         on_request=count_request, on_split=on_split,
         identity_reference=identity_reference,
         **{name: config[name] for name in (
@@ -150,6 +144,8 @@ def _auto_resume_s2_429_policy(
     max_per_session: int,
     cooldown_min_seconds: float,
     cooldown_max_seconds: float,
+    *,
+    retry_wait_budget_seconds: float = S2Settings().max_retry_wait_seconds,
 ) -> dict:
     """Validate bounded automatic resume for terminal S2 429 policy stops."""
     if type(enabled) is not bool:
@@ -179,7 +175,7 @@ def _auto_resume_s2_429_policy(
             "stages": ["s2_metadata", "s2_references"],
             "http_status": 429,
         },
-        "retry_wait_budget_seconds": float(S2_DEFAULTS["max_retry_wait"]),
+        "retry_wait_budget_seconds": float(retry_wait_budget_seconds),
     }
 
 
@@ -301,7 +297,7 @@ def _fetch_s2_metadata_batch(
         calls += 1
         rows = semantic_scholar.fetch_metadata(
             chunk,
-            batch_size=S2_METADATA_BATCH_SIZE,
+            batch_size=_scope_settings().metadata_batch_size,
             limiter=limiter,
             require_arxiv_identity=True,
             identity_reference=identity_reference,
@@ -419,15 +415,16 @@ def _process_s2_cohort(
     scope = _REQUEST_SCOPE.get()
     if scope is None:
         raise M1PhaseError("S2 cohort cần request scope của phiên đã xác thực.")
-    limiter, strategy = scope
+    limiter, settings = scope
+    strategy = settings.reference_strategy
 
     cohort_root, checkpoint_path = _cohort_s2_paths(phase_root, cohort)
     _ensure_directory(cohort_root, runner.drive_root)
     _ensure_directory(cohort_root / "papers", runner.drive_root)
     manifest = _load_s2_manifest(checkpoint_path, selection, cohort)
     _write_json(checkpoint_path, manifest)
-    config = s2_integration.configuration(S2_DEFAULTS)
-    batch_size = S2_ENRICHMENT_BATCH_SIZE if strategy == "batch_m1" else S2_METADATA_BATCH_SIZE
+    config = s2_integration.configuration(settings.client_defaults())
+    batch_size = settings.enrichment_batch_size if strategy == "batch_m1" else settings.metadata_batch_size
     timing_by_id: dict[str, float] = {}
     prefetched: set[str] = set()
     def identity_reference(identifier: str) -> dict | None:
@@ -750,34 +747,32 @@ def run_m1_s2_member(
     local_root: str | Path,
     semantic_scholar_api_key: str,
     cohort_limit: int | None = None,
-    budget_seconds: float = 10 * 60 * 60,
-    auto_resume_429: bool = False,
-    auto_resume_429_max_per_cohort: int = 1,
-    auto_resume_429_max_per_session: int = 2,
-    auto_resume_429_cooldown_min_seconds: float = 300.0,
-    auto_resume_429_cooldown_max_seconds: float = 600.0,
-    reference_strategy: str = "paginated",
+    config: M1Config | None = None,
     runner_factory: Callable[..., FastProductionRunner],
 ) -> dict:
-    """Lấy metadata/references S2; có thể tự tiếp tục hữu hạn sau HTTP 429."""
-    if reference_strategy not in {"paginated", "batch_m1"}:
-        raise ValueError("reference_strategy must be paginated or batch_m1")
+    """Lấy metadata/references S2; có thể tự tiếp tục hữu hạn sau HTTP 429.
+
+    Mọi tham số chạy lấy từ ``config`` (mặc định ``M1Config()``).
+    """
+    config = config or M1Config()
+    s2_settings = config.s2
+    reference_strategy = s2_settings.reference_strategy
+    budget_seconds = config.session_budget_seconds
+    auto = config.auto_resume_429
     semantic_scholar_api_key = _required_m1_secret(
         semantic_scholar_api_key, "SEMANTIC_SCHOLAR_API_KEY",
     )
     retry_policy = _auto_resume_s2_429_policy(
-        auto_resume_429,
-        auto_resume_429_max_per_cohort,
-        auto_resume_429_max_per_session,
-        auto_resume_429_cooldown_min_seconds,
-        auto_resume_429_cooldown_max_seconds,
+        auto.enabled, auto.max_per_cohort, auto.max_per_session,
+        auto.cooldown_min_seconds, auto.cooldown_max_seconds,
+        retry_wait_budget_seconds=s2_settings.max_retry_wait_seconds,
     )
     selection = build_member_selection(mssv, cohort_limit)
     drive = Path(drive_root).expanduser().resolve()
     local = Path(local_root).expanduser().resolve()
     runner = runner_factory(local_root=local, drive_root=drive)
     budget = SessionBudget(budget_seconds)
-    session_id, envelope, started = _session_start(runner, selection, "s2")
+    session_id, envelope, started = _session_start(runner, selection, "s2", config)
     phase_root = _persist_selection(drive, selection)
     cohort_results = {}
     stopped = False
@@ -802,7 +797,7 @@ def run_m1_s2_member(
             _write_json(auto_events_path, payload)
 
     try:
-        with _member_writer_lock(drive, selection), _s2_request_scope(reference_strategy):
+        with _member_writer_lock(drive, selection), _s2_request_scope(s2_settings):
             _record_session(phase_root, selection, session_id, "s2")
             _ensure_starting_state(runner, phase_root, selection)
             if retry_policy["enabled"]:
@@ -830,16 +825,16 @@ def run_m1_s2_member(
                             "mssv": selection["mssv"],
                             "run_scope": selection["scope"],
                             "authenticated": bool(semantic_scholar_api_key),
-                            "metadata_batch_size": S2_METADATA_BATCH_SIZE,
-                            "s2_min_interval": S2_DEFAULTS["min_interval"],
-                            "max_attempts": S2_DEFAULTS["max_attempts"],
-                            "max_retry_wait": S2_DEFAULTS["max_retry_wait"],
-                            "backoff_base": S2_DEFAULTS["backoff_base"],
-                            "backoff_cap": S2_DEFAULTS["backoff_cap"],
+                            "metadata_batch_size": s2_settings.metadata_batch_size,
+                            "s2_min_interval": s2_settings.min_interval_seconds,
+                            "max_attempts": s2_settings.max_attempts,
+                            "max_retry_wait": s2_settings.max_retry_wait_seconds,
+                            "backoff_base": s2_settings.backoff_base_seconds,
+                            "backoff_cap": s2_settings.backoff_cap_seconds,
                             "auto_resume_429_policy": retry_policy,
                             "session_budget_seconds": budget_seconds,
                             **({"reference_strategy": reference_strategy,
-                                "enrichment_batch_size": S2_ENRICHMENT_BATCH_SIZE,
+                                "enrichment_batch_size": s2_settings.enrichment_batch_size,
                                 "relation_fields_collected": False,
                                 "limiter_scope": "session",
                                 "authenticated_window_cap": None}
@@ -914,7 +909,7 @@ def run_m1_s2_member(
                         float(provider_cooldown),
                     )
                     required_budget = (
-                        cooldown_seconds + S2_DEFAULTS["max_retry_wait"] + 30.0
+                        cooldown_seconds + s2_settings.max_retry_wait_seconds + 30.0
                     )
                     if budget.remaining_seconds < required_budget:
                         event.update(

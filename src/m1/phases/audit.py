@@ -10,6 +10,7 @@ from src.fast_production import FastProductionRunner, cohort_pairs
 from src.m1.storage.layout import DriveLayout
 from src.session_evidence import SessionBudget, finish_session_envelope, observe_stage
 from src.storage import _atomic_json
+from src.m1.config import M1Config
 from .arxiv import _kaggle_source_provenance_issue, _source_state_manifest
 from .benchmark_summary import _member_benchmark_summary
 from .checkpoint import (_member_writer_lock, _persist_selection, _read_json,
@@ -188,15 +189,17 @@ def _verify_source_archive(runner: FastProductionRunner, cohort: int) -> dict:
 
 def run_m1_validation_member(mssv: str, *, drive_root: str | Path,
                              local_root: str | Path, cohort_limit: int | None = None,
-                             budget_seconds: float = 10 * 60 * 60,
+                             config: M1Config | None = None,
                              runner_factory: Callable[..., FastProductionRunner] = FastProductionRunner) -> dict:
     """Inspect arXiv and S2 checkpoints and write a report without merging or exporting."""
+    config = config or M1Config()
+    budget_seconds = config.session_budget_seconds
     from src.storage_integrity import audit_cohort_integrity
     selection = build_member_selection(mssv, cohort_limit)
     drive, local = Path(drive_root).expanduser().resolve(), Path(local_root).expanduser().resolve()
     runner = runner_factory(local_root=local, drive_root=drive)
     budget = SessionBudget(budget_seconds)
-    session_id, envelope, started = _session_start(runner, selection, "validation")
+    session_id, envelope, started = _session_start(runner, selection, "validation", config)
     phase_root = _persist_selection(drive, selection)
     progress_path = runner.layout.validation_report(selection)
     progress_path.parent.mkdir(parents=True, exist_ok=True)

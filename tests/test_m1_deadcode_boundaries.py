@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.m1.config import S2Settings
 from src import semantic_scholar
 from src.m1_phase_modules import s2_phase
 from src.m1_phase_modules.common import M1PhaseError
@@ -44,9 +45,10 @@ def test_session_scope_restores_outer_limiter_after_exception():
     token = s2_phase._REQUEST_SCOPE.set(outer)
     try:
         with pytest.raises(RuntimeError, match="fixture"):
-            with s2_phase._s2_request_scope("batch_m1"):
-                limiter, strategy = s2_phase._REQUEST_SCOPE.get()
-                assert strategy == "batch_m1"
+            with s2_phase._s2_request_scope(S2Settings(min_interval_seconds=2.0)):
+                limiter, settings = s2_phase._REQUEST_SCOPE.get()
+                assert settings.reference_strategy == "batch_m1"
+                assert s2_phase._scope_settings() is settings
                 assert limiter.max_requests_per_window is None
                 raise RuntimeError("fixture")
         assert s2_phase._REQUEST_SCOPE.get() is outer

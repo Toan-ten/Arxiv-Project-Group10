@@ -1,10 +1,10 @@
 {
   "build_member_selection": "(mssv: 'str', cohort_limit: 'int | None' = None) -> 'dict'",
-  "run_m1_arxiv_member": "(mssv: 'str', *, drive_root: 'str | Path', local_root: 'str | Path', kaggle_token: 'str', cohort_limit: 'int | None' = None, budget_seconds: 'float' = 36000, auto_resume_429: 'bool' = False, auto_resume_429_max_per_cohort: 'int' = 1, auto_resume_429_max_per_session: 'int' = 2, auto_resume_429_cooldown_min_seconds: 'float' = 300.0, auto_resume_429_cooldown_max_seconds: 'float' = 600.0) -> 'dict'",
-  "run_m1_s2_member": "(mssv: 'str', *, drive_root: 'str | Path', local_root: 'str | Path', semantic_scholar_api_key: 'str', cohort_limit: 'int | None' = None, budget_seconds: 'float' = 36000, auto_resume_429: 'bool' = False, auto_resume_429_max_per_cohort: 'int' = 1, auto_resume_429_max_per_session: 'int' = 2, auto_resume_429_cooldown_min_seconds: 'float' = 300.0, auto_resume_429_cooldown_max_seconds: 'float' = 600.0, reference_strategy: 'str' = 'paginated') -> 'dict'",
-  "run_m1_validation_member": "(mssv: 'str', *, drive_root: 'str | Path', local_root: 'str | Path', cohort_limit: 'int | None' = None, output_dir: 'str | Path | None' = None, budget_seconds: 'float' = 36000) -> 'dict'",
+  "run_m1_arxiv_member": "(mssv: 'str', *, drive_root: 'str | Path', local_root: 'str | Path', kaggle_token: 'str', cohort_limit: 'int | None' = None, config: 'M1Config | None' = None) -> 'dict'",
+  "run_m1_s2_member": "(mssv: 'str', *, drive_root: 'str | Path', local_root: 'str | Path', semantic_scholar_api_key: 'str', cohort_limit: 'int | None' = None, config: 'M1Config | None' = None) -> 'dict'",
+  "run_m1_validation_member": "(mssv: 'str', *, drive_root: 'str | Path', local_root: 'str | Path', cohort_limit: 'int | None' = None, config: 'M1Config | None' = None) -> 'dict'",
   "run_m1_normalization_member": "(mssv: 'str', *, drive_root: 'str | Path', local_root: 'str | Path', output_dir: 'str | Path | None' = None, cohort_limit: 'int | None' = None) -> 'dict'",
   "run_m1_official_export_member": "(mssv: 'str', *, drive_root: 'str | Path', local_root: 'str | Path', output_dir: 'str | Path | None' = None, cohort_limit: 'int | None' = None) -> 'dict'",
-  "run_m1_member": "(mssv: 'str', *, drive_root: 'str | Path', local_root: 'str | Path', kaggle_token: 'str', semantic_scholar_api_key: 'str', cohort_limit: 'int | None' = None, budget_seconds: 'float' = 36000) -> 'dict'",
+  "run_m1_member": "(mssv: 'str', *, drive_root: 'str | Path', local_root: 'str | Path', kaggle_token: 'str', semantic_scholar_api_key: 'str', cohort_limit: 'int | None' = None, config: 'M1Config | None' = None) -> 'dict'",
   "_required_m1_secret": "(value: 'Any', name: 'str') -> 'str'"
 }

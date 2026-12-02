@@ -125,18 +125,27 @@ class TestUnifiedNotebookContract(unittest.TestCase):
                 self.assertIn(heading, self.text)
         self.assertIn("COHORT_LIMIT = None", self.text)
 
-    def test_notebook_enables_bounded_s2_429_auto_resume(self):
+    def test_notebook_passes_one_production_config_to_every_phase(self):
+        from src.m1.config import M1Config
+        setup = self.code[0]
+        self.assertIn("M1_CONFIG = M1Config()", setup)
+        for call in ("run_m1_arxiv_member(", "run_m1_s2_member(", "run_m1_validation_member("):
+            cell = next(cell for cell in self.code if call in cell)
+            with self.subTest(call=call):
+                self.assertIn("config=M1_CONFIG", cell)
+                self.assertNotIn("auto_resume_429=", cell)
+                self.assertNotIn("reference_strategy=", cell)
         s2_cell = next(cell for cell in self.code if "run_m1_s2_member(" in cell)
-        for fragment in (
-            "auto_resume_429=True",
-            "auto_resume_429_max_per_cohort=1",
-            "auto_resume_429_max_per_session=2",
-            "auto_resume_429_cooldown_min_seconds=300",
-            "auto_resume_429_cooldown_max_seconds=600",
-            "\"auto_resume_429\"",
-        ):
-            with self.subTest(fragment=fragment):
-                self.assertIn(fragment, s2_cell)
+        self.assertIn('"auto_resume_429"', s2_cell)
+        # Mặc định của M1Config là cấu hình production mà notebook dựa vào.
+        production = M1Config()
+        self.assertEqual(production.s2.reference_strategy, "batch_m1")
+        self.assertEqual(
+            (production.auto_resume_429.enabled, production.auto_resume_429.max_per_cohort,
+             production.auto_resume_429.max_per_session, production.auto_resume_429.cooldown_min_seconds,
+             production.auto_resume_429.cooldown_max_seconds),
+            (True, 1, 2, 300.0, 600.0),
+        )
 
     def test_notebook_skips_normalization_until_validation_finishes(self):
         validation_cell = next(cell for cell in self.code if "run_m1_validation_member(" in cell)
@@ -168,16 +177,17 @@ class TestUnifiedNotebookContract(unittest.TestCase):
         pinned_api = subprocess.check_output(
             ["git", "show", f"{expected}:src/m1_phases.py"], cwd=self.root, text=True,
         )
-        self.assertIn('reference_strategy="batch_m1"', pinned_api)
-        self.assertIn('auto_resume_429=True', pinned_api)
+        pinned_config = subprocess.check_output(
+            ["git", "show", f"{expected}:src/m1/config.py"], cwd=self.root, text=True,
+        )
+        self.assertIn('reference_strategy: str = "batch_m1"', pinned_config)
+        self.assertIn("config=config", pinned_api)
         subprocess.run(["git", "cat-file", "-e", f"{expected}:src/s2_batch.py"],
                        cwd=self.root, check=True, capture_output=True)
 
     def test_notebook_selects_batch_m1_and_isolates_experiment_data(self):
         setup = self.code[0]
-        s2_cell = next(cell for cell in self.code if "run_m1_s2_member(" in cell)
-        self.assertIn('reference_strategy="batch_m1"', s2_cell)
-        self.assertIn('print("Chiến lược S2: batch_m1")', setup)
+        self.assertIn('print(f"Chiến lược S2: {M1_CONFIG.s2.reference_strategy}")', setup)
         self.assertIn("/content/drive/MyDrive/M1-pipeline-optimization-pilot", setup)
         self.assertIn("/content/drive/MyDrive/M1-pipeline-optimization-full", setup)
         self.assertNotIn("M1-s2-request-optimization", setup)
@@ -201,10 +211,13 @@ class TestUnifiedNotebookContract(unittest.TestCase):
     def test_colab_s2_429_retry_is_bounded_and_benchmark_visible(self):
         workflow = (self.root / "src" / "m1_workflow.py").read_text(encoding="utf-8")
         phases = phase_implementation_source(self.root)
-        self.assertIn('"max_attempts": 8', phases)
-        self.assertIn('"max_retry_wait": 600.0', phases)
-        self.assertIn('"backoff_base": 3.0', phases)
-        self.assertIn('"backoff_cap": 60.0', phases)
+        from src.m1.config import S2Settings
+        retry = S2Settings().client_defaults()
+        self.assertEqual(
+            (retry["max_attempts"], retry["max_retry_wait"], retry["backoff_base"], retry["backoff_cap"]),
+            (8, 600.0, 3.0, 60.0),
+        )
+        self.assertIn("s2_settings.max_retry_wait_seconds", phases)
         self.assertIn('"http_status": http_status', phases)
         self.assertIn("stop_reason", phases)
 

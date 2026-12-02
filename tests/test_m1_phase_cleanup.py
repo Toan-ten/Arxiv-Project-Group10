@@ -11,6 +11,7 @@ import pytest
 from test_m1_phases import _metadata
 
 from src import m1_phases, semantic_scholar
+from src.m1.config import M1Config
 
 
 def test_metadata_exception_restores_environment_and_releases_writer_lock(tmp_path):
@@ -24,6 +25,7 @@ def test_metadata_exception_restores_environment_and_releases_writer_lock(tmp_pa
             phases.run_m1_s2_member(
                 "24120260", drive_root=drive, local_root=tmp_path / "local",
                 semantic_scholar_api_key="offline-fixture-key", cohort_limit=1,
+                config=M1Config.from_options(reference_strategy="paginated", auto_resume_429=False),
             )
         assert os.environ["SEMANTIC_SCHOLAR_API_KEY"] == "previous-key"
         assert os.environ["S2_API_KEY"] == "previous-alias"
@@ -37,7 +39,8 @@ def test_failed_atomic_replacement_preserves_old_evidence_and_checksum(tmp_path)
     baseline = m1_phases
     drive = tmp_path / "drive"
     settings = dict(drive_root=drive, local_root=tmp_path / "local",
-                    semantic_scholar_api_key="offline-fixture-key", cohort_limit=1)
+                    semantic_scholar_api_key="offline-fixture-key", cohort_limit=1,
+                    config=M1Config.from_options(reference_strategy="paginated", auto_resume_429=False))
 
     def limited(ids, **_kwargs):
         return [{"arxiv_id": identifier, "status": "rate_limited", "http_status": 429,

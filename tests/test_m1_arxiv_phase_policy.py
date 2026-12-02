@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
+from src.m1.config import M1Config
 from src import arxiv_client, batch, benchmark_runner, m1_phases, semantic_scholar
 from src.fast_production import FastProductionRunner
 
@@ -84,8 +85,7 @@ def test_arxiv_policy_preserves_stop_and_resume_boundaries(
         s2 = stack.enter_context(patch.object(semantic_scholar, "fetch_metadata"))
         result = phases.run_m1_arxiv_member(
             member, drive_root=drive, local_root=local, cohort_limit=1,
-            kaggle_token="offline-kaggle-token", auto_resume_429=True,
-            auto_resume_429_max_per_cohort=limit, budget_seconds=budget,
+            kaggle_token="offline-kaggle-token", config=M1Config.from_options(auto_resume_429=True, auto_resume_429_max_per_cohort=limit, budget_seconds=budget),
         )
     factory.assert_called_once()
     s2.assert_not_called()

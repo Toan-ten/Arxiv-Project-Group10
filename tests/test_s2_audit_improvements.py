@@ -8,6 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from src.m1.config import M1Config
 from src import arxiv_client, reference_dates, s2_batch, s2_integration
 from src.benchmark_metrics import ResourceSampler
 from src.export import export_references_table
@@ -225,7 +226,7 @@ def test_legacy_76_paper_checkpoint_resumes_only_24_without_rewriting_evidence(t
         **kw, scratch_root=tmp_path / "scratch"))
     result = m1_phases.run_m1_s2_member(
         "24120260", drive_root=drive, local_root=tmp_path / "local", cohort_limit=1,
-        semantic_scholar_api_key="offline-key", reference_strategy="batch_m1",
+        semantic_scholar_api_key="offline-key", config=M1Config.from_options(reference_strategy="batch_m1", auto_resume_429=False),
     )
     assert result["references_complete"] == 100
     assert result["reference_quality"]["count_mismatch_papers"] == 1
@@ -241,6 +242,6 @@ def test_legacy_76_paper_checkpoint_resumes_only_24_without_rewriting_evidence(t
     with pytest.raises(m1_phases.M1PhaseError, match="quality"):
         m1_phases.run_m1_s2_member(
             "24120260", drive_root=drive, local_root=tmp_path / "local", cohort_limit=1,
-            semantic_scholar_api_key="offline-key", reference_strategy="batch_m1",
+            semantic_scholar_api_key="offline-key", config=M1Config.from_options(reference_strategy="batch_m1", auto_resume_429=False),
         )
     assert fetch.call_count == 1

@@ -12,7 +12,7 @@ Trạng thái S2 `not_found` chỉ mô tả kết quả tra cứu của Semantic
 
 S2 dùng Semantic Scholar Graph API: truy vấn batch tại `POST /graph/v1/paper/batch` lấy metadata và references; endpoint `/paper/{paper_id}/references` xử lý những bài cần phân trang. Xem [tài liệu API chính thức](https://api.semanticscholar.org/api-docs) để biết trường dữ liệu và giới hạn dịch vụ.
 
-Notebook và hàm tuần tự `run_m1_member()` dùng `reference_strategy="batch_m1"` để truy vấn metadata cùng references. Khi metadata cần thử lại nhưng references đã hoàn tất trong checkpoint, pha chỉ truy vấn metadata và giữ nguyên references đã lưu. Notebook dùng SHA trong `M1_RUNTIME_COMMIT`; [hướng dẫn Colab](colab.md) nêu cách kiểm tra mã thực thi.
+Notebook và hàm tuần tự `run_m1_member()` dùng mặc định `M1Config().s2.reference_strategy == "batch_m1"` để truy vấn metadata cùng references. Khi metadata cần thử lại nhưng references đã hoàn tất trong checkpoint, pha chỉ truy vấn metadata và giữ nguyên references đã lưu. Notebook dùng SHA trong `M1_RUNTIME_COMMIT`; [hướng dẫn Colab](colab.md) nêu cách kiểm tra mã thực thi.
 
 | Tham số | Giá trị trong pha S2 | Phạm vi |
 |---|---:|---|

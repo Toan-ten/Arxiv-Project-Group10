@@ -30,7 +30,7 @@ S2 bắt buộc có `SEMANTIC_SCHOLAR_API_KEY`, tối thiểu 1 giây sau khi đ
 response. Dùng chung một `RateLimiter` xuyên metadata, enrichment, fallback và
 mọi lượt; không dùng cửa sổ request ẩn danh. Gate ngoài đo đến hết body.
 
-Script nhập `S2_DEFAULTS` production: 8 attempts, backoff base 3 giây, cap
+Script lấy mặc định production từ `M1Config().s2.client_defaults()`: 8 attempts, backoff base 3 giây, cap
 60 giây, `max_retry_wait=600` giây. Budget chờ là **cho từng request** do
 `semantic_scholar._request_json()` quản lý; tổng chờ trial có thể vượt 600 giây.
 HTTP 429 được ghi rồi chuyển cho client retry; phục hồi đủ dữ liệu vẫn có thể

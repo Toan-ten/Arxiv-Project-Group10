@@ -18,6 +18,7 @@ from src.session_evidence import (
 )
 from src.storage import IntegrityError, StorageError, _atomic_json
 
+from src.m1.config import M1Config
 from .checkpoint import (
     _ensure_directory,
     _ensure_starting_state,
@@ -188,6 +189,8 @@ def _auto_resume_429_policy(
     max_per_session: int,
     cooldown_min_seconds: float,
     cooldown_max_seconds: float,
+    *,
+    retry_wait_budget_seconds: float = 300.0,
 ) -> dict:
     """Validate the opt-in, bounded discovery-429 resume settings."""
     if type(enabled) is not bool:
@@ -214,7 +217,7 @@ def _auto_resume_429_policy(
         "cooldown_min_seconds": float(cooldown_min_seconds),
         "cooldown_max_seconds": float(cooldown_max_seconds),
         "trigger": {"stage": "discovery", "http_status": 429},
-        "retry_wait_budget_seconds": 300.0,
+        "retry_wait_budget_seconds": float(retry_wait_budget_seconds),
     }
 
 
@@ -300,12 +303,7 @@ def run_m1_arxiv_member(
     local_root: str | Path,
     kaggle_token: str,
     cohort_limit: int | None = None,
-    budget_seconds: float = 10 * 60 * 60,
-    auto_resume_429: bool = False,
-    auto_resume_429_max_per_cohort: int = 1,
-    auto_resume_429_max_per_session: int = 2,
-    auto_resume_429_cooldown_min_seconds: float = 300.0,
-    auto_resume_429_cooldown_max_seconds: float = 600.0,
+    config: M1Config | None = None,
     runner_factory: Callable[..., FastProductionRunner],
     mark_archive_arxiv_only: Callable[[FastProductionRunner, int], None],
 ) -> dict:
@@ -314,13 +312,15 @@ def run_m1_arxiv_member(
     Tự tiếp tục có giới hạn chỉ áp dụng cho HTTP 429 ở discovery khi checkpoint
     đã được xác minh. Snapshot và index Kaggle hợp lệ phải sẵn sàng trước đó.
     """
+    config = config or M1Config()
+    arxiv_settings = config.arxiv
+    budget_seconds = config.session_budget_seconds
+    auto = config.auto_resume_429
     kaggle_token = _required_m1_secret(kaggle_token, "KAGGLE_API_TOKEN")
     retry_policy = _auto_resume_429_policy(
-        auto_resume_429,
-        auto_resume_429_max_per_cohort,
-        auto_resume_429_max_per_session,
-        auto_resume_429_cooldown_min_seconds,
-        auto_resume_429_cooldown_max_seconds,
+        auto.enabled, auto.max_per_cohort, auto.max_per_session,
+        auto.cooldown_min_seconds, auto.cooldown_max_seconds,
+        retry_wait_budget_seconds=arxiv_settings.retry_wait_budget_seconds,
     )
     selection = build_member_selection(mssv, cohort_limit)
     drive = Path(drive_root).expanduser().resolve()
@@ -329,11 +329,11 @@ def run_m1_arxiv_member(
         local_root=local,
         drive_root=drive,
         retry_429=True,
-        retry_wait_budget=300.0,
-        timeout=30.0,
+        retry_wait_budget=arxiv_settings.retry_wait_budget_seconds,
+        timeout=arxiv_settings.timeout_seconds,
     )
     budget = SessionBudget(budget_seconds)
-    session_id, envelope, started = _session_start(runner, selection, "arxiv")
+    session_id, envelope, started = _session_start(runner, selection, "arxiv", config)
     phase_root = _persist_selection(drive, selection)
     from src.kaggle_candidates import (
         file_sha256,
@@ -542,14 +542,14 @@ def run_m1_arxiv_member(
                     result = runner.run_cohort(
                         cohort_number,
                         resume=True,
-                        revision_history=True,
+                        revision_history=arxiv_settings.revision_history,
                         s2_config=None,
                         max_ids=100,
                         should_stop=budget.should_stop,
                         on_progress=source_progress,
                         on_discovery_progress=discovery_progress,
-                        discovery_batch_size=20,
-                        force_discovery_refresh=True,
+                        discovery_batch_size=arxiv_settings.discovery_batch_size,
+                        force_discovery_refresh=arxiv_settings.force_discovery_refresh,
                     )
                     mark_archive_arxiv_only(runner, cohort_number)
                     source_count = runner.count_source_completed_papers(cohort_number)
@@ -615,9 +615,9 @@ def run_m1_arxiv_member(
                             "mssv": selection["mssv"],
                             "run_scope": selection["scope"],
                             "resume": True,
-                            "revision_history": True,
-                            "discovery_batch_size": 20,
-                            "force_discovery_refresh": True,
+                            "revision_history": arxiv_settings.revision_history,
+                            "discovery_batch_size": arxiv_settings.discovery_batch_size,
+                            "force_discovery_refresh": arxiv_settings.force_discovery_refresh,
                             "kaggle_snapshot_sha256": kaggle_evidence.get("snapshot_sha256"),
                             "kaggle_index_sha256": kaggle_evidence.get("index_sha256"),
                             "s2_enabled": False,

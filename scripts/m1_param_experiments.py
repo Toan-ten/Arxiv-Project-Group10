@@ -13,7 +13,6 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import hashlib
-import inspect
 import json
 import math
 import os
@@ -33,14 +32,14 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src import s2_batch, semantic_scholar as s2
-from src.m1_phase_modules.s2_phase import S2_DEFAULTS, run_m1_s2_member
+from src.m1.config import M1Config
 
+# Lấy chính default của cấu hình production, không sao chép chính sách trong script.
+_PRODUCTION = M1Config()
+S2_DEFAULTS = _PRODUCTION.s2.client_defaults()
 S2_RETRY = {key: S2_DEFAULTS[key] for key in
             ("max_attempts", "max_retry_wait", "backoff_base", "backoff_cap")}
-
-# Lấy chính default của API production, không sao chép chính sách trong script.
-_RESUME_DEFAULTS = inspect.signature(run_m1_s2_member).parameters
-AUTO_RESUME = {name: _RESUME_DEFAULTS["auto_resume_429_" + name].default for name in (
+AUTO_RESUME = {name: getattr(_PRODUCTION.auto_resume_429, name) for name in (
     "max_per_cohort", "max_per_session", "cooldown_min_seconds", "cooldown_max_seconds",
 )}
 

@@ -128,7 +128,7 @@ def test_effective_sampler_and_metadata_branch_are_not_marked_unused():
     metadata = function(phase, "_fetch_s2_metadata_batch")
     call, = attribute_calls(metadata, "fetch_metadata")
     batch, = [kw.value for kw in call.keywords if kw.arg == "batch_size"]
-    assert isinstance(batch, ast.Name) and batch.id == "S2_METADATA_BATCH_SIZE"
+    assert ast.unparse(batch) == "_scope_settings().metadata_batch_size"
     cohort = function(phase, "_process_s2_cohort")
     batch_branch = next(node for node in ast.walk(cohort)
                         if isinstance(node, ast.If)
@@ -139,7 +139,7 @@ def test_effective_sampler_and_metadata_branch_are_not_marked_unused():
     assert batch_branch is not None
     assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                and node.func.id == "fetch" for node in ast.walk(cohort))
-    row = inventory["s2_phase.S2_METADATA_BATCH_SIZE"]
+    row = inventory["config.S2Settings.metadata_batch_size"]
     assert row["group"] == "C" and row["in_final_flow"] == "yes"
 
 
@@ -152,3 +152,23 @@ def test_source_scan_hashes_match_current_inventory_sources():
     for path, digest in hashes.items():
         assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest
     assert "live_smoke.md" not in text
+
+
+def test_every_m1config_field_has_one_inventory_row_at_its_declaration():
+    from dataclasses import fields
+    from src.m1.config import ArxivSettings, AutoResume429, M1Config, S2Settings
+    _, rows = read_csv("m1_parameters.csv")
+    inventory = {row["name"]: row for row in rows}
+    lines = (ROOT / "src/m1/config.py").read_text(encoding="utf-8").splitlines()
+    expected = {"config.M1Config.session_budget_seconds"} | {
+        f"config.{cls.__name__}.{field.name}"
+        for cls in (ArxivSettings, S2Settings, AutoResume429) for field in fields(cls)}
+    assert expected == {name for name in inventory if name.startswith("config.")}
+    defaults = M1Config()
+    for name in expected:
+        path, line = inventory[name]["location"].rsplit(":", 1)
+        field = name.rsplit(".", 1)[1]
+        assert path == "src/m1/config.py"
+        assert lines[int(line) - 1].lstrip().startswith(f"{field}:"), name
+    assert not any(name.startswith(("s2_phase.S2_DEFAULTS", "notebook.run_m1_")) for name in inventory)
+    assert defaults.s2.reference_strategy == "batch_m1"

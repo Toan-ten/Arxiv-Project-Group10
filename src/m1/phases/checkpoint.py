@@ -13,6 +13,7 @@ from typing import Any
 
 from src.fast_production import FastProductionRunner
 from src.session_evidence import annotate_session_envelope, start_session_envelope
+from src.m1.config import M1Config
 from src.m1.storage.layout import DriveLayout
 from src.storage import _atomic_json, arxiv_id_to_folder_key
 
@@ -215,7 +216,8 @@ def _member_writer_lock(drive_root: Path, selection: dict):
         lock.unlink(missing_ok=True)
 
 
-def _session_start(runner: FastProductionRunner, selection: dict, stage: str) -> tuple[str, Path, float]:
+def _session_start(runner: FastProductionRunner, selection: dict, stage: str,
+                   config: M1Config | None = None) -> tuple[str, Path, float]:
     session_id = uuid.uuid4().hex
     started = time.perf_counter()
     envelope = start_session_envelope(runner.layout.sessions, session_id, stage)
@@ -227,5 +229,6 @@ def _session_start(runner: FastProductionRunner, selection: dict, stage: str) ->
         cohorts=selection["cohorts"],
         expected_id_count=selection["expected_count"],
         stage=stage,
+        configuration=(config or M1Config()).to_record(),
     )
     return session_id, envelope, started
