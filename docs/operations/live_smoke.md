@@ -21,7 +21,7 @@ Giới hạn **tối đa 6 HTTP attempts/invocation**, kể cả retry:
 Cache, lỗi và policy stop có thể làm số thực tế thấp hơn. Tool không instrument
 tổng HTTP count; report giữ actual_http_requests=null, không suy từ cached/skipped.
 Giới hạn được kiểm thử bằng fake transport thực tế. Không tự đổi endpoint/ID.
-Downloader giữ cap hiện có: payload 100 MiB, giải nén 200 MiB; S2 cap 10.000.000
+Downloader giữ cap hiện có: payload 100 MiB, giải nén 1 GiB (`source-extract-v2`); S2 cap 10.000.000
 bytes/response. Không có deadline tổng hoặc resume theo byte.
 
 ## PowerShell: chỉ chạy thử không gọi mạng

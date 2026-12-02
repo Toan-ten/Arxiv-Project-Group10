@@ -1,5 +1,25 @@
 # Quy trình vận hành M1
 
+## Runtime chốt M1
+
+Mốc chốt ngày 02/12/2026: `main` tại `09ef066`, runtime
+`54e13ad6ef806546e8c720341c5d502f3f306f35`, commit ghim notebook `014ea31`.
+SHA runtime quyết định mã thực thi; commit ghim chỉ cập nhật cấu hình notebook.
+Bảng sau được đối chiếu bằng `git log -S '<tên chính sách>' -- src`
+và `git show <commit>` trên lịch sử dẫn tới mốc chốt.
+
+| Chính sách | Commit giới thiệu | Nội dung áp dụng |
+|---|---|---|
+| `m1-tables-v3` | `f4e9127` | Venue từ journal-ref Kaggle rồi S2; giải mã HTML, loại ArXiv/arXiv.org/CoRR |
+| `m1-validation-v2` | `e232528` | Dùng metadata hiệu lực trong bộ nhớ, liên kết validation/normalization bằng evidence fingerprint |
+| `source-extract-v2` | `e232528` | Giữ tên tệp Windows hợp lệ cho corpus, kiểm tên tệp được giữ, giới hạn giải nén 1 GiB, nhận Plain TeX; mở lại một lần lỗi chính sách cũ |
+| `bbl-exception-v1` | `3326330` | Tách BBL thành artifact khi đã có bibliography; thử chuyển đổi cục bộ khi cần, giữ ngoại lệ có bằng chứng |
+| `html-submission-v1` | `3f1362c` | HTML nén gzip là `no_tex_source`; mở lại một lần lỗi HTML cũ |
+| `zip-signature-v1` | `54e13ad` | Nhận ZIP theo chữ ký đầy đủ; mở lại một lần `archive_error` do nhận nhầm ZIP |
+| `s2_merged_arxiv_record_v1` | `f081718` | Chấp nhận bản ghi S2 gộp ID khi tiêu đề và họ tác giả khớp |
+| `s2_foreign_arxiv_record_v1` | `3f1362c` | ID arXiv khác, tiêu đề khác hẳn: metadata/references `not_found`, giữ lịch sử cũ |
+| `s2_other_arxiv_record_v1` | `54e13ad` | ID arXiv khác, không đạt alias, tiêu đề gần giống/quá ngắn: `not_found`, không lấy references của bài khác |
+
 ## Điểm vào
 
 Notebook gọi ba API thu thập và kiểm định từ `src.m1_workflow`; chuẩn hóa và xuất bảng có API riêng:
@@ -112,3 +132,52 @@ Disk là tổng byte logic của tệp thường trong các thư mục gốc kh�
 Kết quả tổng hợp nhóm có các trường `arxiv_discovery_and_version_history_wall_seconds`, `kaggle_snapshot_and_index_preparation_wall_seconds` và `discovery_with_kaggle_preparation_wall_seconds`. Các trường này cần đủ quan sát pha của từng thành viên. Khi thiếu bằng chứng ở điểm khôi phục, cấu phần tương ứng là `null`.
 
 Phép đo cuối cần nhật ký đủ bốn thành viên và 20.000 vị trí ID. `scripts/aggregate_m1_group_benchmark.py` kiểm tra độ bao phủ, dấu vân tay, phiên và kiểm toán trước khi xác nhận tổng hợp. Công cụ cộng kích thước cuối theo loại đầu ra và chỉ công nhận RAM toàn hệ thống khi có đủ quan sát. Nếu thiếu RAM toàn hệ thống hoặc thời gian theo toàn bộ ID, phép đo chưa hoàn chỉnh. Lượt thử 100 ID chỉ dùng để đánh giá vận hành, không thay thế phép đo toàn nhóm.
+
+## Thống kê dữ liệu nhóm ngoại tuyến
+
+Các công cụ chốt M1 gồm [thống kê nhóm](../../scripts/m1_group_statistics.py),
+[benchmark từ bằng chứng phiên](m1_group_benchmark.md),
+[giới hạn an toàn E5 và bảng tham số](m1_parameters.md), cùng
+[thí nghiệm tham số E2 và E4](m1_param_experiments.md). E2 gọi dịch vụ khi bật
+`--execute`; E4 đọc log ngoại tuyến. Thí nghiệm mẫu không thay benchmark cuối
+bao phủ toàn nhóm.
+
+```bash
+python scripts/m1_group_statistics.py --root /duong/dan/m1_group_final_2026-12 --out-dir /duong/dan/m1_group_final_2026-12/stats
+```
+
+Script chọn official mới nhất theo `created_at` (thiếu thì dùng mtime), tìm validation
+có cùng `evidence_fingerprint`, kiểm runtime, scope và SHA-256/byte/số dòng shard.
+Nếu bản mới nhất sai, script ghi lỗi và không lùi về bản cũ để che lỗi.
+Đầu ra gồm `m1_summary.json`, `m1_member_table.csv` và
+`m1_distributions.csv` dạng dài (`mssv,metric,bucket,value,count` cùng tử số,
+mẫu số, đơn vị và tập nền của từng phân phối). `GROUP` là nhóm.
+Mọi tỷ lệ/trung bình có `numerator`, `denominator`, `unit`, `base`; mẫu số 0 là null.
+Các metric nhóm được tính lại từ số đếm, không trung bình tỷ lệ của các thành viên.
+
+`crawl_success_assigned` lấy số bài `found_source_complete` và metadata `complete`
+chia số vị trí được giao; `crawl_success_existing` dùng số bài tồn tại. Khi thiếu thành viên,
+tỷ lệ trên toàn phân công chỉ là cận dưới đã quan sát; tỷ lệ trên phần đã xác minh
+được ghi riêng. `references_complete_rate` dùng số bài có references `complete` chia
+số bài tồn tại, còn `not_found` được thống kê riêng.
+
+Kích thước trước lọc là tổng `archive_bytes` của mọi phiên bản trên mỗi bài có archive
+(bytes tải về, có thể còn nén); sau lọc là tổng `kept_bytes` trên cùng tập bài.
+Đây không phải phép so sánh hai kích thước đều đã giải nén. PDF-only/no-TeX có archive
+vẫn vào mẫu số, bytes giữ lại bằng 0 nếu report ghi 0; dữ liệu byte thiếu không được suy thành 0.
+Phiên bản withdrawn HTTP 404 không có archive được loại khỏi tổng bytes. Khi archive
+thực thiếu phép đo, trung bình toàn tập là null và `*_available` ghi trung bình trên
+tập bài đủ phép đo, với mẫu số riêng.
+Phân phối có thêm `extracted_bytes`, trạng thái và content type để giải thích khác biệt.
+
+Trung bình references thô chỉ dùng số item thực trong report: `reference_item_count`,
+`references_item_count`, `references.items`, hoặc map `reference_item_counts` theo ID;
+không dùng `referenceCount` do S2 khai báo thay cho số item thu được. Thiếu số đếm thì
+trung bình thô là null, kèm độ phủ số đếm. Trung bình bảng công bố dùng số dòng
+`references` chia số dòng `papers`, bao gồm bài có 0 cạnh. Ngày references thiếu giữ null.
+Nguồn venue lấy từ `coverage.csv`; thiếu nguồn được ghi `unknown`, không suy từ venue.
+
+Chỉ đủ bốn thành viên hợp lệ mới có `is_placeholder=false`. Thiếu thành viên hoặc
+bằng chứng không hợp lệ thì `status=INCOMPLETE`; nhóm vẫn có thống kê của phần hợp lệ.
+Mã thoát CLI là 0 khi đủ nhóm, 1 khi chưa đủ. Công cụ này không đo lại benchmark
+và không thay `aggregate_m1_group.py` hay `aggregate_m1_group_benchmark.py`.
