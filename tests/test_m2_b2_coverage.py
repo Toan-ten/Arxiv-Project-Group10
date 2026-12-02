@@ -35,7 +35,7 @@ def config(tmp_path, monkeypatch):
         path.with_name(path.name.removesuffix(".tar.gz") + ".manifest.json").write_bytes(runner.encoded(manifest))
         path.with_name(path.name + ".sha256").write_text(h + "  " + path.name + "\n", encoding="utf8")
     manifest = tmp_path / "coverage.json"
-    manifest.write_bytes(runner.encoded(cov.profile()))
+    manifest.write_bytes(runner.encoded(cov.candidate_profile()))
     return dict(manifest=str(manifest), runtime_commit=b2.git_head(b2.REPO), start_cohort=1, end_cohort=2,
         student_id="24120232", input_roots=[str(tmp_path / "archives")], output_root=str(tmp_path / "output"),
         scratch_root=str(tmp_path / "scratch"), timeout_seconds=30, local_qualification=True)

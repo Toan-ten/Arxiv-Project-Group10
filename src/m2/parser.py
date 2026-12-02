@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 
 from .bibliography import parse_bbl, parse_bibitems, parse_bibtex, unify, _top_level_bibitems, _bbl_comments, _bbl_format
-from .latex import Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, sentences, skip_space, splice_tokens, strip_math_padding, literal_proof_redefinition, literal_abstract_redefinition
+from .latex import Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, sentences, skip_space, splice_tokens, strip_math_padding, literal_proof_redefinition, literal_abstract_redefinition, literal_abstract_alias_projection
 
 
 _CITATION_RE = re.compile(r"(?:[cC]ite[a-zA-Z]*|[tT]extcite|[pP]arencite|[aA]utocite|onlinecite)")
@@ -38,7 +38,7 @@ KEEP_COMMANDS = {"url", "href", "path", "ref", "eqref", "autoref", "cref", "Cref
                  "tikz", "collaboration", "IEEEaftertitletext", "lefttitle"}
 # Providers observed in source templates or already supported by the parser.
 # A date-shaped class name alone is not proof of provider semantics.
-SIAM_ARTICLE_CLASSES = {"siamltex", "siamart1116", "siamart190516", "siamart250211", "siamart251216",
+SIAM_ARTICLE_CLASSES = {"siamltex", "siamart1116", "siamart171218", "siamart190516", "siamart220329", "siamart250211", "siamart251216",
                         "siamonline171218", "siamonline220329", "siamonline250211"}
 FORMATTING = {"textbf", "textit", "emph", "textrm", "textsf", "texttt", "underline", "mbox",
               "textsc", "textnormal", "textup", "textsl", "rlap", "enquote", "textquote", "keywords"}
@@ -587,6 +587,8 @@ class Tree:
         self.algorithm2e_depth = 0
         self.twocolumn_depth = 0
         self.keyword_depth = 0
+        self.ims_keyword_stack = []
+        self.optica_backmatter_depth = 0
         self.listing_options = dict(getattr(gatherer, "listing_options", {}))
         self.algorithm_keywords = {}
         self.algorithm_functions = {}
@@ -844,7 +846,12 @@ class Tree:
                         # Kernel small-caps declaration has no argument. Retain
                         # its source syntax and let the enclosing group bound it.
                         out.append(raw[pos:end])
-                    elif name in FORMATTING:
+                    elif name in FORMATTING or name == "textmd":
+                        # Kernel medium-series wrapper: preserve its source syntax
+                        # and recursively validate visible caption text. Local
+                        # definitions have already taken the macro branch above.
+                        if name == "textmd" and "mdseries" in self.gatherer.macros:
+                            raise ParseError("Local medium-series override requires caption interpretation")
                         start = skip_space(raw, end)
                         value, end = group(raw, start)
                         out.append(raw[pos:start] + "{" + prose(value, depth + 1) + "}")
@@ -1286,6 +1293,32 @@ class Tree:
                 end = skip_space(text, end)
             elif name == "printcredits" and self.gatherer.document_class in {"cas-dc", "cas-sc"} and name not in self.gatherer.macros:
                 self.layout_metadata.append(dict(command=name))
+            elif name == "microtypesetup" and name not in self.gatherer.macros:
+                if "microtype" not in self.gatherer.packages:
+                    raise ParseError("Undeclared microtype layout command")
+                raw_options, end = group(text, end)
+                seen = set()
+                for option in raw_options.split(","):
+                    pair = re.fullmatch(r"\s*(protrusion|expansion|activate|tracking|kerning|spacing)\s*=\s*(true|false)\s*", option)
+                    if not pair or pair[1] in seen:
+                        raise ParseError("Unsupported/dynamic or duplicate microtype layout option")
+                    seen.add(pair[1])
+                self.layout_metadata.append(dict(command=name, options=raw_options))
+            elif name == "widetext" and name not in self.gatherer.macros:
+                # REVTeX's grid opener has no argument; a following TeX group
+                # remains ordinary content. Galley mode opens a list instead,
+                # so require explicit source-backed two-column mode here.
+                opts = self.gatherer.class_options
+                if (self.gatherer.document_class not in {"revtex4-1", "revtex4-2"}
+                        or not opts & {"twocolumn", "reprint"}
+                        or any(re.search(r"[^A-Za-z0-9_.=+-]", option) for option in opts)
+                        or opts & {"onecolumn", "preprint", "manuscript", "galley"}
+                        or "widetext" in self.gatherer.local_environments
+                        or {"endwidetext", "widetext@grid", "endwidetext@grid",
+                            "onecolumngrid", "prep@math@patch"} & self.gatherer.macros.keys()):
+                    raise ParseError("Unverified/local REVTeX widetext command mode")
+                flush()  # The verified grid opener begins with a paragraph break.
+                self.layout_metadata.append(dict(command=name, mode="revtex-grid"))
             elif (name in {"flushbottom", "normalfont", "onecolumngrid", "twocolumngrid"}
                   and name not in self.gatherer.macros):
                 if (name in {"onecolumngrid", "twocolumngrid"}
@@ -1639,10 +1672,17 @@ class Tree:
                     # Case-changing arbitrary TeX tokens can alter citation
                     # keys, labels or mathematics. Require separate semantics.
                     raise ParseError("Unsupported uppercase content: commands/math or non-ASCII tokens")
-            elif (name == "kwd" and self.frontmatter_depth and self.gatherer.document_class == "imsart"
+            elif (name == "kwd" and self.ims_keyword_stack and self.gatherer.document_class == "imsart"
                   and name not in self.gatherer.macros):
-                value, end = group(text, end)
-                text = splice_tokens(text, pos, value + "; ", end)
+                cursor = skip_space(text, end)
+                prefix = "" if self.ims_keyword_stack[-1] else ", "
+                if text[cursor:cursor + 1] == "[":
+                    prefix, cursor = group(text, cursor, "[", "]")
+                value, end = group(text, cursor)
+                self.ims_keyword_stack[-1] = False
+                # Legacy IMS kwd's optional argument replaces the separator,
+                # e.g. Primary / ; secondary . Parse every visible token.
+                text = splice_tokens(text, pos, prefix + "{" + value + "}", end)
                 continue
             elif name == "twocolumn" and name not in self.gatherer.macros:
                 flush()
@@ -1852,6 +1892,13 @@ class Tree:
                 if title is not None:
                     self.parse(title, container, depth + 1)
                 self.parse(text[start:stop], container, depth + 1)
+            elif (name == "bmsection" and self.optica_backmatter_depth
+                  and self.gatherer.document_class in {"opticajnl", "optica-article", "osa-article"}
+                  and name not in self.gatherer.macros):
+                # Optica defines this run-in heading only inside backmatter.
+                title, end = group(text, end)
+                text = splice_tokens(text, pos, r"\section*{" + title + ".}", end)
+                continue
             elif name == "backmatter" and name not in self.gatherer.macros:
                 # This phase marker has no text argument and does not end the
                 # document. Keep subsequent headings, notes and appendices.
@@ -2116,6 +2163,9 @@ class Tree:
                         after = after.replace("#" + str(i), value)
                     container = self.add("component", env, current())
                     self.layout_metadata.append(dict(environment=env, source_begin=before, source_end=after))
+                    if env in self.gatherer.literal_abstract_environments:
+                        before = literal_abstract_alias_projection(before)
+                        after = literal_abstract_alias_projection(after)
                     self.parse(before + "\n" + raw[cursor:] + "\n" + after, container, depth + 1)
                 elif samepage:
                     # Kernel penalties only: splice in the same parse context so
@@ -2274,11 +2324,31 @@ class Tree:
                     container = self.add("component", "biography: " + person, current())
                     self.layout_metadata.append(dict(environment=env, person=person, picture=picture))
                     self.parse(raw[cursor:], container, depth + 1)
+                elif env == "aug" and self.gatherer.document_class == "imsart":
+                    if (optional_title is not None or env in self.gatherer.local_environments
+                            or {env, "end" + env} & self.gatherer.macros.keys()):
+                        raise ParseError("Unsupported/local IMS aug semantics")
+                    self.ims_aug(raw, self.add("component", "aug", current()), depth + 1)
                 elif env == "frontmatter":
                     if optional_title is not None or env in self.gatherer.local_environments:
                         raise ParseError("Unsupported/local frontmatter environment semantics")
                     container = self.add("component", "frontmatter", current())
                     self.frontmatter(raw, container, depth + 1)
+                elif (env == "backmatter" and self.gatherer.document_class in
+                      {"opticajnl", "optica-article", "osa-article"}):
+                    if (optional_title is not None or env in self.gatherer.local_environments
+                            or {env, "end" + env, "bmsection"} & self.gatherer.macros.keys()):
+                        raise ParseError("Unsupported/local Optica backmatter semantics")
+                    # A peer division of the article, containing real prose,
+                    # lists and headings; never a block to discard.
+                    if depth == 0:
+                        headings.clear()
+                    container = self.add("component", env, current())
+                    self.optica_backmatter_depth += 1
+                    try:
+                        self.parse(raw, container, depth + 1)
+                    finally:
+                        self.optica_backmatter_depth -= 1
                 elif (env == "ack" and (self.gatherer.document_class in {"ecai", "ifacconf"}
                           or any(re.fullmatch(r"(?:neurips|nips)_\d{4}", p) for p in self.gatherer.packages))
                       or env == "acknowledgement" and self.gatherer.document_class in {"achemso", "cup-journal"}):
@@ -2292,11 +2362,38 @@ class Tree:
                         raise ParseError("Unsupported/local template content environment: " + env)
                     container = self.add("component", env, current())
                     self.parse(raw, container, depth + 1)
+                elif env == "funding" and self.gatherer.document_class == "imsart":
+                    if (optional_title is not None or env in self.gatherer.local_environments
+                            or "acks" in self.gatherer.local_environments
+                            or {"funding", "endfunding", "fundingname", "acks", "endacks"} & self.gatherer.macros.keys()):
+                        raise ParseError("Unsupported/local IMS funding semantics")
+                    # IMS funding delegates to acks with the Funding heading;
+                    # keep the prose and its section relationship, not a drop.
+                    self.layout_metadata.append(dict(environment=env, provider="imsart", raw=raw))
+                    text = splice_tokens(text, pos, "\\section*{Funding}" + raw + "\\par ", end)
+                    continue
+                elif env == "keyword" and self.gatherer.document_class == "imsart":
+                    if (env in self.gatherer.local_environments
+                            or {env, "end" + env, "sep"} & self.gatherer.macros.keys()):
+                        raise ParseError("Unsupported/local IMS keyword semantics")
+                    config = listing_options(optional_title or "")
+                    classification = config.get("class", "KWD")
+                    if set(config) - {"class"} or classification not in {"KWD", "AMS", "MSC", "MSC2010", "MSC2020"}:
+                        raise ParseError("Unsupported/dynamic IMS keyword class")
+                    self.layout_metadata.append(dict(environment=env, classification=classification,
+                                                     options=optional_title, raw=raw))
+                    container = self.add("component", "keywords", current())
+                    self.ims_keyword_stack.append(True)
+                    try:
+                        self.parse(raw, container, depth + 1)
+                    finally:
+                        self.ims_keyword_stack.pop()
                 elif (env == "IEEEkeywords" and self.gatherer.document_class in {"IEEEtran", "IEEEtai", "ieeecolor"}
                       or env in {"keyword", "keywords"} and (
                       self.gatherer.document_class in {"elsarticle", "IEEEtran", "ceurart", "mnras", "cas-dc", "cas-sc", "interact", "l4dc2025", "autart", "imsart", "siamltex", "siamart1116", "JFM-FLM_Au", "ifacconf"}
                       or env == "keywords" and (
                           self.gatherer.packages & {"spconf", "jmlr2e"}
+                          or self.gatherer.document_class == "jmlr"
                           or self.gatherer.document_class in SIAM_ARTICLE_CLASSES))):
                     if optional_title is not None:
                         raise ParseError("Unsupported keyword environment optional argument: " + env)
@@ -2333,7 +2430,7 @@ class Tree:
                     container = self.add("component", "keywords", current())
                     self.parse(raw, container, depth + 1)
                 elif env == "subequations" and (self.gatherer.packages & {"amsmath", "mathtools"}
-                        or self.gatherer.document_class in {"acmart", "amsart", "amsproc", "amsbook"}
+                        or self.gatherer.document_class in {"acmart", "amsart", "amsproc", "amsbook", "jmlr", "siamart171218", "siamart220329"}
                         or (self.gatherer.document_class or "").startswith("revtex")):
                     if optional_title is not None:
                         raise ParseError("Unsupported optional argument on " + env)
@@ -2813,7 +2910,19 @@ class Tree:
                 # A proven, literal font-size override is layout only. Other
                 # local definitions must reach the ordinary macro handler.
                 self.layout_metadata.append(dict(command=name, literal_font_override=True))
-            elif name in DROP and name not in self.gatherer.macros:
+            elif (self.pseudocode_depth and name in {"TO", "AND", "OR", "XOR", "NOT", "TRUE", "FALSE"}
+                  and "algorithmic" in self.gatherer.packages
+                  and not self.gatherer.packages & {"algpseudocode", "algcompatible", "algorithm2e"}
+                  and name not in self.gatherer.macros):
+                # algorithmic declares these zero-argument connectives locally
+                # inside its environment. A source-defined keyword still wins.
+                keyword = "algorithmic" + name.lower()
+                if keyword in self.gatherer.macros:
+                    text = splice_tokens(text, pos, "\\" + keyword + "{} ", end)
+                    continue
+                buffer.append(name.lower() + " ")
+            elif (name in DROP and name not in self.gatherer.macros
+                  and not (self.pseudocode_depth and name == "AND")):
                 if name == "maketitle":
                     front_matter = False
                 if name == "printbibliography" and text[skip_space(text, end):].startswith("["):
@@ -3219,6 +3328,24 @@ class Tree:
                 raw, end = group(text, end)
                 container = self.add("component", name, current())
                 self.parse(raw, container, depth + 1)
+            elif (name in {"counterwithin", "counterwithout"} and name not in self.gatherer.macros
+                  and "chngcntr" in self.gatherer.packages):
+                start = skip_space(text, end)
+                starred = text[start:start + 1] == "*"
+                if starred:
+                    start += 1
+                counter, start = group(text, start)
+                within, end = group(text, start)
+                known = {"part", "section", "subsection", "subsubsection", "paragraph",
+                         "subparagraph", "equation", "figure", "table", "footnote",
+                         "enumi", "enumii", "enumiii", "enumiv", "page"}
+                if self.gatherer.document_class in {"book", "report", "amsbook", "svmono"}:
+                    known.add("chapter")
+                if counter not in known or within not in known or counter == within:
+                    raise ParseError("Unsupported counter dependency: " + counter + "/" + within)
+                # These commands change numbering/reset relationships only.
+                # Keep the declared effect and literal references; no invented numbers.
+                self.layout_metadata.append(dict(command=name, counter=counter, within=within, starred=starred))
             elif (name == "numberwithin" and name not in self.gatherer.macros
                   and "amsmath" in self.gatherer.packages):
                 counter, start = group(text, end)
@@ -3405,6 +3532,7 @@ class Tree:
                 self.layout_metadata.append(dict(command=name))
             elif (name == "text" and name not in self.gatherer.macros and (
                     self.gatherer.packages & {"amsmath", "amstext", "mathtools"}
+                    or self.gatherer.document_class in {"siamart171218", "siamart220329"}
                     or self.gatherer.document_class in {"revtex4", "revtex4-1", "revtex4-2"}
                     and "amsmath" in self.gatherer.class_options)):
                 # REVTeX's explicit amsmath class option loads the provider;
@@ -3493,6 +3621,15 @@ class Tree:
             elif name in {"textless", "textgreater"} and name not in self.gatherer.macros:
                 buffer.append("<" if name == "textless" else ">")
                 end = skip_space(text, end)
+            elif name == "textmd" and name not in self.gatherer.macros:
+                # The kernel wrapper changes font series only. Re-parse every
+                # token of its balanced argument, including math and citations;
+                # do not add it to FORMATTING, which precedes local macro lookup.
+                if "mdseries" in self.gatherer.macros:
+                    raise ParseError("Local medium-series override requires interpretation")
+                value, end = group(text, end)
+                text = splice_tokens(text, pos, value, end)
+                continue
             elif name in FORMATTING or name in {"fbox", "hbox"}:
                 start = skip_space(text, end)
                 if text[start:start + 1] != "{" and name in FORMATTING and text[start:start + 1].isalnum():
@@ -3649,6 +3786,24 @@ class Tree:
             pos = end
         flush()
 
+    def algorithmic_closing_spacing(self, text):
+        """Only literal layout after a closing statement; never consume prose."""
+        pos = 0
+        while (pos := skip_space(text, pos)) < len(text):
+            if text[pos] != "\\":
+                return False
+            name, pos = command(text, pos)
+            if name in self.gatherer.macros:
+                return False
+            if name in {"vspace", "hspace"}:
+                pos += int(text[pos:pos + 1] == "*")
+                value, pos = group(text, pos)
+                if not re.fullmatch(r"\s*[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\s*(?:pt|em|ex|mm|cm|in|bp|pc|sp)\s*", value):
+                    return False
+            elif name not in {"smallskip", "medskip", "bigskip"}:
+                return False
+        return True
+
     def algorithmic(self, text, parent, depth):
         """Read algorithmic/algpseudocode statements without executing branches."""
         canonical = {"STATE": "STATE", "State": "STATE", "Statex": "STATEX",
@@ -3775,15 +3930,186 @@ class Tree:
                     tail = re.sub(r"\\label\s*\{[^{}]*\}", "", fragment)
                     spacing_only = bool(re.fullmatch(r"\s*(?:\\setstretch\s*\{(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\}\s*)+", tail))
                     linebreak_only = bool(re.fullmatch(r"\s*(?:\\\\(?:\s*\[[^\]]*\])?\s*)*",tail))
-                    if (tail.strip() and not spacing_only and not linebreak_only) or not stack or stack[-1]["kind"] != name[3:]:
+                    literal_spacing = self.algorithmic_closing_spacing(tail)
+                    if (tail.strip() and not spacing_only and not linebreak_only and not literal_spacing) or not stack or stack[-1]["kind"] != name[3:]:
                         raise ParseError("Unbalanced algorithmic " + name)
                     current = stack.pop()["parent"]
-                    if spacing_only or linebreak_only and tail.strip():
+                    if spacing_only or (linebreak_only or literal_spacing) and tail.strip():
                         self.parse(tail, current, depth + 1)
             if stack:
                 raise ParseError("Unclosed algorithmic control block")
         finally:
             self.pseudocode_depth -= 1
+
+    def ims_aug(self, text, parent, depth):
+        """Read literal IMS declarations, retaining fields and explicit relationships.
+
+        ead declares data (it does not print it); printead prints a labelled
+        contact. Never infer ownership from declaration order or another version.
+        """
+        semantic = {"author", "address", "ead", "printead", "fnms", "snm", "inits",
+                    "degs", "roles", "orcid", "thanksref", "thankstext", "runauthor", "and"}
+        if semantic & self.gatherer.macros.keys():
+            raise ParseError("Locally redefined IMS author metadata")
+        authors, addresses, contacts, notes, declarations = [], [], {}, {}, []
+        pending, thanks_refs = [], []
+
+        def labels(value):
+            result = [v.strip() for v in value.split(",")]
+            if not result or any(not re.fullmatch(r"[A-Za-z0-9:_. -]+", v) for v in result):
+                raise ParseError("Unsupported/dynamic IMS metadata label: " + value)
+            return result
+
+        def argument(raw, pos):
+            optional = None
+            pos = skip_space(raw, pos)
+            if raw[pos:pos + 1] == "[":
+                optional, pos = group(raw, pos, "[", "]")
+            value, pos = group(raw, pos)
+            return optional, value, pos
+
+        def contact(optional, value, owner):
+            config = listing_options(optional or "")
+            if set(config) - {"label", "email", "url"} or any(
+                    config[k] != "true" for k in set(config) & {"email", "url"}):
+                raise ParseError("Unsupported IMS ead options")
+            key = config.get("label", "").strip()
+            if not key or len(labels(key)) != 1 or key in contacts:
+                raise ParseError("Missing/duplicate IMS contact label: " + key)
+            # Keep escaped address characters; arbitrary TeX in an address would
+            # require executing ead's protected expansion, so remains explicit.
+            if not value.strip() or re.search(r"[{}\r\n]|\\(?![_%&#~])", value):
+                raise ParseError("Unsupported/dynamic IMS contact value")
+            contacts[key] = dict(value=value, author=owner, options=config)
+            return ""
+
+        def project(raw, role, record, owner=None, level=0):
+            if level > 32:
+                raise ParseError("IMS author metadata nesting exceeds 32")
+            out, pos = [], 0
+            while pos < len(raw):
+                if raw[pos] == "{":
+                    inner, end = group(raw, pos)
+                    out.append("{" + project(inner, role, record, owner, level + 1) + "}")
+                elif raw[pos] == "\\":
+                    name, end = command(raw, pos)
+                    if name in {"fnms", "snm", "inits", "degs", "roles"} and role == "author":
+                        value, end = group(raw, end)
+                        record.setdefault("name_fields", []).append(dict(command=name, value=value))
+                        # IMS renders these name fields inside author@fmt;
+                        # retain initials as well as full names, without guessing.
+                        out.append(project(value, role, record, owner, level + 1))
+                    elif name == "ead" and role == "author":
+                        opt, value, end = argument(raw, end)
+                        contact(opt, value, owner)
+                    elif name == "orcid" and role == "author":
+                        value, end = group(raw, end)
+                        if record.get("orcid") or not re.fullmatch(r"\s*\d{4}-\d{4}-\d{4}-[\dX]{4}\s*", value):
+                            raise ParseError("Unsupported/duplicate IMS ORCID")
+                        record["orcid"] = value.strip()
+                    elif name == "thanksref" and role == "author":
+                        value, end = group(raw, end)
+                        refs = labels(value)
+                        record.setdefault("thanks_refs", []).extend(refs)
+                        thanks_refs.extend(refs)
+                    elif name == "printead" and role == "address":
+                        star = raw[end:end + 1] == "*"
+                        opt, value, end = argument(raw, end + int(star))
+                        config = listing_options(opt or "")
+                        if set(config) - {"presep", "text"}:
+                            raise ParseError("Unsupported IMS printead options")
+                        refs = labels(value)
+                        if config.get("text") and len(refs) != 1:
+                            raise ParseError("IMS printead display text requires one contact")
+                        record.setdefault("contact_refs", []).extend(refs)
+                        record.setdefault("contact_prints", []).append(dict(refs=refs, options=config, starred=star))
+                        # Delay rendering until every declaration has been read:
+                        # forward references are legal, unresolved ones are not.
+                        token = "IMSCONTACTPLACEHOLDER" + str(len(pending)) + "END"
+                        if token in text:
+                            raise ParseError("IMS metadata placeholder collision")
+                        pending.append((token, refs, config))
+                        out.append(token)
+                    elif name in semantic or name in {"begin", "end"} or name.startswith("if"):
+                        raise ParseError("Unsupported IMS metadata command context: " + name)
+                    else:
+                        # Scientific text, math, citations, accents and local text
+                        # macros go through Tree; no unknown-command stripping.
+                        out.append(raw[pos:end])
+                else:
+                    out.append(raw[pos]); end = pos + 1
+                pos = end
+            return "".join(out)
+
+        pos = 0
+        while (pos := skip_space(text, pos)) < len(text):
+            if text[pos] == ",":
+                declarations.append(dict(separator=",")); pos += 1; continue
+            if text[pos] != "\\":
+                raise ParseError("Unsupported text in IMS aug declarations")
+            name, end = command(text, pos)
+            if name == "and":
+                declarations.append(dict(separator="and")); pos = end; continue
+            if name == "orcid":
+                if not authors or not declarations or declarations[-1].get("command") != "author":
+                    raise ParseError("IMS ORCID has no adjacent author")
+                value, end = group(text, end)
+                project("\\orcid{" + value + "}", "author", authors[-1], len(authors) - 1)
+                pos = end
+                continue
+            if name not in {"author", "address", "ead", "runauthor", "thankstext"}:
+                raise ParseError("Unsupported IMS aug declaration: " + name)
+            if name == "thankstext":
+                key, end = group(text, end)
+                value, end = group(text, end)
+                if len(labels(key)) != 1 or key in notes:
+                    raise ParseError("Duplicate IMS author note")
+                notes[key] = value
+                declarations.append(dict(command=name, label=key, raw=value, projected=value))
+            else:
+                opt, value, end = argument(text, end)
+                record = dict(command=name, optional=opt, raw=value)
+                if name == "author":
+                    record["affiliations"] = labels(opt) if opt and opt.strip() else []
+                    authors.append(record)
+                    record["projected"] = project(value, name, record, len(authors) - 1)
+                elif name == "address":
+                    record["labels"] = labels(opt) if opt and opt.strip() else []
+                    addresses.append(record)
+                    record["projected"] = project(value, name, record)
+                elif name == "ead":
+                    contact(opt, value, None)
+                elif opt is not None:
+                    raise ParseError("Unsupported IMS runauthor optional argument")
+                declarations.append(record)
+            pos = end
+        known_addresses = [k for address in addresses for k in address["labels"]]
+        if len(known_addresses) != len(set(known_addresses)):
+            raise ParseError("Duplicate IMS address label")
+        for author in authors:
+            if set(author["affiliations"]) - set(known_addresses):
+                raise ParseError("IMS author affiliation unavailable")
+        if set(known_addresses) & notes.keys():
+            raise ParseError("Conflicting IMS address/note label")
+        if set(thanks_refs) - (set(known_addresses) | notes.keys()):
+            raise ParseError("IMS author note unavailable")
+        for _, refs, _ in pending:
+            if set(refs) - contacts.keys():
+                raise ParseError("IMS contact evidence unavailable: " + ",".join(refs))
+        if not authors:
+            raise ParseError("IMS aug has no author declaration")
+        self.layout_metadata.append(dict(environment="aug", provider="imsart", raw=text,
+            authors=authors, addresses=addresses, contacts=contacts, notes=notes, declarations=declarations))
+        for declaration in declarations:
+            name = declaration.get("command")
+            if name not in {"author", "address", "thankstext"}:
+                continue  # Auxiliary declarations remain in the evidence above.
+            visible = declaration["projected"]
+            for token, refs, config in pending:
+                rendered = config.get("text") or "; ".join(r"\url{" + contacts[k]["value"] + "}" for k in refs)
+                visible = visible.replace(token, config.get("presep", "") + rendered)
+            container = self.add("component", {"author": "author", "address": "affiliation", "thankstext": "author note"}[name], parent)
+            self.parse(visible, container, depth + 1)
 
     def frontmatter(self, text, parent, depth):
         """Keep template title/author fields as evidence and parse real content."""

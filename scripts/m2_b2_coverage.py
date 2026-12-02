@@ -34,11 +34,31 @@ PAPER_FIELDS = ("cohort", "arxiv_id", "versions", "raw_success_versions", "accep
                 "all_versions_processed", "parse_audit_seconds")
 
 
+def _source_identity():
+    """Hash exactly one ordered byte snapshot, never a mixture of two profiles."""
+    files = {p.relative_to(b2.REPO).as_posix(): p.read_bytes()
+             for p in sorted((b2.REPO / "src/m2").glob("*.py"))}
+    if not files:
+        raise ValueError("Missing B2 source inventory")
+    return ({name: runner.digest(data) for name, data in files.items()},
+            runner.digest(b"".join(files.values())))
+
+
 def profile():
-    """Immutable source-byte manifest; publication notebook supplies the commit SHA."""
+    """Published-format profile, only when its original pilot bytes still match.
+
+    A changed checkout needs candidate_profile(); it must not inherit old source
+    hashes while claiming its current fingerprint. Published files stay immutable.
+    """
     pilot = audit.read(b2.REPO / "config/m2_b2_pilot_source.json")
+    source_files, fingerprint = _source_identity()
+    if (source_files != pilot["source_files"] or fingerprint != pilot["parser_fingerprint"]
+            or b2.inventory(b2.REPO, pilot["helper_files"]) != pilot["helper_files"]
+            or audit.sha(b2.REPO / "requirements-m2.txt") != pilot["requirements_sha256"]
+            or audit.sha(b2.REPO / archive.RANGES) != pilot["ranges_sha256"]):
+        raise ValueError("Published pilot bytes differ; use explicit candidate qualification profile")
     return dict(format_version=1, workflow=WORKFLOW, production_release=False,
-        parser_fingerprint=b2.fingerprint(b2.REPO), source_files=pilot["source_files"],
+        parser_fingerprint=fingerprint, source_files=source_files,
         helper_files=b2.inventory(b2.REPO, [*pilot["helper_files"], SELF]),
         pilot_manifest_sha256=audit.sha(b2.REPO / "config/m2_b2_pilot_source.json"),
         archive_helper_sha256=audit.sha(b2.REPO / "scripts/m2_b2_workflow.py"),
@@ -47,15 +67,49 @@ def profile():
         allow_native_checkpoint_reuse=False, runtime="cpu-only", minimum_python=[3, 11])
 
 
+def candidate_profile():
+    """Explicit local qualification identity; never a committed-release claim."""
+    source_files, fingerprint = _source_identity()
+    helpers = b2.inventory(b2.REPO, sorted({*b2.HELPERS, SELF, archive.SELF}))
+    return dict(format_version=1, workflow=WORKFLOW, profile_kind="candidate_qualification",
+        base_commit=b2.git_head(b2.REPO), production_release=False,
+        parser_fingerprint=fingerprint, source_files=source_files, helper_files=helpers,
+        archive_helper_sha256=helpers[archive.SELF],
+        requirements_sha256=audit.sha(b2.REPO / "requirements-m2.txt"),
+        ranges_sha256=audit.sha(b2.REPO / archive.RANGES), bibliography_policy=b2.POLICY,
+        checkpoint_kind="audited_metrics_only", allow_native_checkpoint_reuse=False,
+        allow_cross_fingerprint_resume=False, runtime="cpu-only", minimum_python=[3, 11])
+
+
+def freeze_candidate(manifest_path):
+    """Publish immutable qualification evidence outside the repository only."""
+    path = archive.no_links(manifest_path).resolve()
+    if path.is_relative_to(b2.REPO.resolve()):
+        raise ValueError("Candidate qualification manifest must be outside the repository")
+    value = candidate_profile()
+    b2.publish(path, runner.encoded(value))
+    return value
+
+
 def verify(path, runtime_commit, *, local_qualification=False):
     import os
     import sys
+    if type(local_qualification) is not bool:
+        raise ValueError("local_qualification must be an explicit boolean")
     if not re.fullmatch(r"[0-9a-f]{40}", runtime_commit or ""):
         raise ValueError("Coverage needs its own qualified immutable commit SHA")
     value = audit.read(path)
-    if (value != profile() or b2.git_head(b2.REPO) != runtime_commit
+    if local_qualification:
+        if value.get("profile_kind") != "candidate_qualification":
+            raise ValueError("Candidate qualification requires its own candidate profile")
+        expected = candidate_profile()
+    else:
+        if value.get("profile_kind") == "candidate_qualification":
+            raise ValueError("Candidate profile requires local_qualification=True; not a published runtime")
+        expected = profile()
+    if (value != expected or b2.git_head(b2.REPO) != runtime_commit
             or Path(runner.__file__).resolve() != b2.REPO / "src/m2/runner.py"):
-        raise ValueError("Coverage helper/profile/commit differ; explicit qualification required")
+        raise ValueError("Coverage helper/profile/identity bytes differ; explicit qualification required")
     if (b2.inventory(b2.REPO, value["source_files"]) != value["source_files"]
             or audit.sha(b2.REPO / "requirements-m2.txt") != value["requirements_sha256"]
             or audit.sha(b2.REPO / archive.RANGES) != value["ranges_sha256"]):
@@ -340,6 +394,11 @@ def operate(config, action):
         raise ValueError("Unknown action")
     config = dict(config, smoke=True) if action == "smoke" else config
     ctx = context(config)
+    def verify_profile_identity():
+        verify(config["manifest"], config["runtime_commit"],
+               local_qualification=config.get("local_qualification", False))
+        if audit.sha(Path(config["manifest"])) != ctx["definition"]["manifest_sha256"]:
+            raise ValueError("Coverage profile bytes changed during processing")
     if action == "plan":
         return dict(campaign=str(ctx["root"]), cohorts=list(ctx["items"]), writes=False,
                     archives=ctx["definition"]["archives"], runtime_commit=config["runtime_commit"],
@@ -391,6 +450,7 @@ def operate(config, action):
                         value = receipt_read(path, ctx["definition"], source_hash, selected)
                     else:
                         value = parse_publication(selected, number, ctx["timeout"])
+                        verify_profile_identity()
                         if runner.source_fingerprint(selected[0][3])[0] != source_hash:
                             raise ValueError("Source changed during coverage parse")
                         value.update(source_sha256=source_hash, definition_sha256=runner.digest(runner.encoded(ctx["definition"])))
@@ -399,6 +459,7 @@ def operate(config, action):
                     hashes[path.relative_to(ctx["root"]).as_posix()] = audit.sha(path)
                 if archive.validate_corpus(corpus, number, item, root) != inventory:
                     raise ValueError("Input changed during cohort processing")
+                verify_profile_identity()
                 marker_data = dict(definition_sha256=runner.digest(runner.encoded(ctx["definition"])), receipts=hashes,
                     selection=[[a, v] for selected in grouped.values() for a, _, v, _, _ in selected],
                     archive_sha256=item["sha256"], input_fingerprint=inventory["input_fingerprint"])
@@ -408,18 +469,26 @@ def operate(config, action):
         except BaseException as exc:
             reports(ctx, receipts, completed, f"{type(exc).__name__}: {exc}")
             raise
+        verify_profile_identity()
         return reports(ctx, receipts, completed)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["freeze", "plan", "smoke", "run", "resume", "report"])
+    parser.add_argument("action", choices=["freeze", "freeze-candidate", "plan", "smoke", "run", "resume", "report"])
     parser.add_argument("--config", type=Path)
-    parser.add_argument("--manifest", type=Path, default=b2.REPO / PROFILE)
+    parser.add_argument("--manifest", type=Path)
     args = parser.parse_args()
-    if args.action == "freeze":
-        b2.publish(args.manifest, runner.encoded(profile()))
-        print(json.dumps(dict(manifest=str(args.manifest))))
+    if args.action == "freeze-candidate":
+        if args.manifest is None:
+            parser.error("freeze-candidate requires explicit --manifest outside the repository")
+        value = freeze_candidate(args.manifest)
+        print(json.dumps(dict(manifest=str(args.manifest), profile_kind=value["profile_kind"],
+                              parser_fingerprint=value["parser_fingerprint"])))
+    elif args.action == "freeze":
+        target = args.manifest or b2.REPO / PROFILE
+        b2.publish(target, runner.encoded(profile()))
+        print(json.dumps(dict(manifest=str(target))))
     else:
         if not args.config:
             parser.error("--config is required")

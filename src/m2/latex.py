@@ -308,6 +308,26 @@ def safe_path(root, relative, parent=None):
 
 
 
+def literal_abstract_alias_projection(text):
+    """Spell kernel begin/end aliases as environments, only after validation."""
+    aliases = {name: ("begin", name) for name in ("quotation", "quote", "center", "flushleft", "flushright")}
+    aliases.update({"end" + name: ("end", name) for name in tuple(aliases)})
+    out, pos = [], 0
+    while pos < len(text):
+        if text[pos] != "\\":
+            out.append(text[pos])
+            pos += 1
+            continue
+        name, end = command(text, pos)
+        if name in aliases:
+            action, env = aliases[name]
+            out.append("\\" + action + "{" + env + "}")
+        else:
+            out.append(text[pos:end])
+        pos = end
+    return "".join(out)
+
+
 def literal_abstract_redefinition(argc, default, before, after, macros, local_environments=(), depth=0):
     """Bounded literal replacement; render all visible prefix/suffix in Tree."""
     if argc or default is not None or depth >= 32 or len(before) + len(after) > 20000:
@@ -328,9 +348,14 @@ def literal_abstract_redefinition(argc, default, before, after, macros, local_en
                     value, pos = group(text, pos)
                     if not literal_abstract_redefinition(0, None, value, "", macros, local_environments, depth + 1):
                         return False
-                elif name in {"begin", "end"}:
-                    env, pos = group(text, pos)
-                    if (env not in {"center", "flushleft", "flushright", "minipage"}
+                elif name in {"begin", "end", "quotation", "endquotation", "quote", "endquote",
+                              "center", "endcenter", "flushleft", "endflushleft", "flushright", "endflushright"}:
+                    if name in {"begin", "end"}:
+                        env, pos = group(text, pos)
+                    else:
+                        env = name[3:] if name.startswith("end") else name
+                        name = "end" if name.startswith("end") else "begin"
+                    if (env not in {"quote", "quotation", "center", "flushleft", "flushright", "minipage"}
                             or env in local_environments or {env, "end" + env} & macros.keys()):
                         return False
                     if name == "end":
@@ -492,7 +517,14 @@ def supplement_evidence(probe, *, title_pattern=None):
     """
     evidence, pos, body, front = [], 0, False, False
     classes = begins = ends = 0
-    phrase = re.compile(title_pattern or r"\b(?:supplemental materials?|supplemental information|supplementary materials?|supplementary document|supplementary information|supporting information)\b", re.I)
+    role_class = None
+    # These commands supply lexical role evidence only while their standard
+    # meaning has not been overridden. Counter labels do not execute a title.
+    role_dependencies = {"title", "subtitle", "section", "chapter", "Large", "LARGE",
+                         "huge", "Huge", "textbf", "protect", "documentclass", "begin", "end",
+                         "setcounter", "pagenumbering", "makeatletter", "makeatother",
+                         "arabic", "alph", "Alph", "roman", "Roman", "preprint"}
+    phrase = re.compile(title_pattern or r"\b(?:supplemental materials?|supplemental information|supplementary materials?|supplementary document|supplementary information|supporting information|supplementary(?=\s*:))\b", re.I)
     def explicit_role(label):
         if title_pattern is not None:
             return phrase.search(label)
@@ -508,8 +540,9 @@ def supplement_evidence(probe, *, title_pattern=None):
             else:
                 pieces.append(label[cursor]); cursor += 1
         visible = "".join(pieces).replace("{", " ").replace("}", " ")
+        visible = re.sub(r"^\s*(?:\\(?:Large|LARGE|huge|Huge)\b\s*)+", "", visible)
         boundary = r"(?:^|[:\u2013\u2014]|\s-\s|\\\\)\s*(?:[-(]\s*)?"
-        ending = r"(?:[\s.})]*$|\s+(?:for|to|supporting\s+the\s+article)\b|\s*[:\u2013\u2014)]|\s*-\s*$|\s*\\\\)"
+        ending = r"(?:[\s.})]*$|\s+(?:for|to|of|supporting\s+the\s+article)\b|\s*[:\u2013\u2014)]|\s*-\s*$|\s*\\\\)"
         match = re.search(boundary + "(?:" + phrase.pattern + ")" + ending, visible, re.I)
         if not match:
             # Nhãn vai trò trong ngoặc ở cuối title là bằng chứng tường minh;
@@ -522,7 +555,7 @@ def supplement_evidence(probe, *, title_pattern=None):
         while cursor < match.end():
             if visible[cursor] == "\\":
                 name, cursor = command(visible, cursor)
-                if name not in {"textbf", "\\", " ", "protect"}:
+                if name not in {"textbf", "Large", "LARGE", "huge", "Huge", "\\", " ", "protect"}:
                     return None
             else:
                 cursor += 1
@@ -550,7 +583,7 @@ def supplement_evidence(probe, *, title_pattern=None):
                     pos = skip_space(probe, pos + 1)
                 source, pos = command(probe, pos)
                 role_commands = {"title", "subtitle", "section", "chapter", "Large", "LARGE", "huge", "Huge", "textbf", "protect", "documentclass", "begin", "end", "let"}
-                if target in role_commands or source in {"csname", "expandafter"}:
+                if target in role_commands | role_dependencies or source in {"csname", "expandafter"}:
                     return []
                 continue
             if name in {"def", "gdef"}:
@@ -559,8 +592,11 @@ def supplement_evidence(probe, *, title_pattern=None):
                 if probe[pos:pos + 1] != "{":
                     return []  # Parameterized definitions need TeX semantics.
                 value, pos = group(probe, pos, inline_literals=False)
-                if target in {"title", "subtitle", "section", "chapter", "Large", "LARGE",
-                              "huge", "Huge", "textbf", "protect", "documentclass", "begin", "end"} or "\\" in value:
+                counter = target.removeprefix("the")
+                counter_label = (target.startswith("the") and counter in {
+                    "equation", "figure", "table", "section", "subsection"} and re.fullmatch(
+                        r"[A-Za-z0-9 .()-]*\\(?:arabic|alph|Alph|roman|Roman)\s*\{" + counter + r"\}", value))
+                if target in role_dependencies or ("\\" in value and not counter_label):
                     return []
                 continue  # Literal metadata, e.g. CTeXPreproc, cannot change roles.
             if name.startswith("if") or name in {"else", "fi", "edef", "xdef", "catcode"}:
@@ -574,7 +610,7 @@ def supplement_evidence(probe, *, title_pattern=None):
                     target = target.strip().lstrip("\\")
                 else:
                     target, pos = command(probe, pos)
-                if target in {"title", "subtitle", "section", "chapter", "Large", "LARGE", "huge", "Huge", "textbf", "protect"}:
+                if target in role_dependencies:
                     return []
                 pos = options(probe, options(probe, pos))
                 _, pos = latex_replacement(probe, pos)
@@ -585,9 +621,24 @@ def supplement_evidence(probe, *, title_pattern=None):
                 opts = ""
                 if probe[pos:pos + 1] == "[":
                     opts, pos = group(probe, pos, "[", "]")
-                _, pos = group(probe, pos)
+                role_class, pos = group(probe, pos)
                 if any(re.fullmatch(r"manuscript\s*=\s*suppinfo", v.strip()) for v in opts.split(",")):
                     evidence.append(dict(kind="class_option", value="manuscript=suppinfo"))
+            elif body and front and name in {"makeatletter", "makeatother"}:
+                continue
+            elif body and front and name == "preprint":
+                stamp, pos = group(probe, pos)
+                if role_class not in {"revtex4", "revtex4-1", "revtex4-2"} or not re.fullmatch(r"[A-Za-z0-9/._ -]+", stamp):
+                    return []
+            elif body and front and name == "setcounter":
+                counter, pos = group(probe, pos)
+                number, pos = group(probe, pos)
+                if counter not in {"equation", "figure", "table", "section", "subsection", "page"} or not re.fullmatch(r"-?[0-9]+", number):
+                    return []
+            elif body and front and name == "pagenumbering":
+                style, pos = group(probe, pos)
+                if style not in {"arabic", "alph", "Alph", "roman", "Roman", "gobble"}:
+                    return []
             elif name in {"begin", "end"}:
                 env, pos = group(probe, pos)
                 if env == "document":
@@ -1242,7 +1293,7 @@ class Gatherer:
         self.encoding[self.source_label(path)] = encoding
         return strip_comments(text) if comments and not comments_removed else text
 
-    def resolve(self, name, current, suffix):
+    def resolve(self, name, current, suffix, *, use_input_path=False):
         name = name.strip()  # TeX ignores delimiter spaces around a literal filename.
         if re.search(r"[\\#{}$]", name):
             raise ParseError(f"Dynamic include/resource is unsupported: {name}")
@@ -1255,6 +1306,39 @@ class Gatherer:
                 path = safe_path(self.root, candidate, base)
                 if path.is_file():
                     return path
+        if suffix == ".tex" and use_input_path:
+            # LaTeX's literal input@path is a search list, not a recursive or
+            # basename fallback. Entries are relative to the compilation root.
+            # Consult it only after exact local paths fail; never use it for BibTeX.
+            declarations = self.caption_macro_declarations.get("input@path", [])
+            if declarations:
+                loaders = {"input", "include", "IfFileExists", "InputIfFileExists", "@iffileonpath"}
+                if loaders & (self.macros.keys() | self.caption_macro_declarations.keys()):
+                    raise ParseError("Local file-loader override requires TeX semantics for input@path")
+                declaration = declarations[-1]
+                definition = self.macros.get("input@path")
+                if (not declaration["global_preamble"] or declaration["kind"] not in {
+                        "def", "gdef", "newcommand", "renewcommand"} or not definition
+                        or definition[:2] != (0, None)
+                        or self.condition_symbols.get("input@path") is not True):
+                    raise ParseError("Unproven/scoped input@path requires TeX semantics")
+                directories, cursor = [], 0
+                value = definition[2]
+                while (cursor := skip_space(value, cursor)) < len(value):
+                    directory, cursor = group(value, cursor)
+                    if (not directory.endswith("/") or re.search(r"[\\#{}$^~]", directory)
+                            or len(directories) >= 32):
+                        raise ParseError("Unsupported literal input@path directory list")
+                    compile_dir = self.document_root.parent if self.document_root else self.root
+                    directories.append(safe_path(self.root, directory, compile_dir))
+                # Validate the entire list before reading any candidate, so a
+                # later rejected path cannot be bypassed by an earlier match.
+                for directory in directories:
+                    for candidate in names:
+                        path = safe_path(self.root, candidate, directory)
+                        if path.is_file():
+                            self.math_aliases_used.add("Literal input@path resource: " + self.source_label(path))
+                            return path
         raise MissingResourceError(f"Missing compilation resource: {names[-1]}")
 
     def acronym_list_inputs(self, text, path, stack=()):
@@ -1750,10 +1834,14 @@ class Gatherer:
                     raise ParseError("Locally redefined subfile requires TeX semantics")
                 if name == "subfile" and "subfiles" not in self.packages:
                     raise ParseError("subfile requires a literal subfiles package declaration")
+                braced_input = text[skip_space(text, end):skip_space(text, end) + 1] == "{"
                 target, end = literal_input_filename(text, end, allow_unbraced=True)
                 if name != "include" or self.include_only is None or target in self.include_only:
                     try:
-                        resource = self.resolve(target, path, ".tex")
+                        # Unbraced input is TeX's primitive: it does not search
+                        # LaTeX's input@path. Subfiles has separate import rules.
+                        resource = self.resolve(target, path, ".tex", use_input_path=(
+                            name == "include" or name == "input" and braced_input))
                     except MissingResourceError:
                         # These literal preamble imports load TeX-distribution
                         # graphics definitions, just like a package declaration.
