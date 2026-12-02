@@ -80,7 +80,7 @@ def test_markdown_main_table_has_only_book_rows_and_matches_values():
 def test_rate_limiter_inventory_distinguishes_keyed_scope_from_defaults():
     _, rows = read_csv("m1_parameters.csv")
     inventory = {row["name"]: row for row in rows}
-    semantic = source("src/semantic_scholar.py")
+    semantic = source("src/m1/s2/client.py")
     limiter = next(node for node in semantic.body
                    if isinstance(node, ast.ClassDef) and node.name == "RateLimiter")
     init = function(limiter, "__init__")
@@ -93,7 +93,7 @@ def test_rate_limiter_inventory_distinguishes_keyed_scope_from_defaults():
         assert row["group"] == "A" and row["in_final_flow"] == "no"
         assert ast.literal_eval(row["default"]) == ast.literal_eval(defaults[field])
         path, line = row["location"].rsplit(":", 1)
-        assert path == "src/semantic_scholar.py"
+        assert path == "src/m1/s2/client.py"
         assert field in (ROOT / path).read_text().splitlines()[int(line) - 1]
     phase = source("src/m1_phase_modules/s2_phase.py")
     scope = function(phase, "_s2_request_scope")
