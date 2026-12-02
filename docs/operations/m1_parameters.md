@@ -47,10 +47,10 @@ bằng `rg`. JOB D2 chỉ đổi tài liệu/CSV và test ngoại tuyến, khôn
 
 ## Nguồn quy định và ý nghĩa thực tế
 
-[Đề crawling](../../../request/crawling.md), dòng 36, yêu cầu ít nhất 3 giây giữa
+Đề crawling (`request/crawling.md` trong workspace nhóm), dòng 36, yêu cầu ít nhất 3 giây giữa
 hai lần gọi arXiv và một kết nối tại một thời điểm. Dòng 217 nêu 1 request/giây,
 100 request/5 phút cho pool không key và 1 request/giây bảo đảm khi có key.
-[Q&A chung](../../../request/qa_sheet_general.csv) câu 13 yêu cầu tính cả retry/delay
+Q&A chung (`request/qa_sheet_general.csv` trong workspace nhóm) câu 13 yêu cầu tính cả retry/delay
 vào runtime; câu 17 gợi ý xử lý dữ liệu trong lúc chờ và chỉ đưa 7–8 giờ/5.000 ID
 làm mốc tham khảo; câu 22 cho phép batch/xử lý song song trong giới hạn Colab nhưng
 cảnh báo nhiều request cùng lúc. Câu cuối khuyến nghị tính 3 giây **từ lúc tải
@@ -187,8 +187,8 @@ Lệnh tái lập (không cần phụ thuộc ngoài thư viện chuẩn):
   --out-prefix /duong/dan/output/e5_safety_limits
 ```
 
-Output: [JSON E5](../../../local_runs/m1_final_2026-12-02/e5_safety_limits.json),
-[CSV E5](../../../local_runs/m1_final_2026-12-02/e5_safety_limits.csv).
+Output: `e5_safety_limits.json`,
+`e5_safety_limits.csv` (ngoài repo, sinh bằng lệnh trên).
 CSV dạng dài có scope nhóm và từng thành viên; không cộng lại các scope vì số đo nhóm đã gộp thành viên.
 CLI trả **1** có chủ đích khi `INCOMPLETE`; 0 khi đủ validation hợp lệ của mọi
 thành viên, 2 khi input/schema hoặc thao tác tạo báo cáo lỗi. `COMPLETE` của E5
