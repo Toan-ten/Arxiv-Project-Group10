@@ -20,6 +20,7 @@ import tempfile
 import tarfile
 import threading
 import time
+import traceback
 import uuid
 from scripts import m2_b2_release as b2, m2_b2_audit as audit
 from scripts import m2_b2_workflow as archive, m2_b2_coverage as coverage
@@ -29,6 +30,7 @@ PARSER_SHA = "b4e1560a8792f586de3f90d48f10e12ee20299f3"
 PARSER_FP = "307044945351d46058b93fdcc5cb209b1f1f8cdaaa13233859ce5b1d473fa866"
 SELF = "scripts/m2_final_export.py"
 WORKFLOW = "m2-final-native-external-bbl-v2"
+SEQUENTIAL_WORKFLOW = "m2-final-native-sequential-v3"
 BBL_MAX_FILES = 100000
 BBL_MAX_FILE_BYTES = 32 * 1024**2
 BBL_MAX_TOTAL_BYTES = 2 * 1024**3
@@ -58,7 +60,7 @@ def runtime_files(manifest):
             archive.RANGES: audit.sha(b2.REPO/archive.RANGES)}
 
 
-def freeze(directory, tools_commit=None, *, local_development=False):
+def freeze(directory, tools_commit=None, *, local_development=False, sequential=False):
     root = archive.no_links(directory)
     if root.is_relative_to(b2.REPO):raise ValueError("Profile must be outside runtime repository")
     if b2.git_head(b2.REPO)!=PARSER_SHA or runner.parser_fingerprint()!=PARSER_FP:
@@ -76,7 +78,7 @@ def freeze(directory, tools_commit=None, *, local_development=False):
         if b2.git_head(tools)!=tools_commit or git(tools,"status","--porcelain").strip():
             raise ValueError("Tools checkout must be clean at TOOLS_SHA")
         committed(tools, tools_commit, {SELF:helper_hash})
-    profile = dict(workflow=WORKFLOW, parser_sha=PARSER_SHA, parser_fingerprint=PARSER_FP,
+    profile = dict(workflow=SEQUENTIAL_WORKFLOW if sequential else WORKFLOW, parser_sha=PARSER_SHA, parser_fingerprint=PARSER_FP,
         runtime_files=files, parser_manifest_sha256=audit.sha(root/"parser.json"),
         helper_sha256=helper_hash, tools_commit=tools_commit,
         identity_kind="LOCAL_DEVELOPMENT" if local_development else "IMMUTABLE_TOOLS_CHECKOUT",
@@ -89,7 +91,8 @@ def verify(config):
     profile_path = Path(config["profile_dir"])/"workflow.json"
     p = audit.read(profile_path)
     m = b2.verify(profile_path.with_name("parser.json"), allow_experimental=True)
-    if (p["workflow"]!=WORKFLOW or p["parser_sha"]!=PARSER_SHA or p["parser_fingerprint"]!=PARSER_FP
+    if (p["workflow"] not in {WORKFLOW,SEQUENTIAL_WORKFLOW}
+        or p["workflow"]!=config.get("workflow",WORKFLOW) or p["parser_sha"]!=PARSER_SHA or p["parser_fingerprint"]!=PARSER_FP
         or runner.parser_fingerprint()!=PARSER_FP or m["base_commit"]!=PARSER_SHA
         or p["helper_sha256"]!=audit.sha(Path(__file__))
         or p["parser_manifest_sha256"]!=audit.sha(profile_path.with_name("parser.json"))
@@ -333,7 +336,7 @@ def context(config, *, inputs=True, smoke=False):
             if bbl_roots:
                 diagnostic=bbl_input(bbl_roots[0],n)
                 if diagnostic:bbl.append(diagnostic)
-        definition=dict(workflow=WORKFLOW,profile_sha256=audit.sha(Path(config["profile_dir"])/"workflow.json"),
+        definition=dict(workflow=profile["workflow"],profile_sha256=audit.sha(Path(config["profile_dir"])/"workflow.json"),
             parser_sha=PARSER_SHA,parser_fingerprint=PARSER_FP,student_id=config["student_id"],
             start_cohort=start,end_cohort=end,scope="smoke" if smoke else "full",
             archives=[item for _,item in items.values()],parse_timeout_seconds=300)
@@ -346,7 +349,7 @@ def context(config, *, inputs=True, smoke=False):
         campaign=archive.no_links(config["campaign"])
         if campaign.parent!=campaign_base:raise ValueError("Campaign outside assigned output")
         definition=audit.read(campaign/"definition.json")
-        expected=dict(workflow=WORKFLOW,profile_sha256=audit.sha(Path(config["profile_dir"])/"workflow.json"),
+        expected=dict(workflow=profile["workflow"],profile_sha256=audit.sha(Path(config["profile_dir"])/"workflow.json"),
             parser_sha=PARSER_SHA,parser_fingerprint=PARSER_FP,student_id=config["student_id"],
             start_cohort=start,end_cohort=end,scope="full",parse_timeout_seconds=300)
         if member:expected["member_assignment"]=member
@@ -358,6 +361,63 @@ def context(config, *, inputs=True, smoke=False):
     if campaign.exists() and any(p.is_symlink() or getattr(p,"is_junction",lambda:False)() for p in campaign.rglob("*")):
         raise ValueError("Links inside campaign")
     return dict(config=config,root=campaign,scratch=scratch/campaign.name,definition=definition,items=items,profile=profile,member=member)
+
+
+def sequential_campaign(ctx):
+    """Exact definition only: never newest, migrated, or renamed checkpoints."""
+    root=ctx["root"];definition=ctx["definition"];selected=ctx["config"].get("campaign")
+    planned=ctx["config"].get("planned_campaign")
+    if planned and Path(planned).resolve()!=root:raise ValueError("Source/profile differs from the verified Plan campaign")
+    matches=[]
+    if root.parent.exists():
+        archive.no_links(root.parent)
+        for path in sorted(root.parent.glob("native-*")):
+            archive.no_links(path)
+            if not path.is_dir():continue
+            file=path/"definition.json"
+            if not file.is_file():
+                raise ValueError(f"Campaign missing definition; preserve and review: {path}")
+            archive.no_links(file)
+            existing=audit.read(file)
+            if existing==definition:matches.append(path)
+    if not selected and len(matches)>1:
+        raise ValueError(f"Ambiguous matching campaigns; select explicitly: {[str(p) for p in matches]}")
+    if not selected and matches and matches[0]!=root:
+        raise ValueError(f"Matching campaign has noncanonical path; preserve and review: {matches[0]}")
+    if selected and not (root/"definition.json").is_file():
+        raise ValueError(f"Explicit campaign does not exist or lacks definition: {root}")
+    if root.exists():
+        if audit.read(root/"definition.json")!=definition:raise ValueError("Campaign definition mismatch")
+        lock=root/".b2-writer.lock"
+        if lock.exists() or lock.is_symlink():raise ValueError(f"B2 writer lock exists; preserve and review: {lock}")
+        expected={f"{n:04d}.json" for n in ctx["items"]}
+        for directory in ("completed","inputs"):
+            for file in (root/directory).glob("*.json"):
+                if file.name not in expected:raise ValueError(f"Receipt outside requested range: {file}")
+                n=int(file.stem)
+                if directory=="completed":inspect_cohort(ctx,n)
+                else:
+                    item=ctx["items"][n][1]
+                    if audit.read(file).get("archive")!=item:raise ValueError(f"Input receipt identity differs: {file}")
+    return root.exists()
+
+
+def progress(ctx,number,status):
+    # Call only after native audit + durable completion + cohort report publish.
+    if ctx["profile"]["workflow"]==SEQUENTIAL_WORKFLOW:
+        print(f"Cohort {number:04d}: {status}",file=sys.stderr,flush=True)
+
+
+def failure_event(ctx,number,exc):
+    event=ctx["root"]/"events"/uuid.uuid4().hex
+    b2.publish(event/"traceback.txt",traceback.format_exc().encode("utf8"))
+    b2.publish(event/"error.json",runner.encoded(dict(cohort=number,exception_type=type(exc).__name__,
+        message=str(exc),parser_sha=PARSER_SHA,parser_fingerprint=PARSER_FP,
+        definition_sha256=runner.digest(runner.encoded(ctx["definition"])),
+        recorded_at=datetime.now(timezone.utc).isoformat())))
+    if ctx["profile"]["workflow"]==SEQUENTIAL_WORKFLOW:
+        print(f"Cohort {number:04d}: ERROR ({type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else 'interrupted'})",file=sys.stderr,flush=True)
+        print(f"Chi tiết: {event/'traceback.txt'}",file=sys.stderr,flush=True)
 
 
 class Resources:
@@ -570,7 +630,7 @@ def snapshot(ctx,*,consolidate=False,allow_partial=False,stop_reason=None):
     staging=target.parent/(".pending-"+uuid.uuid4().hex);staging.mkdir(parents=True)
     schemas=audit.arrow_schemas()
     writers={n:pq.ParquetWriter(staging/f"{n}.parquet",schema,compression="zstd") for n,schema in schemas.items()} if consolidate else {}
-    summary=dict(parser_sha=PARSER_SHA,parser_fingerprint=PARSER_FP,workflow=WORKFLOW,
+    summary=dict(parser_sha=PARSER_SHA,parser_fingerprint=PARSER_FP,workflow=ctx["profile"]["workflow"],
         requested_cohorts=numbers,completed_cohorts=done,scope=ctx["definition"]["scope"],
         external_bbl_diagnostics=ctx["definition"].get("external_bbl_diagnostics",[]),
         processing_status="COMPLETE" if done==numbers else "PARTIAL",dataset_ready=False,
@@ -880,11 +940,15 @@ def operate(config,action):
     if action=="group_finalize":return group_finalize(config)
     if action not in {"plan","smoke","run","resume","report","finalize"}:raise ValueError("Unknown action")
     ctx=context(config,inputs=action not in {"report","finalize"},smoke=action=="smoke")
+    sequential=ctx["profile"]["workflow"]==SEQUENTIAL_WORKFLOW
+    if sequential:
+        if action=="smoke":raise ValueError("Smoke belongs to the historical workflow; sequential uses full preflight")
+        if action in {"plan","run","resume"}:sequential_campaign(ctx)
     if action=="plan":
         done=[]
         for n in ctx["items"]:
             if (ctx["root"]/"completed"/f"{n:04d}.json").exists():inspect_cohort(ctx,n);done.append(n)
-        return dict(campaign=str(ctx["root"]),parser_sha=PARSER_SHA,parser_fingerprint=PARSER_FP,
+        return dict(campaign=str(ctx["root"]),campaign_exists=ctx["root"].exists(),parser_sha=PARSER_SHA,parser_fingerprint=PARSER_FP,
             cohorts=list(ctx["items"]),completed=done,pending=[n for n in ctx["items"] if n not in done],profile=ctx["profile"],external_bbl_diagnostics=ctx["definition"].get("external_bbl_diagnostics",[]))
     ctx["root"].mkdir(parents=True,exist_ok=True)
     with b2.writer(ctx["root"]):
@@ -895,6 +959,7 @@ def operate(config,action):
             return result
         try:
             for n in (list(ctx["items"])[:1] if action=="smoke" else ctx["items"]):
+                reused=(ctx["root"]/"completed"/f"{n:04d}.json").exists()
                 checked=cohort_run(ctx,n)
                 value=dict(cohort=n,parser_sha=PARSER_SHA,parser_fingerprint=PARSER_FP,
                     statistics=statistics(checked["records"],checked["quality"]),
@@ -903,8 +968,11 @@ def operate(config,action):
                     versions=[{k:r.get(k) for k in ("arxiv_id","version","status","error","root")}
                               for r in checked["records"]])
                 b2.publish(ctx["root"]/"cohort_reports"/f"{n:04d}.json",runner.encoded(value))
+                progress(ctx,n,"SKIPPED (verified)" if reused else "OK")
                 del checked
         except BaseException as exc:
+            try:failure_event(ctx,n,exc)
+            except Exception as secondary:print(f"Diagnostic write also failed: {secondary}",file=sys.stderr,flush=True)
             try:snapshot(ctx,stop_reason=f"{type(exc).__name__}: {exc}")
             except Exception as secondary:print(f"Partial report also failed: {secondary}",file=sys.stderr)
             raise
@@ -914,11 +982,12 @@ def operate(config,action):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("action",choices=("freeze","plan","smoke","run","resume","report","finalize","group_finalize"))
+    p.add_argument("--sequential",action="store_true",help="New v3 sequential profile; never migrate old campaigns")
     p.add_argument("--profile-dir");p.add_argument("--tools-commit");p.add_argument("--local-development",action="store_true");p.add_argument("--config")
     args=p.parse_args()
     if args.action=="freeze":
         if not args.profile_dir:p.error("freeze requires --profile-dir")
-        result=freeze(args.profile_dir,args.tools_commit,local_development=args.local_development)
+        result=freeze(args.profile_dir,args.tools_commit,local_development=args.local_development,sequential=args.sequential)
     else:
         if not args.config:p.error("action requires --config")
         result=operate(audit.read(args.config),args.action)

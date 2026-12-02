@@ -50,7 +50,7 @@ cohort_NNNN_bbl_artifacts.tar.gz.sha256
 Corpus archive/sidecars/ownership/expected IDs dùng validator M1 hiện có. Missing,
 corrupt, unsafe paths và duplicate inputs bị từ chối. INPUT_ROOT shortcut được resolve
 trước kiểm phạm vi, không traversal tùy ý. Không tự tạo input thiếu.
-BBL triplet dùng candidate workflow `m2-final-native-external-bbl-v2`.
+BBL triplet giữ nguyên validator và native adapter; notebook tuần tự dùng workflow `m2-final-native-sequential-v3`, tách workflow v2 đã phát hành.
 Plan kiểm cohort/name, archive SHA-256, manifest/per-file hashes bằng streaming tar;
 không đọc cả archive vào RAM. Bounds hiện tại: 100.000 regular files, 32 MiB/file và
 2 GiB tổng extracted bytes; sidecar JSON tối đa 32 MiB. Chặn links, duplicate/path
@@ -85,36 +85,74 @@ Resume vẫn kiểm input/BBL identity hiện tại trước skip. Tests fixture
 consumption. Qualification local trên cohort 0100 thật cũng đã PASS (chi tiết ở cuối);
 chưa chạy Colab/Linux hoặc truy cập/tải Drive trong qualification Windows.
 
-## Workflow thủ công
+## Workflow tuần tự v3 (local, chưa phát hành)
 
-1. Configuration ACTION=PLAN → Setup → Mount/profile → UI functions → Plan.
-   Plan đọc/hash 50 triplets, re-audit receipts đã có; không parse, không tạo campaign.
-   Mount/profile có ghi profile mới trên Drive, không ghi input hoặc campaign cũ.
-2. ACTION=SMOKE → chạy lại Configuration → Smoke. Chỉ publication đầu của cohort
-   đầu, giữ tất cả sibling versions, campaign riêng. Lưu SMOKE_REPORT và review.
-3. ACTION=RUN → Configuration → Run. Plan lại, xác minh Smoke identity/checksums rồi
-   chạy 50 cohorts tuần tự. Scratch ở `/content`, native outputs/checkpoints ở Drive.
-4. Khi ngắt: chọn rõ CAMPAIGN từ output, ACTION=RESUME → Configuration → Resume.
-   Cùng profile/input/identity; completed receipts re-audit rồi skip, không parse lại.
-   Writer lock còn phải kiểm writer thực tế; không tự xóa lock/staging/outputs.
-5. ACTION=REPORT → Configuration → Report/Audit. Chọn CAMPAIGN, không parse.
-6. ACTION=FINALIZE → Configuration → Finalize. Report lại, yêu cầu đủ cả 50 receipts,
-   native checksums/schema/content/version audit rồi streaming consolidate ba bảng.
-7. Sau khi đủ bốn member snapshots: một thành viên có quyền ghi điền bốn path rõ ràng
-   vào MEMBER_SNAPSHOTS, chọn GROUP_FINALIZE, Configuration → Group cell.
+1. **Configuration:** nhập MSSV/slot, paths và xác nhận pins một lần. Mặc định
+   `RUN_50_COHORTS=False`, `GROUP_FINALIZE=False`, `ALLOW_PARTIAL_EXPORT=False`.
+   `TOOLS_SHA` đang trống có chủ ý: helper mới chưa commit/publish. Setup từ chối pin
+   trống và helper v2; không điền SHA cũ để vượt guard. Sau review, cần commit helper
+   rồi pin notebook bằng immutable SHA mới; không thể lấy SHA tương lai trước commit.
+2. **Setup:** clone parser/tools riêng, verify sạch đúng SHA, fingerprint, CPU và helper
+   v3. Clone/dependency log ở local `/content`; Mount sao chép log + environment lên Drive.
+3. **Mount/profile:** đọc input, resolve shared folder, probe quyền ghi/read-back;
+   chỉ tạo probe của chính invocation rồi xóa probe đó. Profile mới tại
+   `<SHARED>/<MSSV>/profiles/<TOOLS_SHA>/sequential-v3/`; không sửa profile/campaign cũ.
+4. **Plan:** kiểm đủ 50 M1 triplets, archive/manifest/checksum, optional BBL triplets,
+   profile/source/helper identity và receipts. Không parse hoặc tạo campaign. Nếu có
+   campaign exact-match, audit lại từng completion marker/native receipt. Chọn cùng
+   definition/hash canonical; không chọn newest hoặc copy guessed path.
+5. **Run / Resume:** chỉ sau khi người dùng chủ ý đặt `RUN_50_COHORTS=True`. Kiểm Plan
+   lại ngay trước xử lý. Fresh dùng `run`; existing exact matching campaign dùng
+   `resume`. Không cần ô Smoke riêng, ACTION hay rearming, không cần copy campaign
+   giữa cells. Mỗi cohort audit/publish durable report xong mới in `OK` hoặc
+   `SKIPPED (verified)` và flush ngay; parse_error của versions vẫn là kết quả hợp lệ
+   được ghi trong CSV, không gọi cohort ERROR vì lý do đó.
+6. **Report:** audit campaign đã được Plan chọn; snapshot CSV/JSON bất biến, không parse.
+7. **Member Finalize:** cần opt-in run và đủ 50 receipts, audit lại rồi xuất ba bảng.
+   `ALLOW_PARTIAL_EXPORT=True` chỉ cho PARTIAL_WORKING_OUTPUT; không cho thiếu receipts.
+8. **GROUP_FINALIZE (optional):** coordinator bật riêng, chọn rõ bốn member snapshots.
+   Không tự chạy trong workflow thành viên; helper kiểm identity/ranges/duplicates/native
+   values và xuất GROUP_FINAL. Không tự upload HF.
 
-Default ACTION=PLAN. Run all không tự Smoke/Run/Resume/Finalize/Group Finalize.
-Mỗi token chỉ dùng một lần, kể cả thất bại; review rồi chạy Configuration mới để retry.
-Đổi action trực tiếp không rearm bị từ chối. CAMPAIGN bắt buộc explicit cho Resume,
-Report và Finalize; LAST_CAMPAIGN chỉ hiển thị. Đổi ID/root/tools phải Mount/profile lại.
-Không resume campaign helper/fingerprint khác; không tự migration.
+Run all mặc định không parse hoặc Member/Group Finalize. Setup/Mount có clone/install
+local và ghi profile/log/probe trên Drive; Plan chỉ kiểm inputs/receipts; Report có ghi
+snapshot audit nếu đã có campaign. Output ngắn tiếng Việt, evidence đầy đủ ở logs/receipts.
+
+### Resume và safety thay Smoke
+
+Khi runtime mất: Configuration (cùng identity, run acknowledgement có chủ ý) → Setup →
+Mount → Plan → Run / Resume → Report → Finalize. Campaign identity v3 chứa parser FP/SHA,
+helper/profile hashes, source triplets, range/member ownership, external BBL hashes và
+scope. Chỉ một exact matching canonical candidate được tự nhận; nhiều matching paths
+phải STOP/in đường dẫn để chọn rõ `CAMPAIGN`. Explicit path sai/stale/missing bị từ chối.
+Không migrate v2, không dùng outputs dưới helper/FP cũ. Writer lock phải review writer
+thực tế; không tự xóa lock. Native paper checkpoints dở dang chỉ reuse sau native checks
+đúng source/BBL/profile identity. Đổi identity/config sau Mount bị chặn, phải chạy lại các
+bước thiết lập; không âm thầm chuyển campaign.
+
+Smoke UI cũ không được xóa guard trên release đã phát hành. v2 vẫn có workflow/profile
+riêng; tests UI Smoke/arming được chạy trên notebook immutable đã phát hành tại
+`739539ad9ad4a3a972c3a5a94170856ee1929230`. v3 là profile explicit mới (`freeze --sequential`,
+config `workflow=m2-final-native-sequential-v3`), mismatch v2/v3 bị reject. Preflight trước
+native Run kiểm identity, assignment, đủ triplets, checksums/path bounds/BBL hashes,
+source ownership/version bindings, campaign definitions và native strict audits.
+Không bỏ own-version evidence, quarantine hoặc checkpoint validation. Source/BBL bindings
+được xác minh khi materialize từng cohort ngay trước native parse; Plan không giả vờ
+đã parse hay đã chứng minh BBL CONSUMED khi mới verify archive.
+
+Lỗi Run được lưu `events/<uuid>/{error.json,traceback.txt}` và partial report nếu storage
+cho phép. Mọi helper command lưu stdout JSON/stderr đầy đủ tại
+`<SHARED>/<MSSV>/logs/<TOOLS_SHA>/`; không in toàn bộ JSON/per-paper spam. Khi storage
+không ghi được, không thể bảo đảm diagnostic đã durable: notebook báo log path và dừng,
+không tự tạo completed marker. Không retry vô hạn/xóa checkpoints/ghi đè attempts.
 
 ## Output
 
 ```text
 SHARED_OUTPUT_ROOT/
   <MSSV>/
-    profiles/<TOOLS_SHA>/{parser,workflow}.json
+    profiles/<TOOLS_SHA>/sequential-v3/{parser,workflow}.json
+    logs/<TOOLS_SHA>/...
     checkpoints/native-<identity>/
       definition.json
       inputs/NNNN.json
@@ -193,7 +231,7 @@ Không upload Hugging Face trong notebook này.
 
 ## CLI thật và kiểm thử
 
-`m2_final_export.py freeze --profile-dir PATH --tools-commit FULL_SHA` tạo profile.
+`m2_final_export.py freeze --profile-dir PATH --tools-commit FULL_SHA --sequential` tạo profile v3. Không thêm `--sequential` giữ workflow v2; không thay profile cũ.
 Actions `plan`, `smoke`, `run`, `resume`, `report`, `finalize`, `group_finalize` dùng
 `--config CONFIG_JSON`. Helper gọi `archive.materialize`, `b2.execute`, native runner,
 `coverage.audit_publication`, Arrow schemas và bibliography policy hiện có.
@@ -235,15 +273,12 @@ PARTIAL_WORKING_OUTPUT, dataset_ready=False. Không suy rộng thành mọi coho
 Sáu input files giữ nguyên bytes; không ghép hoặc sửa manifest/checksum. Source retained-BBL
 2501.02727v1 là compatibility test riêng, không được tính là external consumption.
 
-## Pilot đúng một cohort trước Run 50 cohorts
+## Qualification và pilot Colab còn lại
 
-Notebook shared giữ assigned range 50 cohorts. SMOKE chỉ chạy publication đầu của cohort
-đầu, không gọi đó là đã pilot cả cohort. Để kiểm full một cohort trên Colab CPU, sau Setup/
-Mount/profile tạo config pilot riêng bằng generic helper interface đã kiểm thử: copy config
-hiện tại, bỏ member_slot/shared_output_root/member_snapshots/campaign, đặt start_cohort=
-end_cohort=cohort đầu của chính mình, output_root=`SHARED_OUTPUT_ROOT/PILOTS/TOOLS_SHA` và
-scratch_root=`/content/m2-single-cohort-pilot-TOOLS_SHA`. Giữ profile_dir, student_id,
-input_roots và các SHA; không bật allow_local_development. Gọi CLI Plan → Smoke → Run,
-lưu campaign path thật rồi Resume → Report; Finalize chỉ khi hiểu và chấp nhận partial flag.
-Pilot identity/output này riêng, không phải member completion; không dùng để GROUP_FINALIZE
-hoặc coi đã xong 50 cohorts. Không đổi range/identity của campaign member đã chạy.
+Windows fixture tests không chứng minh Colab/Linux/Drive FUSE hoặc ACL thật. Sau khi
+review/publish helper v3 và pin notebook, cần kiểm CPU/dependencies, shared physical root,
+Drive write/read-back/rename, scratch/output disk, một phiên ngắt/Resume và logs.
+Không đổi range member để tái sử dụng campaign khác; pilot riêng dùng generic helper
+config không có member_slot, có output/profile identity riêng, không dùng để GROUP_FINAL.
+Không có benchmark thật được chạy trong task này. Bằng chứng cohort 0100 ở trên là
+qualification của adapter đã phát hành; không được gọi đó là Colab v3 production run.

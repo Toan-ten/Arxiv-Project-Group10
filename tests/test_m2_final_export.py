@@ -196,7 +196,7 @@ def test_notebooks_validate_static_and_do_not_autorun_parser():
         if cell.cell_type=='code':ast.parse(cell.source)
     config_source=next(c.source for c in nb.cells if c.id=='configuration')
     values={};exec(config_source,values)
-    assert values['ACTION']=='PLAN' and values['START_COHORT']==101 and values['END_COHORT']==150 and values['MEMBER_SLOT']==3
+    assert values['RUN_50_COHORTS'] is False and values['GROUP_FINALIZE'] is False and values['START_COHORT']==101 and values['END_COHORT']==150 and values['MEMBER_SLOT']==3
     assert values['PARSER_SHA']==flow.PARSER_SHA and values['PARSER_FINGERPRINT']==flow.PARSER_FP
     assert values['ALLOW_PARTIAL_EXPORT'] is False
     # Both lifecycle states are explicit: an unpublished blank pin must fail Setup;
@@ -243,7 +243,7 @@ def test_native_fingerprint_negative_guard(config,monkeypatch):
 def notebook_ui(tmp_path):
     """Only UI cells, mocked transport; not a claim of Linux/Colab execution."""
     import re
-    nb=nbformat.read(Path(flow.__file__).resolve().parents[1]/'notebooks/m2/M2_Colab.ipynb',as_version=4)
+    nb=nbformat.reads(flow.git(Path(flow.__file__).resolve().parents[1],'show','739539ad9ad4a3a972c3a5a94170856ee1929230:notebooks/m2/M2_Colab.ipynb').decode('utf8'),as_version=4)
     cells={c.id:c.source for c in nb.cells if c.cell_type=='code'}
     ns={};exec(cells['configuration'],ns)
     ns.update(Path=Path,json=json,re=re,TOOLS_SHA='1'*40,SHARED_OUTPUT_ROOT=str(tmp_path/'drive'),export_helper=flow)
@@ -574,3 +574,251 @@ def test_shared_profile_under_member_profiles_is_not_checkpoint_overlap(config,t
     root=shared/"24120010"/"checkpoints"/("native-"+runner.digest(runner.encoded(definition))[:20]);root.mkdir(parents=True)
     (root/"definition.json").write_bytes(runner.encoded(definition));cfg["campaign"]=str(root)
     assert flow.context(cfg,inputs=False)["root"]==root
+
+
+@pytest.fixture
+def sequential_config(config,tmp_path):
+    profile=tmp_path/'sequential-profile'
+    flow.freeze(profile,local_development=True,sequential=True)
+    return dict(config,profile_dir=str(profile),workflow=flow.SEQUENTIAL_WORKFLOW)
+
+
+def test_sequential_plan_run_without_smoke_and_restart_resume(sequential_config,monkeypatch,capsys):
+    cfg=sequential_config
+    plan=flow.operate(cfg,'plan')
+    assert not plan['campaign_exists'] and plan['pending']==[1,2]
+    result=flow.operate(cfg,'run')
+    lines=capsys.readouterr().err
+    assert 'Cohort 0001: OK' in lines and 'Cohort 0002: OK' in lines
+    root=Path(result['campaign']);before={p:p.read_bytes() for p in root.glob('completed/*.json')}
+    monkeypatch.setattr(runner,'run',Mock(side_effect=AssertionError('no reparse')))
+    restarted=flow.operate(dict(cfg),'plan')
+    assert restarted['campaign_exists'] and restarted['completed']==[1,2]
+    assert flow.operate(cfg,'resume')==result
+    assert 'SKIPPED (verified)' in capsys.readouterr().err
+    assert all(p.read_bytes()==v for p,v in before.items())
+    final=flow.operate(dict(cfg,campaign=str(root)),'finalize')
+    for n,schema in audit.arrow_schemas().items():assert pq.read_schema(Path(final['report'])/(n+'.parquet'))==schema
+
+
+def test_sequential_workflow_cannot_mix_legacy_profile(config,sequential_config):
+    with pytest.raises(ValueError,match='Workflow'):flow.operate(dict(config,workflow=flow.SEQUENTIAL_WORKFLOW),'plan')
+    wrong=dict(sequential_config);wrong.pop('workflow')
+    with pytest.raises(ValueError,match='Workflow'):flow.operate(wrong,'plan')
+    with pytest.raises(ValueError,match='Smoke'):flow.operate(sequential_config,'smoke')
+
+
+def test_sequential_ambiguous_matching_campaign_stops(sequential_config):
+    cfg=sequential_config;ctx=flow.context(cfg);ctx['root'].mkdir(parents=True)
+    (ctx['root']/'definition.json').write_bytes(runner.encoded(ctx['definition']))
+    duplicate=ctx['root'].with_name('native-duplicate');duplicate.mkdir()
+    (duplicate/'definition.json').write_bytes(runner.encoded(ctx['definition']))
+    with pytest.raises(ValueError,match='Ambiguous.*native-'):flow.operate(cfg,'plan')
+    # Explicit selection still verifies the canonical identity.
+    assert flow.operate(dict(cfg,campaign=str(ctx['root'])),'plan')['campaign']==str(ctx['root'])
+
+
+def test_sequential_lock_and_corrupt_receipt_stop(sequential_config):
+    cfg=sequential_config;ctx=flow.context(cfg);ctx['root'].mkdir(parents=True)
+    (ctx['root']/'definition.json').write_bytes(runner.encoded(ctx['definition']))
+    lock=ctx['root']/'.b2-writer.lock';lock.write_bytes(b'fixture-active')
+    with pytest.raises(ValueError,match='writer lock'):flow.operate(cfg,'plan')
+    assert lock.read_bytes()==b'fixture-active'
+    lock.unlink()  # Only test-owned lock, never production data.
+    flow.operate(cfg,'run');p=ctx['root']/'completed/0001.json';p.write_bytes(b'corrupt')
+    with pytest.raises(ValueError):flow.operate(cfg,'plan')
+
+
+def test_sequential_durable_diagnostic_on_interruption(sequential_config,monkeypatch,capsys):
+    original=flow.cohort_run
+    def stop(ctx,n):
+        if n==2:raise RuntimeError('fixture storage interruption')
+        return original(ctx,n)
+    monkeypatch.setattr(flow,'cohort_run',stop)
+    with pytest.raises(RuntimeError,match='storage interruption'):flow.operate(sequential_config,'run')
+    ctx=flow.context(sequential_config);events=list(ctx['root'].glob('events/*/error.json'))
+    assert len(events)==1
+    event=audit.read(events[0]);assert event['cohort']==2 and event['exception_type']=='RuntimeError'
+    assert 'fixture storage interruption' in events[0].with_name('traceback.txt').read_text()
+    assert not (ctx['root']/'completed/0002.json').exists()
+    assert 'Cohort 0002: ERROR' in capsys.readouterr().err
+    partial=next(ctx['root'].glob('reports/*/benchmark_summary.json'))
+    assert audit.read(partial)['processing_status']=='PARTIAL'
+    monkeypatch.setattr(flow,'cohort_run',original)
+    assert flow.operate(sequential_config,'resume')['summary']['versions']==8
+
+
+def test_sequential_progress_follows_durable_receipt(sequential_config,monkeypatch):
+    original=flow.progress;seen=[]
+    def check(ctx,n,status):
+        assert (ctx['root']/f'completed/{n:04d}.json').is_file()
+        assert (ctx['root']/f'cohort_reports/{n:04d}.json').is_file()
+        flow.inspect_cohort(ctx,n)
+        seen.append((n,status));original(ctx,n,status)
+    monkeypatch.setattr(flow,'progress',check)
+    flow.operate(sequential_config,'run')
+    assert seen==[(1,'OK'),(2,'OK')]
+
+
+def sequential_ui(tmp_path):
+    import re
+    nb=nbformat.read(Path(flow.__file__).resolve().parents[1]/'notebooks/m2/M2_Colab.ipynb',as_version=4)
+    cells={c.id:c.source for c in nb.cells if c.cell_type=='code'}
+    ns={};exec(cells['configuration'],ns)
+    ns.update(Path=Path,json=json,export_helper=flow,SESSION_CAMPAIGN='',TOOLS_SHA='1'*40,
+              SHARED_OUTPUT_ROOT=str(tmp_path/'shared'),PROFILE=tmp_path/'profile')
+    ns['SESSION_CONFIGURATION']=tuple(ns[k] for k in ('STUDENT_ID','MEMBER_SLOT','START_COHORT','END_COHORT',
+        'INPUT_ROOT','SHARED_OUTPUT_ROOT','PARSER_SHA','PARSER_FINGERPRINT','TOOLS_SHA'))
+    import ast
+    defs=[n for n in ast.parse(cells['mount-profile']).body if isinstance(n,ast.FunctionDef)]
+    exec(compile(ast.Module(body=defs,type_ignores=[]),'<notebook-functions>','exec'),ns)
+    return ns,cells
+
+
+def test_sequential_notebook_default_run_all_is_safe(tmp_path):
+    ns,cells=sequential_ui(tmp_path)
+    assert not {'ACTION','SMOKE_REPORT','ARMED_ACTION','REQUEST_TOKEN'} & ns.keys()
+    assert set(cells)=={'configuration','setup','mount-profile','plan','run-resume','report','finalize','group_finalize'}
+    ns['invoke']=Mock(return_value=dict(campaign=str(tmp_path/'not-created'),cohorts=list(range(101,151)),completed=[],pending=list(range(101,151))))
+    for name in ('plan','run-resume','report','finalize','group_finalize'):exec(cells[name],ns)
+    assert ns['invoke'].call_args_list==[call('plan')]
+
+
+def test_sequential_ui_plan_run_resume_report_finalize_native(sequential_config,tmp_path,monkeypatch):
+    cfg=sequential_config;ns,cells=sequential_ui(tmp_path)
+    def transport(name):
+        value=dict(cfg)
+        if ns['SESSION_CAMPAIGN']:
+            value['planned_campaign']=ns['SESSION_CAMPAIGN']
+            if (Path(ns['SESSION_CAMPAIGN'])/'definition.json').is_file():value['campaign']=ns['SESSION_CAMPAIGN']
+        value['allow_partial_export']=ns['ALLOW_PARTIAL_EXPORT']
+        return flow.operate(value,name)
+    ns.update(invoke=transport,RUN_50_COHORTS=True,START_COHORT=cfg['start_cohort'],END_COHORT=cfg['end_cohort'])
+    exec(cells['plan'],ns);exec(cells['run-resume'],ns)
+    root=Path(ns['SESSION_CAMPAIGN']);before={p:p.read_bytes() for p in root.glob('completed/*.json')}
+    monkeypatch.setattr(runner,'run',Mock(side_effect=AssertionError('no reparse')))
+    # Simulate a new kernel: configuration/functions reconstructed, no in-memory campaign selection.
+    restarted,cells=sequential_ui(tmp_path);restarted.update(invoke=transport,RUN_50_COHORTS=True,START_COHORT=cfg['start_cohort'],END_COHORT=cfg['end_cohort'])
+    ns=restarted
+    exec(cells['plan'],ns);exec(cells['run-resume'],ns);exec(cells['report'],ns)
+    with pytest.raises(AssertionError,match='PARTIAL_EXPORT'):exec(cells['finalize'],ns)
+    ns['ALLOW_PARTIAL_EXPORT']=True;exec(cells['finalize'],ns)
+    assert ns['final']['summary']['processing_status']=='COMPLETE' and not ns['final']['summary']['dataset_ready']
+    assert ns['final']['summary']['workflow']==flow.SEQUENTIAL_WORKFLOW
+    assert all(p.read_bytes()==v for p,v in before.items())
+
+
+def test_sequential_ui_finalize_missing_receipts_and_group_authorization(tmp_path):
+    ns,cells=sequential_ui(tmp_path);ns.update(RUN_50_COHORTS=True,SESSION_CAMPAIGN='selected',ALLOW_PARTIAL_EXPORT=True)
+    ns['invoke']=Mock(return_value=dict(summary=dict(processing_status='PARTIAL',dataset_ready=False)))
+    with pytest.raises(AssertionError,match='receipts'):exec(cells['finalize'],ns)
+    assert ns['invoke'].call_args_list==[call('report')]
+    ns['invoke'].reset_mock();exec(cells['group_finalize'],ns);ns['invoke'].assert_not_called()
+    ns['GROUP_FINALIZE']=True
+    with pytest.raises(AssertionError):exec(cells['group_finalize'],ns)
+    ns['MEMBER_SNAPSHOTS']=['one','two','three','four']
+    ns['invoke'].return_value=dict(report='GROUP_FINAL',summary=dict(dataset_ready=False))
+    exec(cells['group_finalize'],ns);assert ns['invoke'].call_args_list==[call('group_finalize')]
+
+
+def test_sequential_ui_rejects_stale_session_configuration(tmp_path):
+    ns,_=sequential_ui(tmp_path)
+    cfg=ns['request_config']();assert cfg['workflow']==flow.SEQUENTIAL_WORKFLOW
+    assert 'campaign' not in cfg
+    ns['SESSION_CAMPAIGN']='verified-path';assert ns['request_config']()['planned_campaign']=='verified-path'
+    assert 'campaign' not in ns['request_config']()
+    ns['STUDENT_ID']='24120260'
+    with pytest.raises(AssertionError,match='identity'):ns['request_config']()
+
+
+@pytest.mark.parametrize('part',['missing','changed-input','old-workflow','renamed'])
+def test_sequential_explicit_stale_campaign_rejected(sequential_config,part):
+    cfg=sequential_config;ctx=flow.context(cfg);root=ctx['root']
+    if part!='missing':
+        root.mkdir(parents=True);definition=copy.deepcopy(ctx['definition'])
+        if part=='changed-input':definition['archives'][0]['sha256']='0'*64
+        elif part=='old-workflow':definition['workflow']=flow.WORKFLOW
+        (root/'definition.json').write_bytes(runner.encoded(definition))
+        if part=='renamed':
+            other=root.with_name('native-renamed');root.rename(other);root=other
+    with pytest.raises(ValueError):flow.operate(dict(cfg,campaign=str(root)),'plan')
+
+
+def test_sequential_native_cache_after_pre_marker_interruption(sequential_config,monkeypatch):
+    cfg=sequential_config;cfg['end_cohort']=1;original=b2.publish
+    def interrupted(path,data):
+        if path.parent.name=='metrics':raise RuntimeError('interrupted before outer completion marker')
+        return original(path,data)
+    monkeypatch.setattr(b2,'publish',interrupted)
+    with pytest.raises(RuntimeError,match='outer completion'):flow.operate(cfg,'run')
+    ctx=flow.context(cfg);root=ctx['root']
+    assert list(root.glob('results/*/*/processed.json')) and not list(root.glob('completed/*.json'))
+    before={p:p.read_bytes() for p in root.glob('results/*/*/native/*/papers/*/result.json')}
+    monkeypatch.setattr(b2,'publish',original)
+    monkeypatch.setattr(runner,'run',Mock(side_effect=AssertionError('use audited native processed cache')))
+    flow.operate(cfg,'resume')
+    assert (root/'completed/0001.json').is_file() and all(p.read_bytes()==v for p,v in before.items())
+
+
+def test_sequential_member_group_native_contract(four_native_members,tmp_path,monkeypatch):
+    # Reuse synthetic 200 tiny archives, not the real 200-cohort corpus.
+    root,_,legacy_configs,_=four_native_members
+    shared=tmp_path/'v3-shared';configs=[];snapshots=[]
+    # Existing fixture restores executor after creation. Keep this offline native check in process.
+    monkeypatch.setattr(runner,'VersionExecutor',lambda seconds:lambda ver,fn,args:fn(*args))
+    for old in legacy_configs:
+        owner=old['student_id'];profile=shared/owner/'profiles'/'v3'
+        flow.freeze(profile,local_development=True,sequential=True)
+        cfg={k:v for k,v in old.items() if k!='campaign'}
+        cfg.update(profile_dir=str(profile),workflow=flow.SEQUENTIAL_WORKFLOW,output_root=str(shared),
+                   shared_output_root=str(shared),scratch_root=str(tmp_path/'v3-scratch'))
+        flow.operate(cfg,'plan');result=flow.operate(cfg,'run');cfg['campaign']=result['campaign']
+        member=flow.operate(cfg,'finalize');snapshots.append(member['member_snapshot']);configs.append(cfg)
+    cfg=dict(configs[0],member_snapshots=snapshots)
+    monkeypatch.setattr(runner,'run',Mock(side_effect=AssertionError('no finalize/re-resume parse')))
+    group=flow.operate(cfg,'group_finalize')
+    assert group['summary']['versions']==200 and not group['summary']['dataset_ready']
+    for member in group['summary']['members']:assert member['summary']['workflow']==flow.SEQUENTIAL_WORKFLOW
+    assert flow.operate(configs[0],'resume')['summary']['versions']==50
+    for name,schema in audit.arrow_schemas().items():assert pq.read_schema(Path(group['report'])/(name+'.parquet'))==schema
+
+
+def test_sequential_plan_identity_cannot_drift_before_fresh_run(sequential_config):
+    cfg=sequential_config;plan=flow.operate(cfg,'plan')
+    with pytest.raises(ValueError,match='verified Plan'):
+        flow.operate(dict(cfg,planned_campaign=plan['campaign']+'-wrong'),'run')
+    assert not Path(plan['campaign']).exists()
+
+
+def test_sequential_ui_streams_progress_and_keeps_full_logs(tmp_path,capsys):
+    import io,types,uuid,sys
+    ns,_=sequential_ui(tmp_path)
+    logs=tmp_path/'logs';logs.mkdir()
+    expected=dict(campaign='exact',summary={'raw_body_success_versions':1})
+    def process(command,**kw):
+        assert command[2:6]==['-X','utf8','-B',str(tmp_path/'helper.py')]
+        kw['stdout'].write(json.dumps(expected));kw['stdout'].flush()
+        class Child:
+            stderr=io.StringIO('publication detail hidden\nCohort 0101: OK\nCohort 0102: SKIPPED (verified)\n')
+            def __enter__(self):return self
+            def __exit__(self,*a):pass
+            def wait(self):return 0
+        return Child()
+    ns.update(CFG=tmp_path/'config.json',LOG_DIR=logs,uuid=uuid,sys=sys,HELPER=tmp_path/'helper.py',RUNTIME=tmp_path,
+              ENV={},subprocess=types.SimpleNamespace(Popen=process,PIPE=-1))
+    assert ns['invoke']('run')==expected
+    output=capsys.readouterr().out
+    assert 'Cohort 0101: OK' in output and 'SKIPPED (verified)' in output
+    assert 'publication detail hidden' not in output and 'raw_body_success_versions' not in output
+    assert 'publication detail hidden' in next(logs.glob('*.stderr.log')).read_text()
+    assert json.loads(next(logs.glob('*.stdout.json')).read_text())==expected
+
+
+def test_sequential_notebook_rejects_published_legacy_helper():
+    import ast,types
+    nb=nbformat.read(Path(flow.__file__).resolve().parents[1]/'notebooks/m2/M2_Colab.ipynb',as_version=4)
+    setup=next(c.source for c in nb.cells if c.id=='setup')
+    gate=next(n for n in ast.parse(setup).body if isinstance(n,ast.Assert) and 'SEQUENTIAL_WORKFLOW' in ast.unparse(n))
+    compiled=compile(ast.Module(body=[gate],type_ignores=[]),'<workflow-version-guard>','exec')
+    with pytest.raises(AssertionError):exec(compiled,dict(export_helper=types.SimpleNamespace()))
+    exec(compiled,dict(export_helper=flow))
