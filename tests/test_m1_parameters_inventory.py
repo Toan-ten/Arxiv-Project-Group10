@@ -1,0 +1,137 @@
+"""Kiểm tra bảng Book và cờ hiệu lực theo chuỗi gọi M1 đã ghim."""
+
+import ast
+import csv
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+OPERATIONS = ROOT / "docs/operations"
+BOOK_COLUMNS = [
+    "name", "location", "default", "notebook_value", "unit", "group",
+    "basis", "evidence_status", "experiment", "note",
+]
+
+
+def read_csv(name):
+    with (OPERATIONS / name).open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        return reader.fieldnames, list(reader)
+
+
+def source(path):
+    return ast.parse((ROOT / path).read_text(encoding="utf-8"))
+
+
+def function(tree, name):
+    return next(node for node in ast.walk(tree)
+                if isinstance(node, ast.FunctionDef) and node.name == name)
+
+
+def attribute_calls(tree, name):
+    return [node for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute) and node.func.attr == name]
+
+
+def test_book_is_exact_key_projection_with_valid_provenance():
+    columns, rows = read_csv("m1_parameters.csv")
+    book_columns, book = read_csv("m1_parameters_key.csv")
+    assert columns == BOOK_COLUMNS + ["in_final_flow", "key_parameter"]
+    assert book_columns == BOOK_COLUMNS
+    assert len({row["name"] for row in rows}) == len(rows)
+    assert 20 <= len(book) <= 30
+    assert book == [
+        {column: row[column] for column in BOOK_COLUMNS}
+        for row in rows if row["key_parameter"] == "yes"
+    ]
+    for row in rows:
+        assert row["group"] in {"A", "B", "C", "P", "N"}
+        assert row["in_final_flow"] in {"yes", "no"}
+        assert row["key_parameter"] in {"yes", "no"}
+        path, line = row["location"].rsplit(":", 1)
+        assert 0 < int(line) <= len((ROOT / path).read_text().splitlines())
+        if row["group"] == "N":
+            assert row["in_final_flow"] == row["key_parameter"] == "no"
+            assert "Không cần thực nghiệm" in row["experiment"]
+        if row["group"] == "C":
+            assert row["in_final_flow"] == row["key_parameter"] == "yes"
+            assert not row["experiment"] or row["experiment"] in {"E2", "E4", "E5"}
+    assert 0 < sum(row["group"] == "C" for row in rows) <= 12
+
+
+def test_markdown_main_table_has_only_book_rows_and_matches_values():
+    _, book = read_csv("m1_parameters_key.csv")
+    text = (OPERATIONS / "m1_parameters.md").read_text(encoding="utf-8")
+    table = text.split("## Bảng tham số chính dùng cho Book\n", 1)[1]
+    table = table.split("## Phụ lục", 1)[0]
+    lines = [line for line in table.splitlines() if line.startswith("| ")][2:]
+    assert len(lines) == len(book)
+    for line, row in zip(lines, book, strict=True):
+        cells = [row[column].replace("|", "\\|").replace("\n", "<br>")
+                 for column in BOOK_COLUMNS]
+        path, number = row["location"].rsplit(":", 1)
+        cells[1] = f"[{row['location']}](../../{path}#L{number})"
+        assert line == "| " + " | ".join(cells) + " |"
+
+
+def test_rate_limiter_inventory_distinguishes_keyed_scope_from_defaults():
+    _, rows = read_csv("m1_parameters.csv")
+    inventory = {row["name"]: row for row in rows}
+    semantic = source("src/semantic_scholar.py")
+    limiter = next(node for node in semantic.body
+                   if isinstance(node, ast.ClassDef) and node.name == "RateLimiter")
+    init = function(limiter, "__init__")
+    defaults = dict(zip(
+        [arg.arg for arg in init.args.args][-len(init.args.defaults):],
+        init.args.defaults, strict=True,
+    ))
+    for field in ("window_seconds", "max_requests_per_window"):
+        row = inventory[f"semantic_scholar.RateLimiter.__init__.{field}"]
+        assert row["group"] == "A" and row["in_final_flow"] == "no"
+        assert float(row["default"]) == ast.literal_eval(defaults[field])
+    phase = source("src/m1_phase_modules/s2_phase.py")
+    scope = function(phase, "_s2_request_scope")
+    call, = attribute_calls(scope, "RateLimiter")
+    window, = [kw.value for kw in call.keywords if kw.arg == "max_requests_per_window"]
+    assert ast.literal_eval(window) is None
+    row = inventory["s2_phase._s2_request_scope.max_requests_per_window"]
+    assert row["group"] == "A" and row["in_final_flow"] == "yes"
+    assert row["notebook_value"] == "None" and row["key_parameter"] == "yes"
+    run = function(phase, "run_m1_s2_member")
+    assert any(isinstance(node, ast.Call)
+               and isinstance(node.func, ast.Name)
+               and node.func.id == "_required_m1_secret"
+               and any(isinstance(arg, ast.Constant)
+                       and arg.value == "SEMANTIC_SCHOLAR_API_KEY" for arg in node.args)
+               for node in ast.walk(run))
+
+
+def test_effective_sampler_and_metadata_branch_are_not_marked_unused():
+    _, rows = read_csv("m1_parameters.csv")
+    inventory = {row["name"]: row for row in rows}
+    runner = function(source("src/benchmark_runner.py"), "run_benchmark")
+    calls = attribute_calls(runner, "benchmark_pipeline")
+    assert len(calls) == 1
+    for field in ("sample_interval", "disk_interval"):
+        assert field in {keyword.arg for keyword in calls[0].keywords}
+        row = inventory[f"benchmark.benchmark_pipeline.{field}"]
+        assert row["in_final_flow"] == "yes" and row["group"] == "P"
+    assert inventory["legacy.benchmark.join_timeout"]["in_final_flow"] == "no"
+    phase = source("src/m1_phase_modules/s2_phase.py")
+    metadata = function(phase, "_fetch_s2_metadata_batch")
+    call, = attribute_calls(metadata, "fetch_metadata")
+    batch, = [kw.value for kw in call.keywords if kw.arg == "batch_size"]
+    assert isinstance(batch, ast.Name) and batch.id == "S2_METADATA_BATCH_SIZE"
+    cohort = function(phase, "_process_s2_cohort")
+    batch_branch = next(node for node in ast.walk(cohort)
+                        if isinstance(node, ast.If)
+                        and ast.unparse(node.test) == "strategy == 'batch_m1'"
+                        and any(isinstance(child, ast.Name)
+                                and child.id == "_fetch_s2_metadata_batch"
+                                for child in ast.walk(node)))
+    assert batch_branch is not None
+    assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+               and node.func.id == "fetch" for node in ast.walk(cohort))
+    row = inventory["s2_phase.S2_METADATA_BATCH_SIZE"]
+    assert row["group"] == "C" and row["in_final_flow"] == "yes"
