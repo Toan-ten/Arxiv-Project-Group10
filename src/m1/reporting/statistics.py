@@ -16,14 +16,8 @@ import subprocess
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from src.id_ranges import ConfigError, arxiv_id_to_folder_key
-from src.storage import (
-    CONTRACT_VERSION,
-    CorpusStorage,
-    IntegrityError,
-    SOURCE_ERRORS,
-    StorageError,
-    TERMINAL,
-)
+from src.m1.storage.contract import CONTRACT_VERSION, IntegrityError, SOURCE_ERRORS, StorageError, TERMINAL
+from src.storage import CorpusStorage
 from src.storage_integrity import (
     IntegrityCode,
     IntegrityViolation,

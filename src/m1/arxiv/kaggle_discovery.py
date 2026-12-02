@@ -5,7 +5,7 @@ import email.utils
 import re
 from typing import Optional
 
-from src.storage import _valid_date
+from src.m1.storage.contract import _valid_date
 
 
 def _parse_iso_date(date_str: Optional[str]) -> Optional[str]:

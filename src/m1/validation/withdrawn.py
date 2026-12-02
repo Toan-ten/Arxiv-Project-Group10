@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from src.storage import IntegrityError, TERMINAL, _version
+from src.m1.storage.contract import IntegrityError, TERMINAL, _version
 
 
 def reconcile_withdrawn_version_evidence(

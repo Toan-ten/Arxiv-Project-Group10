@@ -14,7 +14,7 @@ from src.id_ranges import ConfigError, arxiv_id_to_folder_key
 from src.m1.storage.safe_io import _inspect_path
 from src.m1.validation.models import IntegrityCode, IntegrityViolation, PaperIntegrityResult
 from src.m1.validation.version import audit_version_integrity
-from src.storage import IntegrityError, StorageError, TERMINAL
+from src.m1.storage.contract import IntegrityError, StorageError, TERMINAL
 
 
 def audit_paper_integrity(

@@ -8,7 +8,7 @@ from typing import Any, Dict, List
 
 from src.m1.storage.safe_io import SHA256_HEX_RE, _inspect_path, _open_and_hash_source_file
 from src.m1.validation.models import IntegrityCode, IntegrityViolation
-from src.storage import StorageError, VERSION_STATES, _version
+from src.m1.storage.contract import StorageError, VERSION_STATES, _version
 
 
 def audit_version_integrity(

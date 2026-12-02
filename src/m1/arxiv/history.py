@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 
 from src import arxiv_client, s2_integration
 from src.arxiv_discovery import ID_PATTERN, _entry_id
-from src.storage import StorageError, TERMINAL
+from src.m1.storage.contract import StorageError, TERMINAL
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 MAX_XML_BYTES = 2 * 1024 * 1024
@@ -191,7 +191,7 @@ def _cached(metadata):
     dates = _verified_dates(metadata, history.get("snapshot"))
     def same_date(left, right):
         if isinstance(left, str) and len(left) == 10 or isinstance(right, str) and len(right) == 10:
-            from src.kaggle_candidates import _calendar_day_utc
+            from src.m1.arxiv.dates import _calendar_day_utc
             return _calendar_day_utc(left) == _calendar_day_utc(right)
         return _instant(left) == _instant(right)
 

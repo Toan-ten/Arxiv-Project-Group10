@@ -8,7 +8,7 @@ import json
 from datetime import datetime, timezone
 
 from src import semantic_scholar as s2
-from src.storage import StorageError
+from src.m1.storage.contract import StorageError
 
 
 def configuration(value):

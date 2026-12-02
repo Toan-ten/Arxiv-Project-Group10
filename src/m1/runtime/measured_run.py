@@ -17,7 +17,8 @@ from uuid import uuid4
 
 from src import arxiv_client, batch, benchmark, pipeline, s2_integration, http_metrics
 from src.benchmark_metrics import sampling_config, timing_summary
-from src.storage import CorpusStorage, StorageError, TERMINAL, DISCOVERY_STATES, SOURCE_ERRORS, _atomic_json
+from src.m1.storage.contract import StorageError, TERMINAL, DISCOVERY_STATES, SOURCE_ERRORS, _atomic_json
+from src.storage import CorpusStorage
 
 
 class BenchmarkError(ValueError):

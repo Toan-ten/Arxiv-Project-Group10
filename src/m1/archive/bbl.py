@@ -10,7 +10,8 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from src.storage import _atomic_json, arxiv_id_to_folder_key
+from src.m1.storage.contract import _atomic_json
+from src.id_ranges import arxiv_id_to_folder_key
 
 
 _ENTRY = re.compile(r"\\entry\b")
