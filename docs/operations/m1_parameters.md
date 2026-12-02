@@ -302,7 +302,7 @@ Cờ hiệu lực và toàn bộ vị trí phụ nằm trong [CSV đầy đủ](
 | source.MAX_MEMBERS | [src/m1/arxiv/source.py:22](../../src/m1/arxiv/source.py#L22) | 10000 | 10000 | member/archive | B | src/m1/arxiv/source.py:78; E5 source_files_lower_bound | E5 chỉ có cận dưới số file; chưa có bằng chứng số member gồm directory | E5 | TAR/ZIP tính directory; validation chưa có archive_members. |
 | source.KEPT_SUFFIXES | [src/m1/arxiv/source.py:23](../../src/m1/arxiv/source.py#L23) | .tex .bib .bbl | .tex .bib .bbl rồi chính sách BBL | đuôi tệp | B | request/crawling.md; src/m1/archive/bbl.py:331 | E5 có kept_bytes và số file; chưa chứng minh danh sách suffix là tối ưu |  | BBL đủ bằng chứng được tách artifact, không mất nguồn. |
 | source.path_length | [src/m1/arxiv/source.py:52](../../src/m1/arxiv/source.py#L52) | 4096 | 4096 | ký tự/path | B | src/m1/arxiv/source.py:52 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | Chưa có phân phối tên trong E5. |
-| batch.run_batch.discovery_batch_size | [src/batch.py:218](../../src/batch.py#L218) | 1 | 20 | ID/request | C | src/batch.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | Đại diện lô Atom 20 ID; arxiv_phase.py:541–551 → runner → benchmark_runner → batch → pipeline. API nền mặc định 1 bị ghi đè; cap 20 ở arxiv.batch_ids_cap. Fallback single vẫn chạy khi cần. |
+| batch.run_batch.discovery_batch_size | [src/m1/runtime/batch.py:218](../../src/m1/runtime/batch.py#L218) | 1 | 20 | ID/request | C | src/m1/runtime/batch.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | Đại diện lô Atom 20 ID; arxiv_phase.py:541–551 → runner → benchmark_runner → batch → pipeline. API nền mặc định 1 bị ghi đè; cap 20 ở arxiv.batch_ids_cap. Fallback single vẫn chạy khi cần. |
 | bbl.MAX_CONVERSION_BYTES | [src/m1/archive/bbl.py:23](../../src/m1/archive/bbl.py#L23) | 20971520 | 20971520 | byte/BBL | B | src/m1/archive/bbl.py:23 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | E5 chưa ghi size BBL riêng; quá cap giữ nguồn và lý do. |
 | fast.COHORT_SIZE | [src/m1/runtime/cohort.py:10](../../src/m1/runtime/cohort.py#L10) | 100 | 100 | vị trí ID/cohort | C | src/m1_phase_modules/arxiv_phase.py:546 | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | 50 cohort/thành viên theo dải 5000 vị trí; không phải 100 request. Cohort 100 vị trí ID theo phân công; 50 cohort/thành viên khi COHORT_LIMIT=None. |
 | fast_production.FastProductionRunner.__init__.timeout | [src/m1/runtime/cohort_runner.py:38](../../src/m1/runtime/cohort_runner.py#L38) | 30.0 | 30.0 | giây | C | src/fast_production.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E | E4 | Timeout arXiv 30 s/request được truyền xuyên runner → benchmark → batch → pipeline → client/source/history/Range. S2_DEFAULTS.timeout cũng 30 s/request, áp cho enrichment/metadata/fallback; các dòng ở P giữ vị trí thực thi. Không phải deadline toàn bài/phiên. |
@@ -319,7 +319,7 @@ Cờ hiệu lực và toàn bộ vị trí phụ nằm trong [CSV đầy đủ](
 | s2.identity_title_min_length | [src/m1/s2/client.py:326](../../src/m1/s2/client.py#L326) | 10 | 10 | ký tự khóa tiêu đề | B | src/m1/s2/client.py:326,384 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | Alias cần tiêu đề chuẩn hóa bằng nhau và ít nhất 1 họ chung; chưa hiệu chuẩn ngưỡng bằng E5. |
 | s2.IDENTITY_CONFLICT_MAX_SIMILARITY | [src/m1/s2/client.py:346](../../src/m1/s2/client.py#L346) | 0.5 | 0.5 | SequenceMatcher ratio | B | src/m1/s2/client.py:383–385 | Guard có trong code; E5 chưa chứng minh ngưỡng này |  | So ratio đã round 4 chữ số; <0.5 là foreign; các ID khác còn lại vẫn other/not_found. |
 | s2.batch_maximum | [src/m1/s2/client.py:626](../../src/m1/s2/client.py#L626) | 500 | batch 100 nằm dưới cap 500 | ID/request | A | BRIEF_D.md mục 3; docs/guides/semantic_scholar.md:82 | Quy tắc bên ngoài được nêu trong đề/brief; đối chiếu code, không đo tối ưu | E2 | s2_batch.py:82 có cùng cap, không bắt buộc dùng 500. |
-| session_evidence.SessionBudget.__init__.seconds | [src/session_evidence.py:25](../../src/session_evidence.py#L25) | 10 * 60 * 60 | 10 * 60 * 60 | giây | C | src/session_evidence.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | 10 giờ = 36000 s; ngân sách mềm, kiểm giữa bài/cohort; tính cả retry/delay theo Q&A 13. Ngân sách mềm 36.000 s cho từng pha arXiv/S2/validation; kiểm giữa bài/cohort, tính cả retry/delay. Không thử giảm scope để báo runtime tốt hơn; Normalization không có budget riêng 10 giờ. |
+| session_evidence.SessionBudget.__init__.seconds | [src/m1/runtime/sessions.py:25](../../src/m1/runtime/sessions.py#L25) | 10 * 60 * 60 | 10 * 60 * 60 | giây | C | src/m1/runtime/sessions.py: định nghĩa và chuỗi gọi notebook | Giá trị có hiệu lực đã đối chiếu code/notebook; chưa chứng minh tối ưu, chờ JOB E |  | 10 giờ = 36000 s; ngân sách mềm, kiểm giữa bài/cohort; tính cả retry/delay theo Q&A 13. Ngân sách mềm 36.000 s cho từng pha arXiv/S2/validation; kiểm giữa bài/cohort, tính cả retry/delay. Không thử giảm scope để báo runtime tốt hơn; Normalization không có budget riêng 10 giờ. |
 
 ## Phụ lục — kiểm kê đầy đủ
 
@@ -353,14 +353,14 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/arxiv_history.py` | `eed8cce64054605810da68077e07c612d5badebb6842b8f2861f2433d8a9fcba` |
 | `src/arxiv_source.py` | `73e968a51658e196d3a2aca739373a751febc64fa5b41daa93f9ad93d2911c2e` |
 | `src/arxiv_version_page.py` | `002dda29212c02fabd6b7d49e5a60f566f55459617e142b39cb077e612cd75b9` |
-| `src/batch.py` | `269bffd70d32a82205cd8b9f3945606a55af86fa0097d2798027c813479c32aa` |
+| `src/batch.py` | `12da9ad1092f0eb4183fffd232a622ee727144044b887f36e6268eacdb4d68da` |
 | `src/bbl_handling.py` | `176858067328a619e91d589937197e42d4fb2d65c57b07c2aeca4dbbdc63068d` |
-| `src/benchmark.py` | `1c09f9fe0309a6b53cab103638dced4344682e1a4ca901814c77127dd3f22d35` |
-| `src/benchmark_metrics.py` | `021c258f9d0370a760801d4417f752ab69d0dd433e6d8acbc6e9e5eece44e3df` |
+| `src/benchmark.py` | `33ed38538a0404ed8d7f1713effcae26bb449e4ab0bb83a16d0f7732f82e1b6d` |
+| `src/benchmark_metrics.py` | `5a0780ac127e2b42cda65bf1dedd15bddc477f2b565de4b2f2bd9049b1ee25e5` |
 | `src/benchmark_runner.py` | `5440ab781905ebf220f8aa0d6345c82cf132dff2b9be82aff6b0302aa4dd22bf` |
 | `src/export.py` | `1c35914656096f0d0e9a43b97544a367be3c9e56a803e8d643ffa6b267179c8e` |
 | `src/fast_production.py` | `d68c96059389261988f73a277cfbbf61edc01d4842a1e08a5e1d89cf34b5c79b` |
-| `src/http_metrics.py` | `0abcfbcdd390d015066a9a057e7b833957b38d1d8ac264a39eb59b28001625cb` |
+| `src/http_metrics.py` | `d1350936fa2020210f35c6113b2e402e383ae2985332398dfeb96eabdf51c922` |
 | `src/id_ranges.py` | `15735bfda15da9c04d20085b5adc651cc214ea3b9f452737c4192a3c411104e6` |
 | `src/kaggle_candidates.py` | `39a6b620887c0a5cf337b7addb9d6491166c82e847ea2b4501d70cb2dbac0088` |
 | `src/kaggle_discovery.py` | `2f3628146e6115bed1efcf7bb904eb4e78142b5e2d1353fc2eb1f5eec7523deb` |
@@ -387,10 +387,16 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/reporting/render.py` | `5c35df4f7cd0f3b08f12a17176fa9aacd0aeb220efbbf1b396f48025eb21ce1b` |
 | `src/m1/reporting/statistics.py` | `5c3f0faecf06c21df2cbf168148911018a733c01e828b76fa28b427fd57c0e9f` |
 | `src/m1/runtime/__init__.py` | `7bdb5dd486122aef20e812de18b6adbdc42b51f1c6b234b52ddb346ffa412033` |
+| `src/m1/runtime/batch.py` | `269bffd70d32a82205cd8b9f3945606a55af86fa0097d2798027c813479c32aa` |
+| `src/m1/runtime/benchmark.py` | `638a9f3e261fdfde663c1cd803f8b3dd24c3ab9109c9349d1dd640abe3cdf383` |
 | `src/m1/runtime/cohort.py` | `458add7b4dbb7cf1c2947c392d7c3b6cbe98d815c6d52c0692b15cedd5b90a5f` |
 | `src/m1/runtime/cohort_runner.py` | `c4540710ac9de1e63b6a27825d80a7de7c06b68bc4def1efa8bed27f4e0f1c79` |
+| `src/m1/runtime/http_metrics.py` | `0abcfbcdd390d015066a9a057e7b833957b38d1d8ac264a39eb59b28001625cb` |
 | `src/m1/runtime/measured_run.py` | `1fd3f8eca5594db713dc1955b03b606a4c231b54f1fb1a569d811fffa9783920` |
+| `src/m1/runtime/paper_pipeline.py` | `e197eab3b4b70da5992aa9ea41508c9cb8877c2fb4bebdbf5cdae430a2d08139` |
 | `src/m1/runtime/progress.py` | `4d088bcd62e275004b73e862a47bddb44f7154c7f1fac34331c5f0209728a545` |
+| `src/m1/runtime/resources.py` | `021c258f9d0370a760801d4417f752ab69d0dd433e6d8acbc6e9e5eece44e3df` |
+| `src/m1/runtime/sessions.py` | `cc48f0823321c4ab65635ed339042b2ed6805ee25855b734faa28de82abff10b` |
 | `src/m1/s2/__init__.py` | `76f860ae03c2b9fca97f1704e2415aa92d46255282adf0cfcb845d04c26ec104` |
 | `src/m1/s2/batch.py` | `8bb57f47d3ea3c45de535ec982a3c578c3adb546bcdc9b79efdc50768c9196b4` |
 | `src/m1/s2/client.py` | `edf3862fd3994a577c51d04db91df946d34847da5dcf25d61f5c3d1bd48c029b` |
@@ -425,14 +431,14 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1_tables.py` | `e30b0d549d4dfd1a06c61ca9ce227f3008f2a999fcda660061c4f3ee7acc7fc9` |
 | `src/m1_workflow.py` | `e77c385294f208a6564e81890cd03076fd291afef27ae94cc4f050637ac4cc23` |
 | `src/pilots.py` | `343459df194c2785ee6b24b56969b5a43bbae0a5bd49fc5029822ebdc97acdbb` |
-| `src/pipeline.py` | `e197eab3b4b70da5992aa9ea41508c9cb8877c2fb4bebdbf5cdae430a2d08139` |
+| `src/pipeline.py` | `5120a514e8959680269407167b7086c565d717d12c805bf9ef83c13267a349a5` |
 | `src/reference_dates.py` | `f30e838a6d2c719317604a39c6fa2c068bba86122d3ea8f5e9b74561fdc8af79` |
 | `src/reporting.py` | `68fbdb5270ffdcef3d8c4a2d319039db713228b0054ffe80b84544288402466f` |
 | `src/s2_batch.py` | `4c61c97ef3cd827f892bfed6d1e8e4aa1d1940a65fb91373fb27601aa6165e38` |
 | `src/s2_integration.py` | `ed981fc07508f1ee9e0675904632a144de2a8b86f613e454f44ab855820256e6` |
 | `src/s2_quality.py` | `ae9e6c111a81dc3983d9da5b7132bb0edd9e611286c85db6095256cf94d4f030` |
 | `src/semantic_scholar.py` | `70745a81750645af5f127ea1f3b3bc28b739bbc1f0606ab46c879cd7b1798622` |
-| `src/session_evidence.py` | `cc48f0823321c4ab65635ed339042b2ed6805ee25855b734faa28de82abff10b` |
+| `src/session_evidence.py` | `1456a6ff84bf54db25a790b052aa1e0813b9fda8201039df440e9a4e95d08f5b` |
 | `src/storage.py` | `953aa8cb0e651c241c2d4c11193d834f8e8e30853892692b247a02afc2c2a9c1` |
 | `src/storage_integrity.py` | `26bea98489f35827836185fb513c14a5d9b13f282a6da9011b1de49c233a54d2` |
 | `src/withdrawal_classifier.py` | `1525f41b9dc79ffe0d09eaaef9a8d6b321ae91a95249add72d3db008b7d46ad7` |
