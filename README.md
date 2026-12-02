@@ -81,7 +81,7 @@ Xem [hướng dẫn vận hành Colab](docs/guides/colab.md), [quy trình M1](do
 
 M2 đọc mã nguồn từ kho M1, xác định đường biên dịch, dựng cấu trúc nội dung và hợp nhất tài liệu tham khảo theo bài. Cài `requirements-m2.txt` rồi chạy `python -m scripts.run_m2 --corpus <thu-muc-M1> --output <thu-muc-ket-qua>`; xem [hướng dẫn M2](docs/m2.md) để biết điều kiện đầu vào và trạng thái xử lý.
 
-Để kiểm tra và chuyển các archive `.bbl` riêng, chạy `python -m scripts.run_m2_bbl` với `--input` và `--output`. Công cụ này dùng cùng bộ đọc tài liệu tham khảo với M2, ghi BibTeX theo tệp và chỉ hợp nhất khi nguồn của từng phiên bản xác định. Cú pháp đầy đủ và cách đọc bằng chứng nằm trong [hướng dẫn chuyển BBL](docs/m2_bbl_pipeline.md).
+Để kiểm tra và chuyển `.bbl` Nhóm A theo cohort, chạy `python -m scripts.run_m2_bbl` với `--source` và `--output`. Công cụ này dùng chung bộ đọc tài liệu tham khảo của `src/m2/bbl_*.py` và xuất bảng Parquet cùng `bbl_conversion_notes.csv`. Chi tiết kiến trúc, cổng precision và cách chạy nằm trong [hướng dẫn BBL → BibTeX](docs/m2_bbl.md).
 
 ## Đóng góp và giấy phép
 

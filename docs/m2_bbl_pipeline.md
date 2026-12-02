@@ -1,5 +1,7 @@
 # Chuyển tài liệu tham khảo BBL sang BibTeX
 
+> Compatibility trong integration B2 + BBL: trang này giữ mô tả/API legacy để đối chiếu với frozen B2. CLI `scripts.run_m2_bbl` hiện dùng `--source MSSV=DIR` và cohort QA; ví dụ `--input` bên dưới là cú pháp lịch sử, không phải lệnh hiện hành. Xem `m2_bbl.md` cho converter mới. Không gọi output legacy là đã đạt precision policy của converter mới.
+
 Pipeline này đọc tệp `.bbl` trong các archive `source_bbl` của M1, ghi BibTeX theo từng tệp và hợp nhất theo bài báo khi nguồn không mơ hồ. Bộ đọc không thực thi TeX và không tra cứu siêu dữ liệu bên ngoài.
 
 ## Chạy pipeline

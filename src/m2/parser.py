@@ -8,8 +8,10 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
 
-from .bibliography import parse_bbl, parse_bibitems, parse_bibtex, unify, _top_level_bibitems, _bbl_comments, _bbl_format
+from .bibliography import parse_bibtex, unify, _top_level_bibitems, _bbl_comments, _bbl_format
 from .latex import Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, sentences, skip_space, splice_tokens, strip_math_padding, literal_proof_redefinition, literal_abstract_redefinition, literal_abstract_alias_projection
+from .bbl_thebibliography import parse_bbl, parse_bibitems
+from .bbl_group_a import prepare_version, _read_bbl_entries, _collect_bbl_key_aliases, _tex_refsection_evidence
 
 
 _CITATION_RE = re.compile(r"(?:[cC]ite[a-zA-Z]*|[tT]extcite|[pP]arencite|[aA]utocite|onlinecite)")
@@ -89,8 +91,6 @@ KERNEL_COUNTER_MARKERS = {
     "theparagraph", "thesubparagraph", "thepage", "theequation", "thefigure",
     "thetable", "thefootnote", "theenumi", "theenumii", "theenumiii", "theenumiv",
 }
-
-
 
 
 def literal_layout_glue(value):
@@ -231,6 +231,7 @@ def layout_column_spec(spec, argc, gatherer):
             raise ParseError("Unsupported custom column type syntax near " + spec[pos:pos+60])
     if not columns:
         raise ParseError("Custom column type has no alignment column")
+
 
 
 
@@ -412,8 +413,10 @@ def bibliography_citation_probe(body, gatherer):
 
 def bibliography(gatherer, body):
     entries = []
+    gatherer.inline_bibliography = False
     pattern = re.compile(r"\\begin\s*\{thebibliography\}")
     while (match := pattern.search(mask_literals(body))):
+        gatherer.inline_bibliography = True
         start = match.end()
         _, start = group(body, start)  # widest label argument
         raw, end = environment(body, start, "thebibliography")
@@ -444,9 +447,9 @@ def bibliography(gatherer, body):
             raw = "".join(rewritten)
         raw = bibliography_groups(raw, gatherer)
         if re.search(r"\\(?:if[a-zA-Z]*|expandafter|else|fi)\b", raw):
-            entries.extend(parse_bbl(r"\begin{thebibliography}{99}" + raw + r"\end{thebibliography}"))
+            entries.extend(parse_bbl(r"\begin{thebibliography}{99}" + raw + r"\end{thebibliography}", enriched=True))
         else:
-            entries.extend(parse_bibitems(raw))
+            entries.extend(parse_bibitems(raw, enriched=True))
         body = body[:match.start()] + "\n" + body[end:]
     if ("natbib" in gatherer.packages or (gatherer.document_class or "").startswith("revtex")
             or gatherer.document_class == "aa"):
@@ -532,13 +535,10 @@ def bibliography(gatherer, body):
         gatherer.fallback_bbl()
     for path in gatherer.bbl_files:
         try:
-            rendered = parse_bbl(bbl_item_group_projection(
-                gatherer.read(path, comments=False), gatherer), enriched=True)
-            scopes = {entry.get("biblatex_metadata", {}).get("refsection_id")
-                      for entry in rendered if entry["provider"] == "biblatex_bbl"}
-            if any(scope not in {None, "0"} for scope in scopes):
-                raise ParseError("BibLaTeX refsections require source-scoped citation mapping; "
-                                 "cannot merge into the M2 publication bibliography")
+            evidence = _tex_refsection_evidence(gatherer.root, gatherer, body=body)
+            rendered = _read_bbl_entries(path, gatherer, use_projection=True,
+                allow_missing_global=evidence["has_evidence"],
+                allow_conflicting_refsections=False, aid=gatherer.arxiv_id or "")
         except ParseError as exc:
             raise ParseError(f"{gatherer.source_label(path)}: {exc}") from exc
         relative = gatherer.source_label(path)
@@ -561,14 +561,16 @@ def bibliography(gatherer, body):
             previous = by_key.setdefault(entry["key"], entry)
             if (previous["entry_type"], previous["fields"]) != (entry["entry_type"], entry["fields"]):
                 raise ParseError("Conflicting multibib key requires source-scoped mapping: " + entry["key"])
+    gatherer.bbl_key_aliases = _collect_bbl_key_aliases(entries)
+    cited_targets = {gatherer.bbl_key_aliases.get(key, key) for key in citations}
     controls = {entry["key"] for entry in entries if entry["entry_type"].lower()=="ieeetranbstctl"}
     gatherer.bst_control_keys = controls
     # Giữ ứng viên đã đọc từ đúng version đến khi biết citation thực sự được
     # gọi sau macro expansion; không xuất các entry chỉ có trong macro chưa dùng.
     gatherer.bibliography_candidates = [e for e in entries if e["key"] not in controls]
     # Manually rendered bibitems are included even without a \cite invocation.
-    entries = [e for e in entries if e["entry_type"].lower()!="ieeetranbstctl" and (e["provider"].startswith("bibitem") or "*" in citations or e["key"] in citations)]
-    missing = sorted(set(citations) - {"*"} - {e["key"] for e in entries})
+    entries = [e for e in entries if e["entry_type"].lower()!="ieeetranbstctl" and (e["provider"].startswith("bibitem") or e["provider"] == "harvard_bbl" or "*" in citations or e["key"] in cited_targets)]
+    missing = sorted(cited_targets - {"*"} - {e["key"] for e in entries})
     return body, entries, missing
 
 
@@ -1985,7 +1987,8 @@ class Tree:
                     encoding,cursor=group(raw,0);family,cursor=group(raw,cursor)
                     if encoding!="UTF8" or not re.fullmatch(r"[A-Za-z0-9_-]+",family):
                         raise ParseError("Unsupported CJK encoding/font")
-                    if any(not enc.startswith("utf-8") for enc in self.gatherer.encoding.values()):
+                    if any(not enc.startswith("utf-8") for fname, enc in self.gatherer.encoding.items()
+                           if not fname.lower().endswith(".bbl")):
                         raise ParseError("CJK UTF8 requires verified UTF-8 source")
                     self.layout_metadata.append(dict(environment=env,encoding=encoding,family=family))
                     text=splice_tokens(text,pos,raw[cursor:],end)
@@ -4373,112 +4376,71 @@ def error_origin(message, gatherer):
     return "undeclared"
 
 
-def _prepare_version(aid, version, path):
-    ready = valid = False
-    body, entries = None, []
-    record = dict(version=version, status="parse_error", root=None, included_files=[],
-                  bibliography_status=None, error=None)
-    gatherer = None
-    try:
-        gatherer = Gatherer(path, arxiv_id=aid, version=version)
-        root, body = gatherer.gather()
-        record.update(root=root, included_files=gatherer.visited)
-        body, entries, missing = bibliography(gatherer, body)
-        record.update(root=root, included_files=gatherer.visited,
-                      encodings=gatherer.encoding, bibliography_files=[gatherer.source_label(p) for p in (*gatherer.bib_files, *gatherer.bbl_files)],
-                      bibliography_status=("bibtex+bbl" if gatherer.bib_files and gatherer.bbl_files else
-                                           "bbl" if gatherer.bbl_files else
-                                           "bibtex" if gatherer.bib_files else "bibitem" if entries else "missing"),
-                      missing_citation_keys=missing, bibliography_evidence=entries)
-        if gatherer.biblatex_rendering:
-            record["bibliography_rendering_declarations"] = gatherer.biblatex_rendering
-        if missing:
-            raise ParseError("Cited bibliography entries unavailable: " + ", ".join(missing[:12]))
-        ready = True
-    except (ParseError, OSError, UnicodeError) as exc:
-        record["error"] = str(exc)
-        record["error_origin"] = error_origin(str(exc), gatherer)
-    finally:
-        if gatherer is not None and gatherer.root_selection:
-            record["root_selection"] = gatherer.root_selection
-        if gatherer is not None and gatherer.bbl_evidence:
-            record["bbl_sources"] = gatherer.bbl_evidence
-        if gatherer is not None and gatherer.missing_bib_resources:
-            record["unavailable_bib_resources"] = gatherer.missing_bib_resources
-    if ready:
-        try:
-            tree = Tree(aid, version, gatherer, {})
-            tree.parse(body)
-            # Macro expansion can reveal citations absent from the literal body.
-            # Never certify a tree whose cited keys lack bibliography evidence.
-            validate_multibib_citations(gatherer, tree.nodes)
-            expanded_citations = {key for node in tree.nodes for key in citation_keys(node["content"])}
-            used = expanded_citations - {"*"}
-            # An unused entry cannot make a missing string library mandatory.
-            # Macro expansion may nevertheless expose that entry (or a wildcard)
-            # later: retain the resource guard at the final source-key boundary.
-            if gatherer.missing_bib_resources and not gatherer.bbl_files:
-                required = used.intersection(gatherer.bibliography_unresolved_keys)
-                if required or "*" in expanded_citations:
-                    raise ParseError(gatherer.missing_bib_resources[0]["error"] +
-                                     "; bibliography resource required after citation expansion: " +
-                                     ", ".join(sorted(required) if required else ["*"]))
-            retained_keys = {entry["key"] for entry in entries}
-            entries.extend(entry for entry in gatherer.bibliography_candidates
-                           if (entry["key"] in used or "*" in expanded_citations)
-                           and entry["key"] not in retained_keys)
-            unavailable = sorted(used - {entry["key"] for entry in entries})
-            if unavailable:
-                raise ParseError("Cited bibliography entries unavailable after expansion: " + ", ".join(unavailable[:12]))
-            unify(aid, {version: entries})  # Reject an ambiguous key in this version only.
-            valid = True
-        except ParseError as exc:
-            record["error"] = str(exc)
-            record["error_origin"] = error_origin(str(exc), gatherer)
-    return gatherer, body, entries, record, valid
-
-
 def _render_version(aid, version, gatherer, body, aliases):
     tree = Tree(aid, version, gatherer, aliases)
     tree.parse(body)
     return tree.nodes, tree.edges, tree.warnings, tree.layout_metadata
 
 
-def parse_versions(aid, sources, *, version_executor=None):
+def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, artifact_root=None):
     """Keep cross-version bibliography union; optionally bound each version's work."""
-    prepared, records, good = {}, [], {}
+    prepared, records, good, recovered = {}, [], {}, {}
     def execute(version, function, arguments):
         return (function(*arguments) if version_executor is None else
                 version_executor(version, function, arguments))
     # Caller selection order must not alter union rows, IDs or checkpoint bytes.
     for version, path in sorted(sources, key=lambda item: item[0]):
+        args = (aid, version, path, bbl_fallback, artifact_root)
         try:
             gatherer, body, entries, record, valid = execute(
-                version, _prepare_version, (aid, version, path))
+                version, _prepare_version, args)
         except TimeoutError:
             record = dict(version=version, status="parse_error", root=None,
                           included_files=[], bibliography_status=None,
                           error="Parse timeout; retryable on resume", error_origin="timeout", retryable=True)
             valid = False
         records.append(record)
-        if valid:
+        if valid or record["status"] in {"bibliography_only", "bbl_fallback"}:
             prepared[version] = (gatherer, body, entries, record)
-            good[version] = entries
-    # A failed rendering must not alter the keys of a successful version.
+            (good if valid else recovered)[version] = entries
+    # Success đi trước để bibliography được cứu không đổi key/alias đã có.
     while True:
-        rows, aliases, conflicts = unify(aid, good)
+        recovered = {r["version"]: recovered[r["version"]] for r in records if r["version"] in recovered}
+        rows, aliases, conflicts = unify(aid, {**good, **recovered}, primary_versions=good)
         rendered, failed = {}, []
         for version in good:
             gatherer, body, entries, record = prepared[version]
+            bbl_key_aliases = getattr(gatherer, "bbl_key_aliases", {})
+            render_aliases = dict(aliases[version])
+            for alias, target in bbl_key_aliases.items():
+                if target in aliases[version] and alias not in render_aliases:
+                    render_aliases[alias] = aliases[version][target]
             try:
                 rendered[version] = execute(version, _render_version,
-                    (aid, version, gatherer, body, aliases[version]))
+                    (aid, version, gatherer, body, render_aliases))
             except TimeoutError:
                 record.update(error="Parse timeout; retryable on resume", error_origin="timeout", retryable=True)
+                failed.append(version)
+            except ParseError as exc:
+                record.update(error=str(exc), error_origin=error_origin(str(exc), gatherer))
                 failed.append(version)
         if not failed:
             break
         for version in failed:
+            if good[version]:
+                recovered[version] = good[version]
+                rec = prepared[version][3]
+                rec["status"] = "bibliography_only"
+                if isinstance(rec.get("bbl_conversion_note"), dict):
+                    rec["bbl_conversion_note"]["status"] = "bbl_fallback"
+                    rec["bbl_conversion_note"]["reason"] = rec["error"]
+                    rec["bbl_provenance"] = dict(
+                        bbl_path=rec["bbl_conversion_note"]["bbl_path"],
+                        bbl_sha256=rec["bbl_conversion_note"]["bbl_sha256"],
+                        entries=len(good[version]),
+                        source_layout=rec["bbl_conversion_note"]["source_layout"],
+                        tex_error=rec["error"],
+                    )
             del good[version]
     elements, hierarchy = {}, []
     for version in good:
@@ -4491,10 +4453,33 @@ def parse_versions(aid, sources, *, version_executor=None):
         hierarchy.extend(edges)
         record.update(status="success", error=None, error_origin=None, element_count=len(nodes),
                       edge_count=len(edges), bibliography_count=len(entries), citation_aliases=aliases[version])
+        if gatherer.bbl_key_aliases:
+            record["source_citation_aliases"] = {
+                key: aliases[version][target] for key, target in gatherer.bbl_key_aliases.items()
+                if target in aliases[version]}
+        for item in record.get("bibliography_source_aliases", []):
+            item["canonical_key"] = aliases[version][item["projected_key"]]
         notes = set(warnings) | gatherer.math_aliases_used
         if notes:
             record["normalization_notes"] = sorted(notes)
         if layout_metadata:
             record["layout_metadata"] = layout_metadata
+    for version, entries in recovered.items():
+        record = prepared[version][3]
+        for item in record.get("bibliography_source_aliases", []):
+            item["canonical_key"] = aliases[version][item["projected_key"]]
+        record.update(element_count=0, edge_count=0, bibliography_count=len(entries),
+                      citation_aliases=aliases[version],
+                      body_parse_error=dict(status="parse_error", error=record["error"],
+                                            error_origin=record["error_origin"]))
     return dict(elements=list(elements.values()), hierarchy=hierarchy, bibtex=rows,
                 versions=records, bibliography_conflicts=conflicts)
+
+
+def _prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None):
+    """Nối bộ chuẩn bị phiên bản với parser cây mà không import ngược."""
+    return prepare_version(
+        aid, version, path, bbl_fallback, artifact_root,
+        Tree=Tree, error_origin=error_origin, bibliography_reader=bibliography,
+        citation_validator=validate_multibib_citations,
+    )

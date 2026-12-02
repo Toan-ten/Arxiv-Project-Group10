@@ -1,0 +1,122 @@
+[
+  {
+    "fixture": "static_1.bbl",
+    "source": "2501-03128/v1/rig_short_ihes.bbl",
+    "source_sha256": "69f61039819bb28fa66bbbd14a618e7debed13aac89abac8271bd7e6f412fae6",
+    "fixture_sha256": "d2fdb2ec922f8bac891d5c8d42cb050d0838ada65087208dfc960a5fc452ef08",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "gromov-1993-invariants"
+  },
+  {
+    "fixture": "static_2.bbl",
+    "source": "2501-03834/v2/full_version.bbl",
+    "source_sha256": "a64e1f3b9f22f8560c74ac5c65366fa8755eff9b1b8d9afab76bdbde749783f7",
+    "fixture_sha256": "5a74277f38e977b868dbd5afdeafc172dd5a6ab77c1743e5a91b793f0b9d12f4",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "vanderhorst23continuous_frechet"
+  },
+  {
+    "fixture": "static_3.bbl",
+    "source": "2501-03974/v1/main.bbl",
+    "source_sha256": "f8c7ab5458ca374fa680d2acf9112d8b74a39a7ee28279103c3b361862887fed",
+    "fixture_sha256": "fbf2f88e1931d3780672ac24fa40d8579e0ae4e1f6758eba8a7edad719f675c2",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "abbes2010rigid"
+  },
+  {
+    "fixture": "static_4.bbl",
+    "source": "2501-04027/v1/dirac-klein-gordon.bbl",
+    "source_sha256": "94cebc7c495ff4d244a8a8495e1499e25fc9d655c8101abfad5e3a5354222637",
+    "fixture_sha256": "ac455dade00d389a2e0b70a8558094010b77a460df99067f00ef9fa2ea84556a",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "alexandrov2008polarons"
+  },
+  {
+    "fixture": "static_5.bbl",
+    "source": "2501-04198/v1/man-new.bbl",
+    "source_sha256": "b8eda76775ec4554d0cec085edff7daf2e2e9c0f1cf948d7d3bb0f4b6afa241c",
+    "fixture_sha256": "58d9caeff754ce7e31e133074148d4774a84b6a82bbca8888e25b74881dfcbfa",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "EKNV.14"
+  },
+  {
+    "fixture": "static_6.bbl",
+    "source": "2501-05259/v2/main.bbl",
+    "source_sha256": "7113fb4aad75850552ed6a28ec4ba6ea28dafec08034c920fe659f2f753b5717",
+    "fixture_sha256": "c56fa338944c8650e8b6d938fbb62564f21d44899f3394a4a5bd08ccc10f74f4",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "Axelsen2011WhatDR"
+  },
+  {
+    "fixture": "static_7.bbl",
+    "source": "2501-05565/v1/Torque_Paper_Structure_v7.bbl",
+    "source_sha256": "560cf482fb7a717a10c6a2083099b43235d9977feea344976435ddd4b8b1efd5",
+    "fixture_sha256": "b75079ad893ad4ec03df7c22f60b1fd7634ab6d5197d943d46c7c541f0bcaf05",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "einstein1905erzeugung"
+  },
+  {
+    "fixture": "static_8.bbl",
+    "source": "2501-05753/v1/main.bbl",
+    "source_sha256": "eeac55a4af283169b8dea06fd8920f7d010a813479334d5fa41dafbe5abde24e",
+    "fixture_sha256": "24a728af1bae5f0ec42fe720d0603b81b0983fedad846259e8daad8695e9d085",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "Borot:2015fxa"
+  },
+  {
+    "fixture": "static_9.bbl",
+    "source": "2501-05889/v2/a_main.bbl",
+    "source_sha256": "1af1bc7f13dcc85d07ea347a89df1f46982c48e1fa13c5c4b4abdb23929f62f6",
+    "fixture_sha256": "49981ac341dbc3268c2dbf94c8eada5c9ef545bfef32a65ab7f55ba9efbcd87b",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "Ale_Cabib_08"
+  },
+  {
+    "fixture": "static_10.bbl",
+    "source": "2501-05995/v3/main.bbl",
+    "source_sha256": "14ec69bc19e523a995673306232a4c76b2b80551efc17cb0016dbf8d41486ba5",
+    "fixture_sha256": "09cea1f62763faea00b5b6b56b4b01400de9fd161e56f83ca8e56f19966d78bb",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "Maldacena:1997re"
+  },
+  {
+    "fixture": "static_11.bbl",
+    "source": "2501-06090/v3/arxiv_V3.bbl",
+    "source_sha256": "629e39940c0d336f84b5dab09981db1565a41350e52db2b011e0b24870ea03cd",
+    "fixture_sha256": "ddb53de5b47b50a68d205ee42f7fc1313cada7cf7f8d7ddf7910ecef1324af1f",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "hesse2012phd"
+  },
+  {
+    "fixture": "static_12.bbl",
+    "source": "2501-07178/v1/main.bbl",
+    "source_sha256": "ddcea1d17f86374ac566684da6a0fac13c3fca7728d9b279702abcfce77741a7",
+    "fixture_sha256": "c86d3b1b2db93be8771f8382a9eb019f8b56530e0011c06dfac71e7011ceb79d",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "abada2023artificial"
+  },
+  {
+    "fixture": "static_13.bbl",
+    "source": "2501-07347/v1/insc_j0657.bbl",
+    "source_sha256": "6da2378287561f0bb1b3cd2c25f2009950160ce328212b1aa7ebd855a0f2b42e",
+    "fixture_sha256": "2fcba74a2f62a73726905e934058b69cc9cd390295265d3db896def0fd1ad0e2",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "2009ApJS..183...46A"
+  },
+  {
+    "fixture": "static_14.bbl",
+    "source": "2501-07393/v2/main.bbl",
+    "source_sha256": "4d4d01a417d1967c4d4079dc960bf2ff38ff80b22c9a582f441f838a9e30c8d3",
+    "fixture_sha256": "ed8584143912db2eb73462fccd2cbca969a4282de96bae2ee9f265934063108b",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "MR3375485"
+  },
+  {
+    "fixture": "static_15.bbl",
+    "source": "2501-07618/v2/FutureCNsensi_V2.bbl",
+    "source_sha256": "4fbeb623799618e59ad20007f08087d6818999eaac079d0c6152f689b199cfb2",
+    "fixture_sha256": "f871213ddd98f46d3f16395246d7df54c4d50df43c221a2f7c6d6d62076964ab",
+    "extraction": "Giữ setup và một entry; bỏ comment, thêm ranh giới đóng và endgroup nếu wrapper cần.",
+    "expected_key": "Minkowski:1977sc"
+  }
+]

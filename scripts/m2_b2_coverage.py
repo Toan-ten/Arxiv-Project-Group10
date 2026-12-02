@@ -25,7 +25,7 @@ from src.m2.latex import citation_keys
 WORKFLOW = "b2-coverage-only-v1"
 SELF = "scripts/m2_b2_coverage.py"
 PROFILE = "config/m2_b2_coverage_source.json"
-STATUSES = {"success", "parse_error", "empty_no_tex", "source_unavailable", "input_error"}
+STATUSES = {"success", "parse_error", "empty_no_tex", "source_unavailable", "input_error", "bibliography_only", "bbl_fallback"}
 VERSION_FIELDS = ("cohort", "arxiv_id", "version", "status", "gate_accepted", "quarantined",
                   "error", "error_family", "root_tex", "bibliography_status", "element_count",
                   "edge_count", "bibliography_count", "audit_verified")
@@ -179,6 +179,16 @@ def audit_publication(payload, rows):
         if rec["status"] != "success":
             if edges:
                 raise ValueError("Unsuccessful version has hierarchy output")
+            if rec["status"] in {"bibliography_only", "bbl_fallback"}:
+                body_error = rec.get("body_parse_error", {})
+                if (rec.get("element_count") != 0 or rec.get("edge_count") != 0
+                        or not rec.get("error") or body_error.get("status") != "parse_error"
+                        or body_error.get("error") != rec["error"]):
+                    raise ValueError("Bibliography fallback lacks rejected-body evidence")
+                own = {entry["key"] for entry in rec.get("bibliography_evidence", [])}
+                aliases = rec.get("citation_aliases", {})
+                if not own or set(aliases) != own or not set(aliases.values()) <= bib:
+                    raise ValueError("Bibliography fallback lacks own-version canonical evidence")
             continue
         if not edges:
             raise ValueError("Success has no hierarchy output")
@@ -222,7 +232,9 @@ def parse_publication(rows, number, timeout):
             rec.update(status="input_error", error="M1 success has no TeX")
         records.append(rec)
     started = time.perf_counter()
-    payload = runner.parse_versions(aid, ready, version_executor=runner.VersionExecutor(timeout))
+    # Match native runner evidence selection, including verified supplementary BBL.
+    payload = runner.parse_versions(aid, ready, bbl_fallback=True,
+                                    version_executor=runner.VersionExecutor(timeout))
     parsed = {r["version"]: r for r in payload.pop("versions")}
     for rec in records:
         if rec["version"] in parsed:

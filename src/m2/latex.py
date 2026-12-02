@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 import hashlib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 class ParseError(ValueError):
@@ -1159,12 +1159,13 @@ def box_styles(preamble):
 class Gatherer:
     """Resolve one documentclass root and only its explicit compilation path."""
 
-    def __init__(self, root, *, arxiv_id=None, version=None):
+    def __init__(self, root, *, arxiv_id=None, version=None, artifact_root=None):
         from .acronyms import Definitions
         self.acronyms = Definitions()
         self.root = Path(root).resolve()
         self.arxiv_id = arxiv_id
         self.version = version
+        self.artifact_root = Path(artifact_root).resolve() if artifact_root is not None else None
         self._recorded_bbl = None
         self._artifact_hashes = {}
         self.visited = []
@@ -1172,9 +1173,13 @@ class Gatherer:
         self.bbl_files = []
         self.bbl_evidence = []
         self.bbl_fallback_reason = None
+        self.bbl_key_aliases = {}
         self.bibliography_requests = []
         self.missing_bib_resources = []
         self.root_selection = None
+        self.candidate_roots = []
+        self.root_roles = {}
+        self.root_probes = {}
         self.document_root = None
         self.document_class = None
         self.listing_options = {}
@@ -1255,7 +1260,8 @@ class Gatherer:
             unscoped=not scope_depth and not self.environment_depth,
             ordinal=self.caption_command_ordinal))
 
-    def read(self, path, *, comments=True):
+    def read_bytes(self, path):
+        """Read bounded source bytes and verify any recorded artifact SHA-256."""
         # Bound the actual read as well as decoding: a large bibliography must
         # not be allocated in full merely to discover that it exceeds the limit.
         with path.open("rb") as stream:
@@ -1265,6 +1271,16 @@ class Gatherer:
         expected = self._artifact_hashes.get(path)
         if expected is not None and hashlib.sha256(raw).hexdigest() != expected:
             raise BblIntegrityError("BBL artifact changed after verification: " + self.source_label(path))
+        return raw
+
+    def read(self, path, *, comments=True):
+        raw = self.read_bytes(path)
+        if path.suffix.lower() == ".bbl":
+            from .bbl_decode import decode_bbl
+
+            text, encoding = decode_bbl(raw)
+            self.encoding[self.source_label(path)] = encoding
+            return strip_comments(text) if comments else text
         comments_removed = False
         try:
             text = raw.decode("utf-8-sig")
@@ -1958,7 +1974,10 @@ class Gatherer:
 
     def source_label(self, path):
         """A portable label for evidence that may live beside the version, not inside it."""
-        for base in (self.root, self.root.parent):
+        bases = [self.root, self.root.parent]
+        if self.artifact_root is not None:
+            bases.append(self.artifact_root)
+        for base in bases:
             try:
                 return path.relative_to(base).as_posix()
             except ValueError:
@@ -1970,7 +1989,7 @@ class Gatherer:
         if self._recorded_bbl is None:
             from .artifacts import verified_bbl_artifacts
             self._recorded_bbl = verified_bbl_artifacts(
-                self.root, self.arxiv_id, self.version)
+                self.root, self.arxiv_id, self.version, artifact_root=self.artifact_root)
             self._artifact_hashes.update({p: info["sha256"]
                                           for p, info in self._recorded_bbl.items()})
         return list(self._recorded_bbl)
@@ -2000,6 +2019,37 @@ class Gatherer:
                 recorded = matching
             if len(recorded) == 1:
                 self.register_bbl(recorded[0], "m1_bbl_artifact", self.document_root, recorded[0].name)
+                return
+            if self.bibliography_requests:
+                local_matches, expected_labels = set(), set()
+                for request in self.bibliography_requests:
+                    source = safe_path(self.root, request["source_file"])
+                    for value in request["target"].split(","):
+                        target = value.strip()
+                        if not target or re.search(r"[\\#{}$]", target):
+                            raise ParseError("Dynamic bibliography request fallback")
+                        logical = str(PurePosixPath(target).with_suffix(".bbl")) if PurePosixPath(target).suffix else target + ".bbl"
+                        found = None
+                        for base in (source.parent, self.root):
+                            candidate = safe_path(self.root, logical, base)
+                            expected_labels.add(candidate.relative_to(self.root).as_posix())
+                            if found is None and candidate.is_file():
+                                found = candidate
+                        if found is not None:
+                            local_matches.add(found)
+                if len(local_matches) == 1:
+                    match = next(iter(local_matches))
+                    self.register_bbl(match, "bibliography_request", self.document_root,
+                                      match.relative_to(self.root).as_posix())
+                    return
+                if len(local_matches) > 1:
+                    raise ParseError("Ambiguous .bbl files for bibliography request: " + self.document_root.name)
+                rec_matches = [path for path in recorded
+                               if self._recorded_bbl[path]["bbl_path"] in expected_labels]
+                if len(rec_matches) == 1:
+                    self.register_bbl(rec_matches[0], "m1_bbl_artifact", self.document_root,
+                                      self._recorded_bbl[rec_matches[0]]["bbl_path"])
+                    return
             return
         if candidates:
             self.register_bbl(candidates[0], "document_jobname", self.document_root,
@@ -2081,6 +2131,38 @@ class Gatherer:
             files[candidate.name] = hashlib.sha256(candidate.read_bytes()).hexdigest()
         return path.name, tuple(sorted(files.items()))
 
+    def _mirror_subtree_signature(self, path, probe, root_dirs):
+        """Khử trùng lặp bản sao toàn thư mục (kể cả khi dùng \\input/\\include tương đối)."""
+        if re.search(r"\\(?:jobname|IfFileExists|InputIfFileExists|openin|read|import|subimport)\b", probe):
+            return None
+        try:
+            for match in re.finditer(r"\\(?:input|include|subfile|bibliography|addbibresource|usepackage)\b", probe):
+                raw_target = match.group(0)
+                if raw_target in {r"\input", r"\include", r"\subfile"}:
+                    value, _ = literal_input_filename(probe, match.end(), allow_unbraced=True)
+                else:
+                    value, _ = group(probe, options(probe, match.end()))
+                if value.startswith("/") or re.search(r"[\\#{}$]", value) or ".." in value:
+                    return None
+        except ParseError:
+            return None
+        base = path.parent
+        excluded_subdirs = {d for d in root_dirs if d != base and d.is_relative_to(base)}
+        files, total = {}, 0
+        for candidate in sorted(base.rglob("*")):
+            if candidate.is_symlink():
+                return None
+            if not candidate.is_file():
+                continue
+            if any(candidate.is_relative_to(sub) for sub in excluded_subdirs):
+                continue
+            safe_path(self.root, candidate.relative_to(self.root).as_posix())
+            total += candidate.stat().st_size
+            if total > 16 * 1024 * 1024 or len(files) >= 256:
+                return None
+            files[candidate.relative_to(base).as_posix()] = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        return path.name, tuple(sorted(files.items()))
+
     def root_preamble_packages(self, parent, probe, root_probes):
         """Packages proven through literal preamble fragments, with all-or-nothing evidence."""
         packages, visited, total = set(), set(), 0
@@ -2159,7 +2241,7 @@ class Gatherer:
             return []
         return relations
 
-    def gather(self):
+    def _discover_roots(self):
         roots, roles, probes = [], {}, {}
         for path in sorted(self.root.rglob("*.tex")):
             # Root detection only needs ASCII syntax; do not decode/parse unused auxiliaries.
@@ -2180,7 +2262,8 @@ class Gatherer:
                     roles[path] = [dict(kind="class_role", value="osa-supplemental-document")]
         copies = []
         if len(roots) > 1:
-            signatures, unique = {}, []
+            signatures, subtree_sigs, unique = {}, {}, []
+            root_dirs = {p.parent for p in roots}
             # A shallow representative is chosen only AFTER equivalence is
             # established from bytes/resources, never from a preferred filename.
             for path in sorted(roots, key=lambda p: (len(p.relative_to(self.root).parts),
@@ -2192,9 +2275,18 @@ class Gatherer:
                         equivalent_to=signatures[signature].relative_to(self.root).as_posix(),
                         evidence="identical_jobname_source_and_local_tex_bib_resources"))
                 else:
-                    unique.append(path)
-                    if signature is not None:
-                        signatures[signature] = path
+                    sub_sig = self._mirror_subtree_signature(path, probes[path], root_dirs) if signature is None else None
+                    if sub_sig is not None and sub_sig in subtree_sigs:
+                        copies.append(dict(
+                            file=path.relative_to(self.root).as_posix(),
+                            equivalent_to=subtree_sigs[sub_sig].relative_to(self.root).as_posix(),
+                            evidence="identical_subtree_source_and_local_tex_bib_resources"))
+                    else:
+                        unique.append(path)
+                        if signature is not None:
+                            signatures[signature] = path
+                        if sub_sig is not None:
+                            subtree_sigs[sub_sig] = path
             roots = unique
         if len(roots) > 1:
             # A literal declaration in an explicitly included fragment does not
@@ -2226,10 +2318,6 @@ class Gatherer:
                         if len(chain) > 1:
                             evidence["via"] = [p.relative_to(self.root).as_posix() for p in chain]
                         roles[child] = [evidence]
-            mains = [path for path in roots if not roles[path]]
-            # A subfiles child names its parent as the class option, but that only
-            # counts when the parent provably loads subfiles: an unprovable preamble
-            # (conditional, missing include, redefined \usepackage) proves nothing.
             for path in roots:
                 if roles[path] or path in fragments:
                     continue
@@ -2248,6 +2336,18 @@ class Gatherer:
                 roles[path] = [dict(kind="included_document_body",
                                     parent=parent.relative_to(self.root).as_posix(),
                                     command="documentclass", target=declaration[1])]
+            # Included document bodies/fragments are not independent roots.
+        self.candidate_roots = [
+            path for path in roots
+            if not any(e.get("kind") in {"included_document_fragment", "included_document_body"} for e in roles[path])
+        ]
+        self.root_roles = roles
+        self.root_probes = probes
+        return roots, roles, probes, copies
+
+    def gather(self):
+        roots, roles, probes, copies = self._discover_roots()
+        if len(roots) > 1:
             mains = [path for path in roots if not roles[path]]
             if len(mains) == 1:
                 chosen = mains[0]

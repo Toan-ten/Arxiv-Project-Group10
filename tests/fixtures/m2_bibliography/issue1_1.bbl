@@ -1,0 +1,10 @@
+\begin{thebibliography}{1}
+\bibitem{Degen}
+\BibitemOpen
+  \bibfield  {author} {\bibinfo {author} {\bibfnamefont {C.~L.}\ \bibnamefont
+  {Degen}}, \bibinfo {author} {\bibfnamefont {F.}~\bibnamefont {Reinhard}},\
+  and\ \bibinfo {author} {\bibfnamefont {P.}~\bibnamefont {Cappellaro}},\
+  }\href {https://doi.org/10.1103/RevModPhys.89.035002} {\bibfield  {journal}
+  {\bibinfo  {journal} {Rev. Mod. Phys.}\ }\textbf {\bibinfo {volume} {89}},\
+  \bibinfo {pages} {035002} (\bibinfo {year} {2017})}\BibitemShut {NoStop}
+\end{thebibliography}

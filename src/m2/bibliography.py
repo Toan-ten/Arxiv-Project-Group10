@@ -1,4 +1,4 @@
-"""Read BibTeX/bibitem and unify citation keys within one publication only."""
+"""Đọc BibTeX gốc và hợp nhất trường/bí danh trong cùng một publication."""
 from __future__ import annotations
 
 import hashlib
@@ -6,6 +6,7 @@ import re
 import unicodedata
 
 from .latex import ParseError, command, environment, group, normalize, skip_space, strip_comments
+from .bbl_fields import _value, _entry
 
 
 FIELDS = ("title", "authors", "year", "doi", "journal", "url")
@@ -178,14 +179,85 @@ def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_stat
     return entries
 
 
-def _entry(key, typ, fields, raw, provider):
-    year = plain(fields.get("year", ""))
-    return dict(key=key, entry_type=typ, title=plain(fields.get("title", "")),
-                authors=authors(fields.get("author")), year=int(year) if year and re.fullmatch(r"\d{4}", year) else None,
-                doi=plain(fields.get("doi", "")), journal=plain(fields.get("journal", "")),
-                url=plain(fields.get("url", "")), fields=dict(fields), raw=raw, provider=provider)
+def _norm(value):
+    return re.sub(r"\W+", "", unicodedata.normalize("NFKC", value or "").casefold())
 
 
+def _r_package_release(entry):
+    """Recognize explicit release evidence, never infer it from a key/year."""
+    note = plain(entry.get("fields", {}).get("note") or "") or ""
+    match = re.fullmatch(r"R package version\s+([0-9]+(?:\.[0-9]+)*(?:[-+][A-Za-z0-9][A-Za-z0-9.-]*)?)",
+                         note, re.I)
+    return match[1] if match else None
+
+
+def _same(left, right):
+    left_release, right_release = _r_package_release(left), _r_package_release(right)
+    if left_release and right_release and left_release != right_release:
+        # A package family/title (or shared concept DOI) does not identify an
+        # exact release. Keep both cited artifacts and their source metadata.
+        return False
+    left_fields = left.get("_identity_fields", left)
+    right_fields = right.get("_identity_fields", right)
+    ld, rd = _norm(left_fields["doi"]), _norm(right_fields["doi"])
+    if ld and rd:
+        return ld == rd
+    if (left_fields["title"] and right_fields["title"]
+            and left_fields["authors"] and right_fields["authors"]):
+        return (_norm(left_fields["title"]) == _norm(right_fields["title"])
+                and _norm(" ".join(left_fields["authors"])) == _norm(" ".join(right_fields["authors"])))
+    return left["provider"] == right["provider"] and normalize(left["raw"]) == normalize(right["raw"])
+
+
+def unify(arxiv_id, per_version, *, primary_versions=None):
+    """Version-ordered first key, field union, conflicts and per-version aliases."""
+    canonical, aliases, conflicts = [], {}, []
+    # Selection/dict insertion order must not choose a different canonical key
+    # or conflicting value. This order is deterministic, not conflict adjudication.
+    priority = set(per_version) if primary_versions is None else set(primary_versions)
+    for version in sorted(per_version, key=lambda v: (v not in priority, v)):
+        entries = per_version[version]
+        amap = aliases[version] = {}
+        for e in entries:
+            found = next((c for c in canonical if _same(c, e)), None)
+            if found is None:
+                found = dict(e)
+                used = {c["key"] for c in canonical}
+                if found["key"] in used:
+                    base = found["key"] + "__" + hashlib.sha256(e["raw"].encode()).hexdigest()[:10]
+                    found["key"], serial = base, 2
+                    # Equal raw evidence can have distinct parsed metadata;
+                    # never allocate a key that already belongs to another row.
+                    while found["key"] in used:
+                        found["key"] = base + "__" + str(serial)
+                        serial += 1
+                canonical.append(found)
+            else:
+                # Trường bổ sung không được đổi identity/alias của bản success.
+                # Vẫn union bằng chứng cũ để các lần ghép tiếp theo giữ hành vi nền.
+                if "_identity_fields" in found or "_identity_fields" in e:
+                    identity = dict(found.get("_identity_fields", {
+                        field: found[field] for field in FIELDS}))
+                    observed = e.get("_identity_fields", e)
+                    for field in FIELDS:
+                        if identity[field] is None:
+                            identity[field] = observed[field]
+                    found["_identity_fields"] = identity
+                for field in ("entry_type", *FIELDS):
+                    if found[field] is None:
+                        found[field] = e[field]
+                    elif e[field] is not None and found[field] != e[field]:
+                        conflicts.append(dict(citation_key=found["key"], field=field,
+                                              kept=found[field], observed=e[field], version=version))
+            if e["key"] in amap and amap[e["key"]] != found["key"]:
+                raise ParseError(f"Ambiguous citation key within {version}: {e['key']}")
+            amap[e["key"]] = found["key"]
+    rows = [dict(arxiv_id=arxiv_id, citation_key=e["key"], entry_type=e["entry_type"],
+                 **{f: e[f] for f in FIELDS}) for e in canonical]
+    return rows, aliases, conflicts
+
+
+# Legacy B2 reader API retained for frozen clients; converter readers use bbl_* modules.
 def _top_level_bibitems(body):
     matches, cursor, depth = [], 0, 0
     while cursor < len(body):
@@ -209,7 +281,6 @@ def _top_level_bibitems(body):
     if depth:
         raise ParseError("Unbalanced .bbl item braces")
     return matches
-
 
 def parse_bibitems(body: str) -> list[dict]:
     """Read top-level bibitems from an already selected bibliography body."""
@@ -258,7 +329,6 @@ def parse_bibitems(body: str) -> list[dict]:
             entry = enrich_entry(entry)
         entries.append(entry)
     return entries
-
 
 def _bbl_setup(text):
     """Accept bounded style setup without executing it or dropping prose."""
@@ -501,7 +571,6 @@ def _bbl_setup(text):
         else:
             raise ParseError(f"Unsupported .bbl setup command: \\{name}")
 
-
 def _explicit_bibinfo(entry):
     """Only labelled REVTeX fields; unknown name macros remain raw, not guessed."""
     values = {}
@@ -527,7 +596,6 @@ def _explicit_bibinfo(entry):
             names.append(plain(value) if "\\" not in value else None)
         entry["authors"] = names if names and all(names) else None
         entry["fields"]["author"] = " and ".join(values["author"])
-
 
 def _bbl_comments(text, *, biber_verbatim=False):
     """Protect data literals before TeX comment handling.
@@ -572,7 +640,6 @@ def _bbl_comments(text, *, biber_verbatim=False):
         result = result.replace(f"\x00{number}\x00", original)
     return result
 
-
 def _normalize_mcite_wrapper(text: str) -> str:
     """Normalize the exact static mcite alias used for thebibliography."""
     text = _bbl_comments(text)
@@ -597,7 +664,6 @@ def _normalize_mcite_wrapper(text: str) -> str:
     text = re.sub(r"\\end\s*\{mcitethebibliography\}", r"\\end{thebibliography}", text, count=1)
     return text
 
-
 def _bbl_format(text: str) -> str | None:
     """Select the existing reader without lexing another producer's grammar.
 
@@ -619,7 +685,6 @@ def _bbl_format(text: str) -> str | None:
     if re.search(r"\\begin\s*\{thebibliography\}", text):
         return "thebibliography"
     return None
-
 
 def parse_bbl(text: str, *, enriched: bool = False) -> list[dict]:
     """Read one static thebibliography list; never execute .bbl control code."""
@@ -697,69 +762,3 @@ def parse_bbl(text: str, *, enriched: bool = False) -> list[dict]:
     pdi_macros = bool(re.search(r"\\def\s*\\au\s*#1", text)
                       and re.search(r"\\def\s*\\at\s*#1", text))
     return [enrich_entry(entry, pdi_macros=pdi_macros) for entry in entries] if enriched else entries
-
-
-def _norm(value):
-    return re.sub(r"\W+", "", unicodedata.normalize("NFKC", value or "").casefold())
-
-
-def _r_package_release(entry):
-    """Recognize explicit release evidence, never infer it from a key/year."""
-    note = plain(entry.get("fields", {}).get("note") or "") or ""
-    match = re.fullmatch(r"R package version\s+([0-9]+(?:\.[0-9]+)*(?:[-+][A-Za-z0-9][A-Za-z0-9.-]*)?)",
-                         note, re.I)
-    return match[1] if match else None
-
-
-def _same(left, right):
-    left_release, right_release = _r_package_release(left), _r_package_release(right)
-    if left_release and right_release and left_release != right_release:
-        # A package family/title (or shared concept DOI) does not identify an
-        # exact release. Keep both cited artifacts and their source metadata.
-        return False
-    ld, rd = _norm(left["doi"]), _norm(right["doi"])
-    if ld and rd:
-        return ld == rd
-    if left["title"] and right["title"] and left["authors"] and right["authors"]:
-        return (_norm(left["title"]) == _norm(right["title"])
-                and _norm(" ".join(left["authors"])) == _norm(" ".join(right["authors"])))
-    return left["provider"] == right["provider"] and normalize(left["raw"]) == normalize(right["raw"])
-
-
-def unify(arxiv_id, per_version):
-    """Version-ordered first key, field union, conflicts and per-version aliases."""
-    canonical, aliases, conflicts = [], {}, []
-    # Selection/dict insertion order must not choose a different canonical key
-    # or conflicting value. This order is deterministic, not conflict adjudication.
-    for version in sorted(per_version):
-        entries = per_version[version]
-        amap = aliases[version] = {}
-        for e in entries:
-            found = next((c for c in canonical if _same(c, e)), None)
-            if found is None:
-                found = dict(e)
-                used = {c["key"] for c in canonical}
-                if found["key"] in used:
-                    base = found["key"] + "__" + hashlib.sha256(e["raw"].encode()).hexdigest()[:10]
-                    found["key"], serial = base, 2
-                    # Equal raw evidence can have distinct parsed metadata;
-                    # never allocate a key that already belongs to another row.
-                    while found["key"] in used:
-                        found["key"] = base + "__" + str(serial)
-                        serial += 1
-                canonical.append(found)
-            else:
-                # entry_type is exported too: retain its conflicting source values
-                # in working evidence, without silently adjudicating the conflict.
-                for field in ("entry_type", *FIELDS):
-                    if found[field] is None:
-                        found[field] = e[field]
-                    elif e[field] is not None and found[field] != e[field]:
-                        conflicts.append(dict(citation_key=found["key"], field=field,
-                                              kept=found[field], observed=e[field], version=version))
-            if e["key"] in amap and amap[e["key"]] != found["key"]:
-                raise ParseError(f"Ambiguous citation key within {version}: {e['key']}")
-            amap[e["key"]] = found["key"]
-    rows = [dict(arxiv_id=arxiv_id, citation_key=e["key"], entry_type=e["entry_type"],
-                 **{f: e[f] for f in FIELDS}) for e in canonical]
-    return rows, aliases, conflicts

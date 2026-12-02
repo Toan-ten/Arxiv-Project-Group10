@@ -1,4 +1,4 @@
-﻿"""Selective M2 integration regression tests; offline synthetic fixtures.
+"""Selective M2 integration regression tests; offline synthetic fixtures.
 
 Runner test ported from Tran Van Tan Khoi, PRs #17/#22.
 Token regex optimization ported from DatLe, PRs #27/#29.

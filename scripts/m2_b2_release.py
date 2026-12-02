@@ -17,11 +17,11 @@ import re
 import subprocess
 import uuid
 
-from scripts import m2_b2_audit as audit
+from scripts import m2_b2_audit as audit, m2_b2_bbl_audit as native_audit
 from src.m2 import runner
 
 POLICY = "b2-bibliography-semantic-quarantine-v2"
-HELPERS = ("scripts/m2_b2_release.py", "scripts/m2_b2_audit.py")
+HELPERS = ("scripts/m2_b2_release.py", "scripts/m2_b2_audit.py", "scripts/m2_b2_bbl_audit.py")
 REPO = Path(__file__).resolve().parents[1]
 
 
@@ -155,18 +155,25 @@ def bibliography_policy(payloads, *, source_versions=None):
         records=sorted((dict(r,arxiv_id=r.get("arxiv_id",aid)) for r in payload["versions"]),
                        key=lambda r:(r["arxiv_id"],r["version"]))
         for rec in records:
-            if rec["status"]!="success":continue
-            success+=1
-            success_by_publication[rec["arxiv_id"]]+=1
-            manual=manual_bibliography_evidence(payload,rec,source_versions)
+            if rec["status"] not in {"success", "bibliography_only", "bbl_fallback"}:continue
+            if rec["status"] == "success":
+                success+=1
+                success_by_publication[rec["arxiv_id"]]+=1
+            if rec.get("supplement_bibliography_unresolved"):
+                unresolved.add(aid)
+                issues.append(dict(arxiv_id=aid,canonical_key="",field="bibliography_scope",status="UNRESOLVED",
+                    reason_code="SUPPLEMENT_BIBLIOGRAPHY_IDENTITY_CONFLICT",
+                    reason="Independent bibliography scopes cannot select a metadata winner",
+                    evidence=rec["supplement_bibliography_unresolved"]))
+            manual=manual_bibliography_evidence(payload,rec,source_versions) if rec["status"] == "success" else None
             if manual:
                 unresolved.add(aid)
                 issues.append(dict(arxiv_id=aid,canonical_key="",field="manual_bibliography",status="UNRESOLVED",
                     reason_code="MANUAL_BIBLIOGRAPHY_IN_CONTENT",
                     reason="Reference-list content remains in elements; extraction/completeness requires review",
                     evidence=manual))
-            for entry in rec.get("bibliography_evidence",[]):
-                canonical=rec.get("citation_aliases",{}).get(entry["key"])
+            for entry in rec.get("bibliography_scope_evidence", rec.get("bibliography_evidence",[])):
+                canonical=rec.get("citation_aliases",{}).get(entry.get("projected_key",entry["key"]))
                 if not canonical:raise ValueError("Missing own-version canonical bibliography mapping")
                 groups[(rec["arxiv_id"],canonical)].append((rec,entry))
         for (aid,key),entries in sorted(groups.items()):
@@ -174,18 +181,30 @@ def bibliography_policy(payloads, *, source_versions=None):
             for field in ("entry_type","title","authors","year","doi","journal","url","booktitle"):
                 evidence=[]
                 for rec,entry in entries:
-                    value=entry.get(field) if field!="booktitle" else entry.get("fields",{}).get(field)
+                    exported=entry.get(field) if field!="booktitle" else entry.get("fields",{}).get(field)
+                    # Statistical field suppression is abstention, not conflict adjudication.
+                    # Preserve pre-enrichment source values and rejected-value provenance.
+                    value=entry.get("_identity_fields",{}).get(field,exported)
+                    if value is None:
+                        value=entry.get("field_evidence",{}).get(field,{}).get("rejected_value",exported)
                     if value is None or value=="":continue
                     evidence.append(dict(version=rec["version"],original_key=entry["key"],value=value,
                         provider=entry.get("provider"),
                         source=dict(recorded_entry_file=entry.get("source_file"),
                                     bibliography_files=rec.get("bibliography_files",[]),root_tex=rec.get("root")),
-                        raw_sha256=runner.digest(entry["raw"].encode("utf8")),fields=entry.get("fields",{})))
+                        raw_sha256=runner.digest(entry["raw"].encode("utf8")),fields=entry.get("fields",{}),
+                        exported_value=exported, evidence_basis="source_identity_before_field_gate" if value!=exported else "exported_source_value"))
                 values={runner.encoded(e["value"]) for e in evidence}
                 if len(values)>1:
                     unresolved.add(aid)
                     issues.append(dict(arxiv_id=aid,canonical_key=key,field=field,status="UNRESOLVED",
                                        reason="Competing source values; no adjudication evidence",evidence=evidence))
+        for rec in records:
+            for conflict in rec.get("bibliography_source_conflicts", []):
+                unresolved.add(aid)
+                issues.append(dict(arxiv_id=aid,canonical_key=rec.get("citation_aliases",{}).get(conflict["citation_key"],conflict["citation_key"]),
+                    field=conflict["field"],status="UNRESOLVED",reason="Source-scoped BBL union conflict requires review",
+                    native_conflict=conflict))
         # Never silently drop a conflict already reported by the native union.
         for c in payload.get("bibliography_conflicts",[]):
             aid=records[0]["arxiv_id"]
@@ -233,7 +252,7 @@ def audit_native(attempt,rows,manifest_path,*,allow_experimental=False):
         raise ValueError("Foreign parser; B2 cannot reuse A checkpoints")
     if definition["selection"]!=[[a,owner,v] for a,owner,v,_,_ in rows]:
         raise ValueError("B2 selection differs")
-    result=audit.audit_attempt(attempt,rows,runner,expected_parser_commit=m["base_commit"])
+    result=native_audit.audit_attempt(attempt,rows,runner,expected_parser_commit=m["base_commit"])
     if verify(manifest_path,allow_experimental=allow_experimental)!=m:raise ValueError("B2 changed during audit")
     return result
 

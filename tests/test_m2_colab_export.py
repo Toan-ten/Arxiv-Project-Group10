@@ -13,7 +13,8 @@ from scripts import m2_colab_export as export
 from src.m2 import runner
 
 
-def fixture_archive(tmp_path, number=101, student="24120232"):
+def fixture_archive(tmp_path, number=101, student="24120232", *,
+                    body_error=r"\unimplementedCommand{Preserved}"):
     conf = make_config(tmp_path, student, number, number)
     scope = export.scope_for(conf)
     name = f"cohort_{number:04d}_corpus"
@@ -28,7 +29,7 @@ def fixture_archive(tmp_path, number=101, student="24120232"):
         text = (r"\documentclass{article}\begin{document}\section{Evidence}"
                 r"Preserved $x=y$ \cite{k}.\bibliography{refs}\end{document}")
         if v == 2:
-            text = text.replace("Preserved", r"\unimplementedCommand{Preserved}")
+            text = text.replace("Preserved", body_error)
         (root / "main.tex").write_text(text, encoding="utf8")
         (root / "refs.bib").write_text("@article{k, title={Evidence}, author={Doe, Jane}, year={2025}}", encoding="utf8")
         files = sorted(p.name for p in root.iterdir())
@@ -114,7 +115,7 @@ def test_invalid_scope_fails_safely(tmp_path, changes):
 def test_native_export_partial_coverage_and_resume_without_parser(setup, monkeypatch):
     config, catalog, _ = setup
     result = export.operate(config, "smoke")
-    assert result["statuses"] == dict(success=1, parse_error=1, empty_no_tex=1, source_unavailable=1)
+    assert result["statuses"] == dict(success=1, bibliography_only=1, empty_no_tex=1, source_unavailable=1)
     assert result["verified"] and result["partial_coverage"]
     assert result["tables"]["bibtex"] == 1
     monkeypatch.setattr(runner, "run", Mock(side_effect=AssertionError("must audit only")))
@@ -650,7 +651,7 @@ def test_other_configuration_changes_require_setup(tmp_path,field,value):
 
 @pytest.fixture
 def legacy_campaign(tmp_path,monkeypatch,request):
-    """Actual old helper writes old-format evidence using synthetic source only."""
+    """Helper cũ ghi bằng chứng từ nguồn chỉ sinh các trạng thái legacy."""
     import importlib.util
     import subprocess
     old_commit,old_hash=next(iter(export.LEGACY_HELPERS))
@@ -661,9 +662,16 @@ def legacy_campaign(tmp_path,monkeypatch,request):
     old=importlib.util.module_from_spec(spec);spec.loader.exec_module(old)
     monkeypatch.setattr(old,"verify_runtime",lambda _:runner)
     monkeypatch.setattr(export,"verify_runtime",lambda _:runner)
-    for n in range(101,107):fixture_archive(tmp_path,n)
+    # Runner hiện tại được dùng chung trong test. Lỗi gathering vẫn là
+    # parse_error ở cả hai parser; lỗi thân có bibliography nay được phục hồi
+    # thành bibliography_only, không hợp lệ trong gói do helper cũ tạo.
+    for n in range(101,106):
+        fixture_archive(tmp_path,n,body_error=r"\input{missing}")
+    fixture_archive(tmp_path,106)
     config=make_config(tmp_path,end=getattr(request,"param",106),size=5)|dict(helper_commit=old_commit)
-    old.operate(config,"next")
+    package=Path(old.operate(config,"next"))
+    assert old.read(package/"coverage.json")["statuses"]==dict(
+        success=5,parse_error=5,empty_no_tex=5,source_unavailable=5)
     root=campaign(config)
     before={str(p.relative_to(root)):p.read_bytes() for p in root.rglob("*") if p.is_file()}
     return config,root,before
@@ -682,7 +690,9 @@ def test_legacy_five_completed_cohorts_resume_with_size_50_preserving_all_bytes(
         assert Path(corpus).name=="cohort_0106_corpus"
         return original(corpus,output)
     monkeypatch.setattr(runner,"run",only_remaining)
-    export.operate(updated,"next")
+    package=Path(export.operate(updated,"next"))
+    assert export.read(package/"coverage.json")["statuses"]==dict(
+        success=1,bibliography_only=1,empty_no_tex=1,source_unavailable=1)
     assert calls==["cohort_0106_corpus"]
     assert all((root/relative).read_bytes()==data for relative,data in before.items())
     assert export.execution_plan(updated,"next")["cohorts_this_run"]==[]
