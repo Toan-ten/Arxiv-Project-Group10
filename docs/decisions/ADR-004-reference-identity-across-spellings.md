@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposed. Applies to every run (strict and tolerant), because it implements a spec
-requirement that the exact rule under-serves. The group must accept it before the final
-dataset, since it changes keys and aliases that M3 labels refer to.
+Accepted (2026-12-04). Applies to every run (strict and tolerant), because it implements
+a spec requirement that the exact rule under-serves. It changes keys and aliases that M3
+labels refer to; M3 maps old labels through the per-version alias table.
 
 ## Date
 

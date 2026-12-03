@@ -2,9 +2,10 @@
 
 ## Status
 
-Proposed. Implemented behind an opt-in switch (`parse_versions(..., tolerant=True)`,
-`runner.run(..., tolerant=True)`, `scripts/run_m2.py --tolerant`); the default stays the
-strict contract until the group accepts this ADR. A tolerant run has its own run
+Accepted (2026-12-04). The Colab notebook runs tolerant by default (`TOLERANT = True`);
+the library and CLI keep strict as their default and take the switch
+(`parse_versions(..., tolerant=True)`, `runner.run(..., tolerant=True)`,
+`scripts/run_m2.py --tolerant`). A tolerant run has its own run
 directory (`definition.unverified_constructs_policy = "adr-003-v1"`), so it never reuses
 a strict checkpoint and vice versa.
 

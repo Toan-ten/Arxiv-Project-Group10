@@ -43,6 +43,8 @@ def test_plan_read_only_and_real_native_export_resume_report_finalize(config,mon
     assert s['quarantined_body_versions']==2 and s['gate_accepted_body_versions']==2
     assert s['raw_body_success_fraction_all']==.5 and s['raw_body_success_fraction_eligible']==1
     assert s['gate_accepted_fraction_all']==.25 and not s['dataset_ready']
+    assert s['bibliography_after_dedup']==s['tables']['bibtex'] and s['bibliography_before_dedup']>=s['bibliography_after_dedup']
+    assert s['elements_before_dedup']>=s['elements_after_dedup']==s['tables']['elements']
     markers={p:p.read_bytes() for p in root.glob('completed/*.json')}
     assert len(markers)==2 and list(root.glob('results/*/*/native/*/data/elements/*.parquet'))
     assert len(list(root.glob('cohort_reports/*.json')))==2
@@ -228,7 +230,7 @@ def test_notebooks_validate_static_and_do_not_autorun_parser():
     assert values['RUN_50_COHORTS'] is False and values['GROUP_FINALIZE'] is False and values['START_COHORT']==101 and values['END_COHORT']==150 and values['MEMBER_SLOT']==3
     import re as _re
     assert _re.fullmatch(r'[0-9a-f]{40}',values['PARSER_SHA']) and _re.fullmatch(r'[0-9a-f]{64}',values['PARSER_FINGERPRINT'])
-    assert values['TOLERANT'] is False
+    assert values['TOLERANT'] is True  # ADR-003 accepted: the group runs tolerant
     mount=next(c.source for c in nb.cells if c.id=='mount-profile')
     assert '"--parser-sha", PARSER_SHA, "--parser-fingerprint", PARSER_FINGERPRINT' in mount and '"--tolerant"' in mount
     assert values['ALLOW_PARTIAL_EXPORT'] is False
