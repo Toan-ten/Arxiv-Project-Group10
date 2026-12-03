@@ -111,6 +111,15 @@ def test_lopo_never_reads_test_and_scores_each_manual_paper():
     assert report["pooled"]["mrr_at_5"] == pytest.approx(1.0)
 
 
+def test_lopo_lambdarank_gets_unique_query_groups_across_publications():
+    pubs, parts, labels = _setup()
+    spec = model.ModelSpec("lambdarank", {"n_estimators": 20, "num_leaves": 4, "learning_rate": 0.1,
+                                          "min_child_samples": 1})
+    report = robustness.leave_one_publication_out(pubs, parts, labels, spec, 0)
+    assert len(report["publications"]) == 4
+    assert report["pooled"]["denominator"] == 16
+
+
 def test_open_set_threshold_from_valid_rejects_unrelated_entry():
     pubs, parts, labels = _setup()
     train = [pubs[a] for a, p in parts.items() if p is Partition.TRAIN]

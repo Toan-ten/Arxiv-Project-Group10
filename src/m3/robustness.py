@@ -60,7 +60,7 @@ def leave_one_publication_out(publications: dict[str, Publication], partitions: 
     manual = sorted({k[0] for k, v in labels.items() if v.source is Source.MANUAL
                      and partitions.get(k[0]) in (Partition.TRAIN, Partition.VALID)})
     visible = {k: v for k, v in labels.items() if partitions.get(k[0]) in (Partition.TRAIN, Partition.VALID)}
-    per_pub = {a: model.training_rows([publications[a]], visible) for a in sorted(train)}
+    per_pub = {a: model.training_rows_with_groups([publications[a]], visible) for a in sorted(train)}
     width = len(model.FEATURES)
     rows, cache = [], {}
     for aid in manual:
@@ -69,7 +69,10 @@ def leave_one_publication_out(publications: dict[str, Publication], partitions: 
             parts = [per_pub[a] for a in fit_ids if len(per_pub[a][1])]
             x = np.vstack([p[0] for p in parts]) if parts else np.empty((0, width))
             y = np.concatenate([p[1] for p in parts]) if parts else np.empty(0)
-            cache = {fit_ids: model.Ranker(spec, seed).fit(x, y)}  # keep one fitted model in memory
+            offsets = np.cumsum([0] + [int(p[2].max()) + 1 for p in parts[:-1]])
+            groups = (np.concatenate([p[2] + o for p, o in zip(parts, offsets)])
+                      if parts else np.empty(0, dtype=np.int64))
+            cache = {fit_ids: model.Ranker(spec, seed).fit(x, y, groups)}  # one fitted model in memory
         ranker = cache[fit_ids]
         keys = [k for k in visible if k[0] == aid]
         report = mrr(model.predict(ranker, [publications[aid]]), visible, keys)
