@@ -43,7 +43,7 @@ def test_nocite_wildcard_remains_wildcard_with_overlapping_aliases(tmp_path):
     assert r'\citep[see][p. 2]{alpha,alpha__second}' in text
 
 
-def test_real_radford_key_overlap_retains_different_source_metadata(tmp_path):
+def test_real_radford_key_overlap_merges_same_work_under_adr004(tmp_path):
     sources=[]
     bib1='@misc{radford2019language,title={Language models are unsupervised multitask learners},author={Alec Radford},year={2019},url={https://api.semanticscholar.org/CorpusID:160025533}}'
     bib3=bib1.replace('@misc{radford2019language,','@inproceedings{Radford2019LanguageMA,')+'\n'+('@article{radford2019language,title={Language Models are Unsupervised Multitask Learners},author={Radford, Alec},year={2019}}')
@@ -53,11 +53,12 @@ def test_real_radford_key_overlap_retains_different_source_metadata(tmp_path):
         (root/'refs.bib').write_text(bib);sources.append((version,root))
     p=parse_versions('2501.06848',sources);record=p['versions'][1]
     assert record['status']=='success'
-    aliases=record['citation_aliases'];assert aliases['Radford2019LanguageMA']=='radford2019language'
-    assert aliases['radford2019language'].startswith('radford2019language__')
-    ids={e['element_id']for e in p['hierarchy']if e['version']==3}
-    assert any(r'\citep{radford2019language,'+aliases['radford2019language']+'}' in n['content']for n in p['elements']if n['element_id']in ids)
-    by_key={r['citation_key']:r for r in p['bibtex']}
-    assert by_key['radford2019language']['authors']==['Alec Radford']
-    assert by_key[aliases['radford2019language']]['authors']==['Radford, Alec']
+    # ADR-004: 'Alec Radford' and 'Radford, Alec' with the same title and year are
+    # one work, so v3's second key joins the first instead of a __hash key.
+    aliases=record['citation_aliases']
+    assert aliases=={'Radford2019LanguageMA':'radford2019language','radford2019language':'radford2019language'}
+    assert p['bibliography_merges']==[dict(citation_key='radford2019language',merged_key='radford2019language',version=3,rule='adr-004-v1')]
+    assert [r['citation_key'] for r in p['bibtex']]==['radford2019language']
+    assert p['bibtex'][0]['authors']==['Alec Radford']
+    assert not any('__' in n['content'] for n in p['elements'])
     assert record['bibliography_evidence'][0]['key']=='Radford2019LanguageMA'

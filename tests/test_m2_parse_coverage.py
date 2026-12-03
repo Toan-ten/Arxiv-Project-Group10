@@ -491,6 +491,73 @@ class MultiLineDisplayMathTests(ParseCoverageCase):
                          [r"\begin{equation}\begin{aligned}a &= b \\ c &= d \end{aligned}\end{equation}"])
 
 
+class RelaxedReferenceIdentityTests(ParseCoverageCase):
+    """ADR-004: one reference written differently across or within versions gets one key."""
+
+    def two_versions(self, bib1, bib2, body1=r"See \cite{a}.", body2=r"See \cite{b}."):
+        self.case = getattr(self, "case", 0) + 1
+        base = Path(self.temp.name) / f"case{self.case}" / "2501-02725"
+        versions = []
+        for number, (bib, body) in enumerate(((bib1, body1), (bib2, body2)), 1):
+            path = base / f"v{number}"
+            path.mkdir(parents=True)
+            (path / "main.tex").write_text(tex(body + "\n\\bibliographystyle{plain}\\bibliography{refs}"), encoding="utf-8")
+            (path / "refs.bib").write_text(bib, encoding="utf-8")
+            versions.append((number, path))
+        result = parse_versions(AID, versions)
+        for record in result["versions"]:
+            self.assertEqual(record["status"], "success", record.get("error"))
+        return result
+
+    TITLE = "Some dynamic properties of curvature driven flows"
+
+    def entry(self, key, author, year="2005", extra=""):
+        return f"@article{{{key},title={{{self.TITLE}}},author={{{author}}},year={{{year}}}{extra}}}\n"
+
+    def test_same_key_with_reordered_author_names_keeps_one_key(self):
+        result = self.two_versions(self.entry("a", "Joachim Escher and Kazuo Ito"),
+                                   self.entry("a", "Escher, Joachim and Ito, Kazuo"),
+                                   body2=r"See \cite{a}.")
+        self.assertEqual([row["citation_key"] for row in result["bibtex"]], ["a"])
+        self.assertEqual(result["bibliography_merges"],
+                         [dict(citation_key="a", merged_key="a", version=2, rule="adr-004-v1")])
+
+    def test_initials_and_tex_accents_merge_and_rename_cite(self):
+        result = self.two_versions(self.entry("a", r"Harnois-D{\'e}raps, Joachim and Li, B."),
+                                   self.entry("b", "Harnois-Déraps, J. and Li, Baojiu", extra=",doi={10.1/x}"))
+        self.assertEqual(len(result["bibtex"]), 1)
+        self.assertEqual(result["bibtex"][0]["doi"], "10.1/x")
+        self.assertEqual(result["versions"][1]["citation_aliases"], {"b": "a"})
+        sentences = [e["content"] for e in result["elements"] if e["kind"] == "sentence"]
+        self.assertEqual(sentences, [r"See \cite{a}."])
+
+    def test_contradicting_year_doi_or_authors_stay_apart(self):
+        # Identical author strings already merged under the exact rule; these
+        # differ in spelling so that only the ADR-004 rule could join them.
+        cases = [(self.entry("a", "Ann Hill"), self.entry("b", "Hill, Ann", year="2006")),
+                 (self.entry("a", "Ann Hill", extra=",doi={10.1/x}"), self.entry("b", "Hill, Ann", extra=",doi={10.1/y}")),
+                 (self.entry("a", "Ann Hill"), self.entry("b", "Bob Hill")),
+                 (self.entry("a", "Ann Hill"), self.entry("b", "Hill, Ann and Ray, Carl")),
+                 (self.entry("a", "Hill, Ann"), self.entry("b", "Hill, Amy"))]
+        for bib1, bib2 in cases:
+            with self.subTest(bib2=bib2):
+                result = self.two_versions(bib1, bib2)
+                self.assertEqual(sorted(r["citation_key"] for r in result["bibtex"]), ["a", "b"])
+                self.assertNotIn("bibliography_merges", result)
+
+    def test_no_chaining_through_a_less_specific_entry(self):
+        base = Path(self.temp.name) / "2501-02725" / "v1"
+        base.mkdir(parents=True)
+        bib = (self.entry("a", "Hill, A.") + self.entry("b", "Hill, Ann")
+               + self.entry("c", "Hill, Amy"))
+        (base / "main.tex").write_text(tex(r"See \cite{a,b,c}." "\n\\bibliographystyle{plain}\\bibliography{refs}"), encoding="utf-8")
+        (base / "refs.bib").write_text(bib, encoding="utf-8")
+        result = parse_versions(AID, [(1, base)])
+        self.assertEqual(result["versions"][0]["status"], "success", result["versions"][0].get("error"))
+        # a~b and a~c by initials, but Ann != Amy: c must not join the {a, b} group.
+        self.assertEqual(sorted(r["citation_key"] for r in result["bibtex"]), ["a", "c"])
+
+
 def test_m1_artifact_jobname_selects_root(m2_external_bbl):
     import hashlib
     import json

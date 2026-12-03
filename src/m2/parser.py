@@ -1722,7 +1722,8 @@ def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, a
     # Success đi trước để bibliography được cứu không đổi key/alias đã có.
     while True:
         recovered = {r["version"]: recovered[r["version"]] for r in records if r["version"] in recovered}
-        rows, aliases, conflicts = unify(aid, {**good, **recovered}, primary_versions=good)
+        merges = []
+        rows, aliases, conflicts = unify(aid, {**good, **recovered}, primary_versions=good, merges=merges)
         rendered, failed = {}, []
         for version in good:
             gatherer, body, entries, record = prepared[version]
@@ -1795,8 +1796,11 @@ def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, a
                       citation_aliases=aliases[version],
                       body_parse_error=dict(status="parse_error", error=record["error"],
                                             error_origin=record["error_origin"]))
-    return dict(elements=list(elements.values()), hierarchy=hierarchy, bibtex=rows,
-                versions=records, bibliography_conflicts=conflicts)
+    payload = dict(elements=list(elements.values()), hierarchy=hierarchy, bibtex=rows,
+                   versions=records, bibliography_conflicts=conflicts)
+    if merges:  # ADR-004 sidecar; absent when no relaxed merge happened.
+        payload["bibliography_merges"] = merges
+    return payload
 
 
 def _prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None, tolerant=False):

@@ -216,9 +216,93 @@ def _same(left, right):
     return left["provider"] == right["provider"] and normalize(left["raw"]) == normalize(right["raw"])
 
 
-def unify(arxiv_id, per_version, *, primary_versions=None):
-    """Version-ordered first key, field union, conflicts and per-version aliases."""
+# ADR-004: the same work written with different author/accent spellings.
+_TEX_ACCENT = re.compile(r"\\[`'^\"~=.]\s*|\\[uvHtcdbrk](?![A-Za-z])\s*")
+_TEX_LETTER = {"o": "o", "O": "o", "l": "l", "L": "l", "ss": "ss", "ae": "ae", "AE": "ae",
+               "oe": "oe", "OE": "oe", "aa": "a", "AA": "a", "i": "i", "j": "j"}
+_UNICODE_LETTER = str.maketrans({"ø": "o", "Ø": "o", "ł": "l", "Ł": "l", "ß": "ss", "æ": "ae",
+                                 "Æ": "ae", "œ": "oe", "Œ": "oe", "đ": "d", "Đ": "d", "ı": "i"})
+_ET_AL = {"others", "etal", "etal."}
+
+
+def _fold(value):
+    """Comparison key only: TeX accents and Unicode diacritics read as base letters."""
+    text = _TEX_ACCENT.sub("", value or "")
+    text = re.sub(r"\\(ss|ae|AE|oe|OE|aa|AA|o|O|l|L|i|j)(?![A-Za-z])\s*",
+                  lambda m: _TEX_LETTER[m[1]], text)
+    text = unicodedata.normalize("NFKD", text.translate(_UNICODE_LETTER))
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return re.sub(r"\W+", "", text.casefold())
+
+
+def _person(name):
+    """(surname key, folded given names) from 'Given Surname' or 'Surname, Given'."""
+    name = re.sub(r"[{}]", "", name or "").strip()
+    if "," in name:
+        surname, given = name.split(",", 1)
+    else:
+        words = name.split()
+        surname, given = (words[-1], " ".join(words[:-1])) if words else ("", "")
+    names = tuple(_fold(w) for w in re.split(r"[\s.~-]+", given) if _fold(w))
+    return _fold(surname), names
+
+
+def _given_compatible(left, right):
+    """Given names agree where both are written; an initial matches its full name."""
+    for one, two in zip(left, right):
+        if one != two and not ((len(one) == 1 or len(two) == 1) and one[0] == two[0]):
+            return False
+    return True
+
+
+def _people_compatible(left, right):
+    """Same authors, in order; an initial may abbreviate a given name; 'others' ends a list."""
+    def people(names):
+        rows = [_person(n) for n in names or ()]
+        open_end = bool(rows) and (rows[-1][0] in _ET_AL or _fold(names[-1]) in _ET_AL)
+        return [r for r in rows if r[0] and r[0] not in _ET_AL], open_end
+    (lp, l_open), (rp, r_open) = people(left), people(right)
+    if not lp or not rp:
+        return False
+    if len(lp) != len(rp):
+        shorter, longer, open_end = (lp, rp, l_open) if len(lp) < len(rp) else (rp, lp, r_open)
+        if not open_end:
+            return False
+        lp, rp = shorter, longer[:len(shorter)]
+    for (ls, li), (rs, ri) in zip(lp, rp):
+        if ls != rs or not _given_compatible(li, ri):
+            return False
+    return True
+
+
+def _same_work(left, right):
+    """ADR-004 relaxed identity, applied only when the exact rule (_same) fails.
+
+    Titles must be equal after accent folding, authors compatible, and nothing
+    contradicts: two DOIs, two years or two R package releases that differ keep
+    the entries apart.
+    """
+    left_release, right_release = _r_package_release(left), _r_package_release(right)
+    if left_release and right_release and left_release != right_release:
+        return False
+    lf = left.get("_identity_fields", left)
+    rf = right.get("_identity_fields", right)
+    if _norm(lf["doi"]) and _norm(rf["doi"]) and _norm(lf["doi"]) != _norm(rf["doi"]):
+        return False
+    if lf["year"] is not None and rf["year"] is not None and lf["year"] != rf["year"]:
+        return False
+    title = _fold(lf["title"])
+    return (len(title) >= 15 and title == _fold(rf["title"])
+            and _people_compatible(lf["authors"], rf["authors"]))
+
+
+def unify(arxiv_id, per_version, *, primary_versions=None, merges=None):
+    """Version-ordered first key, field union, conflicts and per-version aliases.
+
+    ``merges``, when a list, receives one record per ADR-004 relaxed merge.
+    """
     canonical, aliases, conflicts = [], {}, []
+    members = {}
     # Selection/dict insertion order must not choose a different canonical key
     # or conflicting value. This order is deterministic, not conflict adjudication.
     priority = set(per_version) if primary_versions is None else set(primary_versions)
@@ -227,6 +311,16 @@ def unify(arxiv_id, per_version, *, primary_versions=None):
         amap = aliases[version] = {}
         for e in entries:
             found = next((c for c in canonical if _same(c, e)), None)
+            if found is None:
+                # A relaxed merge must fit every member of the group (no chaining)
+                # and exactly one group; otherwise the entries stay apart.
+                fits = [c for c in canonical
+                        if all(_same_work(m, e) for m in members[id(c)])]
+                if len(fits) == 1:
+                    found = fits[0]
+                    if merges is not None:
+                        merges.append(dict(citation_key=found["key"], merged_key=e["key"],
+                                           version=version, rule="adr-004-v1"))
             if found is None:
                 found = dict(e)
                 used = {c["key"] for c in canonical}
@@ -239,7 +333,9 @@ def unify(arxiv_id, per_version, *, primary_versions=None):
                         found["key"] = base + "__" + str(serial)
                         serial += 1
                 canonical.append(found)
+                members[id(found)] = [e]
             else:
+                members[id(found)].append(e)
                 # Trường bổ sung không được đổi identity/alias của bản success.
                 # Vẫn union bằng chứng cũ để các lần ghép tiếp theo giữ hành vi nền.
                 if "_identity_fields" in found or "_identity_fields" in e:
