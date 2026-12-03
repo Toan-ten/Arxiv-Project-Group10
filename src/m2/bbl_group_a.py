@@ -398,7 +398,7 @@ def _attempt_group_a_fallback(aid, version, path, gatherer, group_a, tex_error, 
 
 
 def prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None, *,
-                    Tree, error_origin, bibliography_reader=None, citation_validator=None):
+                    Tree, error_origin, bibliography_reader=None, citation_validator=None, tolerant=False):
     ready = valid = False
     gather_completed = False
     integrity_failed = False
@@ -408,7 +408,7 @@ def prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None, 
     gatherer = None
     group_a = inspect_group_a(path, aid, version, artifact_root=artifact_root) if bbl_fallback else {"is_group_a": False}
     try:
-        gatherer = Gatherer(path, arxiv_id=aid, version=version, artifact_root=artifact_root)
+        gatherer = Gatherer(path, arxiv_id=aid, version=version, artifact_root=artifact_root, tolerant=tolerant)
         root, body = gatherer.gather()
         gather_completed = True
         record.update(root=root, included_files=gatherer.visited)

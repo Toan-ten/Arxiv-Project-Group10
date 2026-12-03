@@ -68,8 +68,9 @@ class Gatherer(ExpansionMixin, DeclarationsMixin, AcronymSourcesMixin, Condition
                SourceIncludesMixin, RootDiscoveryMixin, BibliographySourcesMixin):
     """Resolve one documentclass root and only its explicit compilation path."""
 
-    def __init__(self, root, *, arxiv_id=None, version=None, artifact_root=None):
+    def __init__(self, root, *, arxiv_id=None, version=None, artifact_root=None, tolerant=False):
         from .acronyms import Definitions
+        self.tolerant = tolerant  # ADR-003 opt-in
         self.acronyms = Definitions()
         self.root = Path(root).resolve()
         self.arxiv_id = arxiv_id

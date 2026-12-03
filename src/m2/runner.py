@@ -285,7 +285,8 @@ def _render_bbl_conversion_notes_csv(version_records):
     return buffer.getvalue().encode("utf-8")
 
 
-def run(corpus, output, *, paper=None, version=None, limit_versions=None, selected_versions=None, parse_timeout_seconds=PARSE_TIMEOUT_SECONDS, bbl_artifacts=None):
+def run(corpus, output, *, paper=None, version=None, limit_versions=None, selected_versions=None, parse_timeout_seconds=PARSE_TIMEOUT_SECONDS, bbl_artifacts=None,
+        tolerant=False):
     if (isinstance(parse_timeout_seconds, bool) or not isinstance(parse_timeout_seconds, (int, float))
             or not math.isfinite(parse_timeout_seconds) or parse_timeout_seconds <= 0):
         raise ParseError("parse_timeout_seconds must be finite and positive")
@@ -325,6 +326,9 @@ def run(corpus, output, *, paper=None, version=None, limit_versions=None, select
                           parse_timeout_seconds=parse_timeout_seconds)
         if artifact_fp is not None:
             definition["bbl_artifacts_fingerprint"] = artifact_fp
+        if tolerant:
+            # ADR-003 output differs from strict output: never share a run/checkpoint.
+            definition["unverified_constructs_policy"] = "adr-003-v1"
         run_root = output / ("run-" + digest(encoded(definition))[:16])
         run_root.mkdir(parents=True, exist_ok=True)
         lock = run_root / ".writer.lock"
@@ -373,6 +377,7 @@ def run(corpus, output, *, paper=None, version=None, limit_versions=None, select
                         version_executor=VersionExecutor(parse_timeout_seconds),
                         bbl_fallback=True,
                         artifact_root=staged_artifact_root,
+                        tolerant=tolerant,
                     )
                     by_version = {r["version"]: r for r in result.pop("versions")}
                     for rec in records:

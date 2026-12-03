@@ -20,12 +20,14 @@ def main(argv=None):
     parser.add_argument("--selection", help="JSON list of {arxiv_id, version} for a reproducible sample")
     parser.add_argument("--bbl-artifacts", action="append",
                         help="Optional M1 BBL artifact archive (.tar.gz with manifest/sha256) or directory")
+    parser.add_argument("--tolerant", action="store_true",
+                        help="ADR-003: keep uninterpreted prose verbatim and report it, instead of refusing the version")
     args = parser.parse_args(argv)
     try:
         selected = json.loads(Path(args.selection).read_text(encoding="utf-8-sig")) if args.selection else None
         result = run(args.corpus, args.output, paper=args.paper, version=args.version,
                      limit_versions=args.limit_versions, selected_versions=selected,
-                     bbl_artifacts=args.bbl_artifacts)
+                     bbl_artifacts=args.bbl_artifacts, tolerant=args.tolerant)
     except (ParseError, OSError, ValueError, KeyError) as exc:
         print(f"M2 stopped: {exc}", file=sys.stderr)
         return 2

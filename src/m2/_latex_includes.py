@@ -15,6 +15,17 @@ from ._latex_scanner import (
     strip_comments,
 )
 
+# inputenc option -> Python codec (ADR-003 adds latin9, cp1252, applemac).
+INPUTENC_CODECS = {"latin1": "latin-1", "ansinew": "cp1252", "cp1252": "cp1252",
+                   "latin9": "iso-8859-15", "applemac": "mac_roman"}
+
+# Files distributed with TeX Live/MiKTeX that papers \input but arXiv omits.
+TEX_DISTRIBUTION_INPUTS = {
+    "xy", "xy.tex", "xypic", "xypic.tex", "epsf", "epsf.tex", "tcilatex", "tcilatex.tex",
+    "amssym.def", "amssym.tex", "glyphtounicode", "glyphtounicode.tex", "mathdots", "epsfig",
+    "psfig", "psfig.tex", "pstricks", "pstricks.tex", "texnansi.enc",
+}
+
 
 def safe_path(root, relative, parent=None):
     if not isinstance(relative, str) or not relative or "\x00" in relative:
@@ -38,21 +49,21 @@ def safe_path(root, relative, parent=None):
 class SourceIncludesMixin:
     """Behavior only; Gatherer owns all mutable compilation state."""
 
-    def read_bytes(self, path):
+    def read_bytes(self, path, *, limit=8 * 1024 * 1024):
         """Read bounded source bytes and verify any recorded artifact SHA-256."""
         # Bound the actual read as well as decoding: a large bibliography must
         # not be allocated in full merely to discover that it exceeds the limit.
         with path.open("rb") as stream:
-            raw = stream.read(8 * 1024 * 1024 + 1)
-        if len(raw) > 8 * 1024 * 1024:
-            raise ParseError(f"Source file exceeds 8 MiB: {path.name}")
+            raw = stream.read(limit + 1)
+        if len(raw) > limit:
+            raise ParseError(f"Source file exceeds {limit // (1024 * 1024)} MiB: {path.name}")
         expected = self._artifact_hashes.get(path)
         if expected is not None and hashlib.sha256(raw).hexdigest() != expected:
             raise BblIntegrityError("BBL artifact changed after verification: " + self.source_label(path))
         return raw
 
-    def read(self, path, *, comments=True):
-        raw = self.read_bytes(path)
+    def read(self, path, *, comments=True, limit=8 * 1024 * 1024):
+        raw = self.read_bytes(path, limit=limit)
         if path.suffix.lower() == ".bbl":
             from .bbl_decode import decode_bbl
 
@@ -60,15 +71,35 @@ class SourceIncludesMixin:
             self.encoding[self.source_label(path)] = encoding
             return strip_comments(text) if comments else text
         comments_removed = False
+        tolerant = getattr(self, "tolerant", False)
+        options = "latin1|ansinew|latin9|cp1252|applemac" if tolerant else "latin1|ansinew"
+        pattern = (r"\\(?:usepackage|RequirePackage)\s*\[\s*(" + options
+                   + r")\s*\]\s*\{\s*inputenc\s*\}")
         try:
             text = raw.decode("utf-8-sig")
             encoding = "utf-8"
+            if tolerant and path.suffix.lower() != ".bib":
+                # ADR-003: inputenc applies to every later input, as in TeX.
+                declared = re.search(pattern, mask_literals(strip_comments(text)))
+                if declared:
+                    self.declared_input_encoding = INPUTENC_CODECS[declared[1]]
         except UnicodeDecodeError:
             lexical = mask_literals(strip_comments(raw.decode("latin-1")))
-            declared = re.search(r"\\(?:usepackage|RequirePackage)\s*\[\s*(?:latin1|ansinew)\s*\]\s*\{\s*inputenc\s*\}", lexical)
+            declared = re.search(pattern, lexical)
+            inherited = getattr(self, "declared_input_encoding", None) if tolerant else None
             if declared:
-                encoding = "cp1252" if "ansinew" in declared[0] else "latin-1"
+                encoding = INPUTENC_CODECS[declared[1]]
                 text = raw.decode(encoding)
+                if tolerant:
+                    self.declared_input_encoding = encoding
+            elif inherited:
+                encoding = inherited
+                try:
+                    text = raw.decode(encoding)
+                except UnicodeDecodeError as exc:
+                    raise ParseError(f"Unknown source encoding: {path.name}") from exc
+                self.math_aliases_used.add("Source decoded with root inputenc " + encoding + ": "
+                                           + self.source_label(path))
             elif comments:
                 # Latin-1 is only a reversible byte-to-character mapping for
                 # lexing comments. Decode ALL remaining bytes strictly as UTF-8;
@@ -237,6 +268,22 @@ class SourceIncludesMixin:
             return 'break'
         return None
 
+    def _tex_distribution_input(self, frame, target):
+        """ADR-003: a missing file that ships with TeX distributions is not paper content.
+
+        Only in tolerant mode, only for ``\\input`` in the preamble, and only for a
+        literal name on the fixed list below; a same-named local file is always read
+        first (this runs after resolution failed). Section files stay mandatory.
+        """
+        name = target.strip()
+        if not getattr(self, "tolerant", False) or frame.name != "input" or self.document_started:
+            return False
+        if name.lower() not in TEX_DISTRIBUTION_INPUTS:
+            return False
+        if name.split(".")[0].lower() in {"xy", "xypic", "epsf"}:
+            self.packages.add(name.split(".")[0].lower())
+        return True
+
     def _expand_source_input(self, frame):
         if frame.name == "subfile" and frame.name in self.macros:
             raise ParseError("Locally redefined subfile requires TeX semantics")
@@ -261,8 +308,9 @@ class SourceIncludesMixin:
                            "xypic": "xypic", "xypic.tex": "xypic"}.get(target)
                 if (frame.name == "input" and library and not self.document_started
                         and frame.scope_depth == 0 and not self.macros
-                        and not self.local_environments):
-                    self.packages.add(library)
+                        and not self.local_environments) or self._tex_distribution_input(frame, target):
+                    if library:
+                        self.packages.add(library)
                     self.math_aliases_used.add(
                         "TeX distribution library preamble input: " + target)
                     frame.out.append(" ")

@@ -15,6 +15,9 @@ from ._parser_specs import LAYOUT_ONLY_ENVS
 from ._parser_specs import LEVELS
 from ._parser_specs import MATH_ENVS
 from ._parser_specs import SIAM_ARTICLE_CLASSES
+from ._parser_specs import ALGORITHM_FALLBACK_RE
+from ._parser_specs import UNVERIFIED_ENV_REFUSED_RE
+from ._parser_specs import UNVERIFIED_ENV_TABLE_RE
 from .latex import ParseError
 from .latex import box_options
 from .latex import command
@@ -79,6 +82,43 @@ class EnvironmentContent:
             raw, frame.end = frame.text[start:stop], stop + len(closing)
         else:
             raw, frame.end = environment(frame.text, start, env)
+        if (getattr(self, "tolerant", False) and re.fullmatch(ALGORITHM_FALLBACK_RE, env)
+                and not getattr(self, "_algorithm_fallback_active", False)):
+            return self._environment_algorithm_fallback(frame, env, layout_override, optional_title, raw, samepage)
+        return self._begin_environment_dispatch(frame, env, layout_override, optional_title, raw, samepage)
+
+    def _environment_algorithm_fallback(self, frame, env, layout_override, optional_title, raw, samepage):
+        """ADR-003: a pseudocode block the parser cannot read becomes ONE figure leaf.
+
+        Algorithms are floats like figures; on a ParseError raised while rendering
+        this environment, every node/edge/state change it made is rolled back and its
+        exact source becomes a single ``figure`` leaf. Nothing is partially kept.
+        """
+        state = (len(self.nodes), len(self.edges), self.occurrences.copy(), len(self.warnings),
+                 len(self.layout_metadata), self.unverified.copy(), dict(self.citation_labels),
+                 self.pseudocode_depth, self.algorithm2e_depth, set(self.acronym_usage.used),
+                 self.acronym_usage.count, frame.text, frame.end, list(frame.buffer))
+        source = frame.text[frame.pos:frame.end]
+        self._algorithm_fallback_active = True
+        try:
+            return self._begin_environment_dispatch(frame, env, layout_override, optional_title, raw, samepage)
+        except ParseError as exc:
+            (nodes, edges, self.occurrences, warnings, layout, self.unverified, labels,
+             self.pseudocode_depth, self.algorithm2e_depth, used, count,
+             frame.text, frame.end, buffer) = state
+            del self.nodes[nodes:], self.edges[edges:], self.warnings[warnings:], self.layout_metadata[layout:]
+            self.citation_labels.clear()
+            self.citation_labels.update(labels)
+            self.acronym_usage.used, self.acronym_usage.count = used, count
+            frame.buffer[:] = buffer
+            self.add("figure", source, frame.current(), literal=True)
+            self.unverified["algorithm_as_figure:" + env] += 1
+            self.warnings.append(f"ADR-003 algorithm kept as one figure leaf ({env}): {exc}")
+            return None
+        finally:
+            self._algorithm_fallback_active = False
+
+    def _begin_environment_dispatch(self, frame, env, layout_override, optional_title, raw, samepage):
         if frame.reference_section:
             pass
         elif env in {"verbatim", "verbatim*"}:
@@ -393,7 +433,31 @@ class EnvironmentContent:
         elif env in CONTAINERS - {"keywords"} or env in self.gatherer.theorems:
             self._environment_container(frame, env, layout_override, optional_title, raw)
         else:
+            self._environment_unverified(frame, env, optional_title, raw)
+
+    def _environment_unverified(self, frame, env, optional_title, raw):
+        """ADR-003: an uninterpreted environment keeps its content instead of refusing the version.
+
+        A source-defined environment (its definition may inject or hide text), and one
+        that holds code or display mathematics, still refuse. A table/picture-like
+        environment becomes one figure leaf with its exact source. Any other becomes a
+        ``component`` branch named after the environment whose body is parsed as prose.
+        """
+        if (not self.tolerant or env in self.gatherer.local_environments
+                or {env, "end" + env} & self.gatherer.macros.keys()
+                or re.search(UNVERIFIED_ENV_REFUSED_RE, env)):
             raise ParseError(f"Unsupported environment: {env}")
+        if re.search(UNVERIFIED_ENV_TABLE_RE, env):
+            self.add("figure", frame.text[frame.pos:frame.end], frame.current())
+            self.unverified["figure_env:" + env] += 1
+            self.warnings.append("ADR-003 uninterpreted table/picture environment kept as figure: " + env)
+            return
+        container = self.add("component", env, frame.current())
+        if optional_title is not None:
+            self.parse(optional_title, container, frame.depth + 1)
+        self.parse(raw, container, frame.depth + 1)
+        self.unverified["component_env:" + env] += 1
+        self.warnings.append("ADR-003 uninterpreted environment parsed as component: " + env)
 
 
     def _environment_tcolorbox(self, frame, env, optional_title, raw):

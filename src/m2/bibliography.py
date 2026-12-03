@@ -71,7 +71,11 @@ def _value(text, pos, strings, unresolved_strings=None, string_dependencies=None
         pos += 1
 
 
-def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_state=None):
+def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_state=None,
+                 duplicate_conflicts=None):
+    # duplicate_conflicts (ADR-003): when a list is given, a conflicting repeated field
+    # keeps its FIRST value, as BibTeX itself does ("I'm ignoring ... extra field"),
+    # and the discarded value is appended there; by default the conflict refuses.
     entries, pos = [], 0
     strings = {} if strings is None else strings
     # Working dependency evidence only; exported entries/schema stay unchanged.
@@ -136,7 +140,10 @@ def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_stat
                 local_fields.setdefault(field, set()).update(field_unknown)
                 unknown.update(field_unknown)
             if field in fields and fields[field] != value:
-                raise ParseError(f"Conflicting duplicate BibTeX field {key}.{field}")
+                if duplicate_conflicts is None:
+                    raise ParseError(f"Conflicting duplicate BibTeX field {key}.{field}")
+                duplicate_conflicts.append(dict(key=key, field=field, kept=fields[field], ignored=value))
+                continue
             fields[field] = value
         entries.append(_entry(key, typ, fields, body, "bibtex"))
         if field_dependencies is not None:

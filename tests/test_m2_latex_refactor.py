@@ -43,7 +43,7 @@ def test_legacy_public_imports_and_signatures():
         'normalize': '(text, aliases=None, *, inline=True)',
         'sentences': '(text)',
         'root_document_inputs': '(probe, *, packages=None, preamble_only=False, fragment=False, strict=False, preamble_inputs=False)',
-        'Gatherer': '(root, *, arxiv_id=None, version=None, artifact_root=None)',
+        'Gatherer': '(root, *, arxiv_id=None, version=None, artifact_root=None, tolerant=False)',
     }
     for name, signature in expected.items():
         assert str(inspect.signature(getattr(latex, name))) == signature

@@ -99,3 +99,53 @@ KERNEL_COUNTER_MARKERS = {
     "theparagraph", "thesubparagraph", "thepage", "theequation", "thefigure",
     "thetable", "thefootnote", "theenumi", "theenumii", "theenumiii", "theenumiv",
 }
+
+# ADR-003: prose-level constructs the parser does not interpret.
+# Commands that program TeX, change counters/lengths, or decide which files are
+# compiled can never be kept as prose: their text is not what the PDF shows.
+UNVERIFIED_REFUSED_COMMANDS = {
+    "def", "edef", "xdef", "gdef", "global", "let", "futurelet", "expandafter", "noexpand",
+    "csname", "endcsname", "relax", "afterassignment", "aftergroup", "bgroup", "egroup",
+    "begingroup", "endgroup", "catcode", "chardef", "mathchardef", "countdef", "dimendef",
+    "toks", "newif", "newtoggle", "toggletrue", "togglefalse", "settoggle", "iftoggle",
+    "ifthenelse", "whiledo", "uIf", "uElseIf", "uElse", "ElseIf", "newcommand", "renewcommand",
+    "providecommand", "DeclareRobustCommand", "NewDocumentCommand", "RenewDocumentCommand",
+    "ProvideDocumentCommand", "DeclareDocumentCommand", "newenvironment", "renewenvironment",
+    "NewDocumentEnvironment", "DeclareMathOperator", "newtcolorbox", "DeclareTColorBox",
+    "newcounter", "setcounter", "addtocounter", "stepcounter", "refstepcounter",
+    "counterwithin", "counterwithout", "numberwithin", "setlength", "addtolength",
+    "newlength", "settowidth", "settoheight", "arabic", "roman", "Roman", "alph", "Alph",
+    "fnsymbol", "value", "the", "number", "romannumeral", "uppercase", "lowercase",
+    "MakeUppercase", "MakeLowercase", "makeatletter", "makeatother", "ignorespaces",
+    "AtBeginDocument", "AtEndDocument", "AddToShipoutPicture", "AddToShipoutPictureBG",
+    "AddToShipoutPictureFG", "includepdf", "input", "include", "subfile", "import",
+    "subimport", "IfFileExists", "InputIfFileExists", "vbox", "hbox", "vtop", "box",
+    "setbox", "unhbox", "unvbox", "copy", "write", "immediate", "openout", "closeout",
+    "special", "pdfoutput", "loop", "repeat", "foreach", "pgfmathsetmacro", "directlua",
+    "item", "bibitem", "bibliography", "printbibliography", "addbibresource", "nocite",
+}
+# Layout-only commands dropped with their arguments (ADR-003, parsing.md cleanup rule).
+# Argument specs: o = optional [..], m = mandatory {..}, s = optional star,
+# = = TeX register assignment (``\hyphenpenalty=10000``).
+UNVERIFIED_LAYOUT_DROP = {
+    "nolinenumbers": "", "linenumbers": "o", "mainmatter": "", "frontmatter": "", "backmatter": "",
+    "fancypagestyle": "mm", "pagestyle": "m", "thispagestyle": "m", "fancyhead": "om",
+    "fancyfoot": "om", "fancyhf": "om", "lhead": "om", "chead": "om", "rhead": "om",
+    "lfoot": "om", "cfoot": "om", "rfoot": "om", "hyphenpenalty": "=", "exhyphenpenalty": "=",
+    "tolerance": "=", "emergencystretch": "=", "widowpenalty": "=", "clubpenalty": "=",
+    "RestyleAlgo": "m", "SetAlgoLined": "", "SetAlgoNoLine": "", "SetKwInOut": "mm",
+    "setlist": "om", "tcbset": "m", "printcontents": "ommom", "setstretch": "m",
+    "doublespacing": "", "singlespacing": "", "onehalfspacing": "", "linespread": "m",
+    "pagecolor": "m", "enlargethispage": "sm", "listoffigures": "", "listoftables": "",
+    "tableofcontents": "", "balance": "", "sloppy": "", "fussy": "", "raggedbottom": "",
+    "flushbottom": "", "allowdisplaybreaks": "o", "captionsetup": "om",
+}
+# Environment names that hold code, display mathematics or tables. A code or
+# math body cannot be parsed as prose; a table-like body becomes one figure leaf
+# ("Tables also considered a type of Figure", parsing.md).
+UNVERIFIED_ENV_REFUSED_RE = r"(?i)(verbatim|listing|minted|code|lstlisting|equation|align|gather|multline|eqn|cases|math|array|matrix|prooftree|algorithm|algorithmic|comment|bibliograph|references|thebib)"
+UNVERIFIED_ENV_TABLE_RE = r"(?i)(tab|longtable|tblr|tabu|picture|overpic|fig|wrap|floatrow)"
+UNVERIFIED_SPAN_LIMIT = 2000
+
+# Pseudocode environments that fall back to one figure leaf on a parse error (ADR-003).
+ALGORITHM_FALLBACK_RE = r"algorithm\*?|algorithmic|algorithmicx|algorithm2e|algorithm2e\*|procedure|function"

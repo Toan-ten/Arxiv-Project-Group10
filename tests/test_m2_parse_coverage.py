@@ -23,13 +23,13 @@ class ParseCoverageCase(unittest.TestCase):
         network.start()
         self.addCleanup(network.stop)
 
-    def parse(self, files, aid=AID):
+    def parse(self, files, aid=AID, **kwargs):
         version = Path(self.temp.name) / aid.replace(".", "-") / "v1"
         for name, text in files.items():
             path = version / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
-        return parse_versions(aid, [(1, version)])
+        return parse_versions(aid, [(1, version)], **kwargs)
 
     def content(self, result):
         return " ".join(node["content"] for node in result["elements"])
@@ -219,6 +219,170 @@ class ImportPackageTests(ParseCoverageCase):
                 record = self.parse(files)["versions"][0]
                 self.assertEqual(record["status"], "parse_error")
                 self.assertIn(message, record["error"])
+
+
+
+class UnverifiedConstructTests(ParseCoverageCase):
+    """ADR-003: opt-in tolerant rendering keeps uninterpreted prose instead of refusing."""
+
+    def tolerant(self, body, preamble=""):
+        return self.parse({"main.tex": tex(body, preamble)}, tolerant=True)["versions"][0], \
+            self.parse_strict(body, preamble)
+
+    def parse_strict(self, body, preamble=""):
+        self.temp.cleanup()
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        return self.parse({"main.tex": tex(body, preamble)})["versions"][0]
+
+    def test_unknown_command_kept_verbatim_and_counted(self):
+        result = self.parse({"main.tex": tex(r"\section{Intro}We thank \affil[1]{Dept of Physics} for help.")},
+                            tolerant=True)
+        record = result["versions"][0]
+        self.assertEqual(record["status"], "success", record.get("error"))
+        self.assertEqual(record["unverified_constructs"], {"kept:affil": 1})
+        self.assertIn(r"\affil[1]{Dept of Physics}", self.content(result))
+        strict = self.parse_strict(r"\section{Intro}We thank \affil[1]{Dept of Physics} for help.")
+        self.assertEqual(strict["status"], "parse_error")
+        self.assertIn("Unsupported prose command: \\affil", strict["error"])
+
+    def test_programming_and_path_commands_still_refuse(self):
+        for body in (r"Text \expandafter\foo\bar more.", r"Text \ifthenelse{1}{a}{b} more.",
+                     r"Text \includepdf{appendix.pdf} more.", r"Text \counterwithin{figure}{section} more."):
+            with self.subTest(body=body):
+                self.temp.cleanup()
+                self.temp = tempfile.TemporaryDirectory()
+                self.addCleanup(self.temp.cleanup)
+                record = self.parse({"main.tex": tex(body)}, tolerant=True)["versions"][0]
+                self.assertEqual(record["status"], "parse_error")
+
+    def test_span_with_structure_refuses(self):
+        record = self.parse({"main.tex": tex(r"Text \foo{a \section{B} c} more.")}, tolerant=True)["versions"][0]
+        self.assertEqual(record["status"], "parse_error")
+
+    def test_layout_command_dropped_with_arguments(self):
+        result = self.parse({"main.tex": tex(r"\nolinenumbers\fancypagestyle{plain}{\fancyhf{}}Real sentence here.")},
+                            tolerant=True)
+        record = result["versions"][0]
+        self.assertEqual(record["status"], "success", record.get("error"))
+        self.assertEqual(record["unverified_constructs"],
+                         {"dropped:fancypagestyle": 1, "dropped:nolinenumbers": 1})
+        self.assertNotIn("fancyhf", self.content(result))
+        self.assertIn("Real sentence here.", self.content(result))
+
+    def test_unknown_environment_becomes_component(self):
+        result = self.parse({"main.tex": tex(r"\begin{mybox}Boxed finding. Second one.\end{mybox}")}, tolerant=True)
+        record = result["versions"][0]
+        self.assertEqual(record["status"], "success", record.get("error"))
+        kinds = {n["kind"]: n["content"] for n in result["elements"]}
+        self.assertEqual(kinds["component"], "mybox")
+        self.assertIn("Boxed finding.", self.content(result))
+
+    def test_table_like_environment_is_one_figure_leaf(self):
+        result = self.parse({"main.tex": tex(r"\begin{longtblr}{ll}A & B\\\end{longtblr}")}, tolerant=True)
+        figures = [n["content"] for n in result["elements"] if n["kind"] == "figure"]
+        self.assertEqual(figures, [r"\begin{longtblr}{ll}A & B\\\end{longtblr}"])
+
+    def test_duplicate_bibtex_field_keeps_first_value_with_sidecar(self):
+        bib = "@article{dup1,\n title={First Title},\n title={Second Title},\n author={Lee, A},\n year={2024}\n}\n"
+        files = {"main.tex": tex(r"Claim \cite{dup1}.\bibliographystyle{plain}\bibliography{refs}"), "refs.bib": bib}
+        result = self.parse(files, tolerant=True)
+        record = result["versions"][0]
+        self.assertEqual(record["status"], "success", record.get("error"))
+        self.assertEqual([e["title"] for e in result["bibtex"]], ["First Title"])
+        self.assertEqual(record["bibtex_duplicate_field_conflicts"],
+                         [dict(key="dup1", field="title", kept="First Title", ignored="Second Title")])
+        self.temp.cleanup()
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        strict = self.parse(files)["versions"][0]
+        self.assertIn("Conflicting duplicate BibTeX field dup1.title", strict["error"])
+
+    def test_tex_distribution_input_skipped_only_in_preamble_and_tolerant_mode(self):
+        preamble = r"\newcommand{\R}{\mathbb{R}}\input{tcilatex}\input{amssym.def}"
+        record = self.parse({"main.tex": tex("Text.", preamble)}, tolerant=True)["versions"][0]
+        self.assertEqual(record["status"], "success", record.get("error"))
+        for body, tolerant in ((r"\input{tcilatex} Text.", True), ("Text.", False)):
+            with self.subTest(body=body, tolerant=tolerant):
+                self.temp.cleanup()
+                self.temp = tempfile.TemporaryDirectory()
+                self.addCleanup(self.temp.cleanup)
+                pre = preamble if body == "Text." else ""
+                record = self.parse({"main.tex": tex(body, pre)}, tolerant=tolerant)["versions"][0]
+                self.assertNotEqual(record["status"], "success")
+
+    def test_oversized_bib_keeps_cited_entries_and_crossref_parents(self):
+        filler = "".join(f"@misc{{pad{i},\n title={{{'x' * 900}}},\n year={{2020}}\n}}\n" for i in range(9500))
+        bib = ("@string{acl = {Proc. ACL}}\n" + filler
+               + "@inproceedings{cited1,\n title={Kept Paper},\n crossref={proc1},\n year={2021}\n}\n"
+               + "@proceedings{proc1,\n title={Proceedings Volume},\n booktitle=acl,\n year={2021}\n}\n")
+        self.assertGreater(len(bib.encode()), 8 * 1024 * 1024)
+        files = {"main.tex": tex(r"Claim \cite{cited1}.\bibliographystyle{plain}\bibliography{anthology}"),
+                 "anthology.bib": bib}
+        result = self.parse(files, tolerant=True)
+        record = result["versions"][0]
+        self.assertEqual(record["status"], "success", record.get("error"))
+        self.assertEqual({e["citation_key"] if "citation_key" in e else e["key"] for e in result["bibtex"]},
+                         {"cited1"})
+        self.temp.cleanup()
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        strict = self.parse(files)["versions"][0]
+        self.assertNotEqual(strict["status"], "success")
+
+    def test_root_inputenc_latin1_applies_to_included_file(self):
+        root = tex(r"\input{sec}", r"\usepackage[latin1]{inputenc}")
+        version = Path(self.temp.name) / AID.replace(".", "-") / "v1"
+        version.mkdir(parents=True)
+        (version / "main.tex").write_text(root, encoding="utf-8")
+        (version / "sec.tex").write_bytes("Caf\u00e9 r\u00e9sum\u00e9 text.".encode("latin-1"))
+        result = parse_versions(AID, [(1, version)], tolerant=True)
+        self.assertEqual(result["versions"][0]["status"], "success", result["versions"][0].get("error"))
+        self.assertIn("Café résumé text.", self.content(result))
+        strict = parse_versions(AID, [(1, version)])
+        self.assertNotEqual(strict["versions"][0]["status"], "success")
+
+    def test_unreadable_algorithm_becomes_one_figure_leaf_with_rollback(self):
+        algo = r"\begin{algorithm}\caption{Train}\begin{algorithmic}\State Before.\WeirdStep{x}\end{algorithmic}\end{algorithm}"
+        body = "Intro sentence. " + algo + " After sentence."
+        pre = r"\usepackage{algorithm}\usepackage{algpseudocode}"
+        result = self.parse({"main.tex": tex(body, pre)}, tolerant=True)
+        record = result["versions"][0]
+        self.assertEqual(record["status"], "success", record.get("error"))
+        if "algorithm_as_figure:algorithm" in record.get("unverified_constructs", {}):
+            figures = [n["content"] for n in result["elements"] if n["kind"] == "figure"]
+            self.assertEqual(figures, [algo])
+            self.assertNotIn("Before.", [n["content"] for n in result["elements"] if n["kind"] == "sentence"])
+        sentences = [n["content"] for n in result["elements"] if n["kind"] == "sentence"]
+        self.assertIn("Intro sentence.", sentences)
+        self.assertIn("After sentence.", sentences)
+
+    def test_algorithm_fallback_on_forced_error(self):
+        algo = r"\begin{algorithm}\caption{Train}\begin{algorithmic}\State Before. \ifthenelse{1}{a}{b}\end{algorithmic}\end{algorithm}"
+        pre = r"\usepackage{algorithm}\usepackage{algpseudocode}"
+        result = self.parse({"main.tex": tex("Intro sentence. " + algo + " After sentence.", pre)}, tolerant=True)
+        record = result["versions"][0]
+        self.assertEqual(record["status"], "success", record.get("error"))
+        self.assertEqual(record["unverified_constructs"], {"algorithm_as_figure:algorithm": 1})
+        self.assertEqual([n["content"] for n in result["elements"] if n["kind"] == "figure"], [algo])
+        self.assertNotIn("Before.", [n["content"] for n in result["elements"] if n["kind"] != "figure"])
+        self.temp.cleanup()
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        strict = self.parse({"main.tex": tex("Intro sentence. " + algo, pre)})["versions"][0]
+        self.assertNotEqual(strict["status"], "success")
+
+    def test_code_math_and_local_environments_still_refuse(self):
+        cases = ((r"\begin{Verbatim}x = 1\end{Verbatim}", ""),
+                 (r"\begin{numcases}{x=}1\end{numcases}", ""),
+                 (r"\begin{references}A. Author.\end{references}", ""))
+        for body, preamble in cases:
+            with self.subTest(body=body):
+                self.temp.cleanup()
+                self.temp = tempfile.TemporaryDirectory()
+                self.addCleanup(self.temp.cleanup)
+                record = self.parse({"main.tex": tex(body, preamble)}, tolerant=True)["versions"][0]
+                self.assertNotEqual(record["status"], "success")
 
 
 def test_m1_artifact_jobname_selects_root(m2_external_bbl):

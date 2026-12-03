@@ -22,6 +22,7 @@ from ._parser_specs import (
     KERNEL_COUNTER_MARKERS, LAYOUT_ONLY_ENVS, LEVELS, MATH_ENVS,
     SIAM_ARTICLE_CLASSES, SI_BASE_UNITS, SI_PREFIXES, SI_UNIT_COMMANDS,
     VISION_EXAMPLES, VISION_PACKAGES, _CITATION_RE, _COUNTER_PRINT_RE,
+    UNVERIFIED_LAYOUT_DROP, UNVERIFIED_REFUSED_COMMANDS, UNVERIFIED_SPAN_LIMIT,
 )
 from ._parser_layout import (
     color_frame_projection, literal_layout_glue, literal_case_projection, literal_list_layout,
@@ -214,6 +215,54 @@ def bibliography_citation_probe(body, gatherer):
     return probe
 
 
+LARGE_BIB_LIMIT = 256 * 1024 * 1024
+
+
+def _read_bib(gatherer, path, citations):
+    """Read a .bib; ADR-003 tolerant mode filters an oversized one to cited entries.
+
+    BibTeX itself only emits cited entries, so for a .bib above the normal 8 MiB
+    bound (ACL ``anthology.bib``) the parser keeps every ``@string``/``@preamble``,
+    each entry whose key is cited, and the crossref parents of kept entries. With
+    ``\\nocite{*}`` every entry is needed, so the size error stands.
+    """
+    try:
+        return gatherer.read(path, comments=False)
+    except ParseError as exc:
+        if (not getattr(gatherer, "tolerant", False) or "exceeds 8 MiB" not in str(exc)
+                or "*" in citations):
+            raise
+    text = gatherer.read(path, comments=False, limit=LARGE_BIB_LIMIT)
+    starts = [m.start() for m in re.finditer(r"(?m)^[ \t]*@", text)] + [len(text)]
+    segments = [text[a:b] for a, b in zip(starts, starts[1:])]
+    head = re.compile(r"\s*@\s*([A-Za-z]+)\s*[{(]\s*([^,\s]*)")
+    keyed, shared = {}, set()
+    for index, segment in enumerate(segments):
+        match = head.match(segment)
+        if not match:
+            continue
+        kind = match[1].lower()
+        if kind in {"string", "preamble"}:
+            shared.add(index)
+        elif kind != "comment":
+            keyed.setdefault(match[2], []).append(index)
+    wanted, queue = set(), [key for key in citations if key in keyed]
+    while queue:
+        key = queue.pop()
+        if key in wanted:
+            continue
+        wanted.add(key)
+        for index in keyed[key]:
+            for parent in re.findall(r"(?i)\bcrossref\s*=\s*[{\"]\s*([^}\"\s]+)", segments[index]):
+                if parent in keyed:
+                    queue.append(parent)
+    gatherer.math_aliases_used.add(
+        f"Large .bib filtered to cited entries: {gatherer.source_label(path)} "
+        f"({len(wanted)} of {len(keyed)} keys)")
+    kept = shared | {index for key in wanted for index in keyed[key]}
+    return "".join(segments[index] for index in sorted(kept))  # file order, as BibTeX reads
+
+
 def bibliography(gatherer, body):
     entries = []
     gatherer.inline_bibliography = False
@@ -291,8 +340,9 @@ def bibliography(gatherer, body):
             scope_strings, scope_state, parsed = {}, {}, []
             for path in gatherer.bib_files:
                 if path in paths:
-                    batch = parse_bibtex(gatherer.read(path, comments=False), scope_strings,
-                                         resolution_state=scope_state)
+                    batch = parse_bibtex(_read_bib(gatherer, path, citations), scope_strings,
+                                         resolution_state=scope_state,
+                                         duplicate_conflicts=getattr(gatherer, "bibtex_duplicate_conflicts", None))
                     for entry in batch:
                         entry["source_file"] = gatherer.source_label(path)
                         entry["bibliography_scope"] = scope
@@ -311,9 +361,10 @@ def bibliography(gatherer, body):
     else:
         for path in gatherer.bib_files:
             # BibTeX percentages inside a braced URL/abstract are data, not TeX comments.
-            entries.extend(parse_bibtex(gatherer.read(path, comments=False), strings,
+            entries.extend(parse_bibtex(_read_bib(gatherer, path, citations), strings,
                                         unresolved_strings=unresolved_strings,
-                                        resolution_state=resolution_state))
+                                        resolution_state=resolution_state,
+                                        duplicate_conflicts=getattr(gatherer, "bibtex_duplicate_conflicts", None)))
     missing = set(citations) - {"*"} - {e["key"] for e in entries}
     # An absent bibliography file may contain shared @string definitions rather
     # than entries. It is unnecessary only when every explicit key is already
@@ -390,6 +441,8 @@ class Tree(LayoutCommands, InlineContent, EnvironmentContent, FormattedLeaves, H
         self.local_footnote_renewal = False
         self.citation_labels = {}
         self.layout_metadata = []
+        self.unverified = Counter()  # ADR-003: constructs kept verbatim or dropped
+        self.tolerant = False  # ADR-003 is opt-in; strict refusal by default
         self.pseudocode_depth = 0
         self.algorithm2e_depth = 0
         self.twocolumn_depth = 0
@@ -530,6 +583,7 @@ class Tree(LayoutCommands, InlineContent, EnvironmentContent, FormattedLeaves, H
                 # Validate every note command before retaining its complete raw
                 # argument in the established footnote representation.
                 validator = Tree(self.aid, self.version, self.gatherer, self.aliases)
+                validator.tolerant = self.tolerant
                 validator.parse(raw, depth=frame.depth + 1)
                 self.layout_metadata.append(dict(command=frame.name, marker=marker, raw=raw))
                 self.warnings.append("Endnote normalized at its call site; complete note content retained as footnote")
@@ -1498,12 +1552,62 @@ class Tree(LayoutCommands, InlineContent, EnvironmentContent, FormattedLeaves, H
                     frame.end = options(frame.text, frame.end)
                 frame.buffer.append(" ")
             else:
-                raise ParseError(f"Unsupported prose command: \\{frame.name}")
+                self._command_unverified(frame)
             frame.pos = frame.end
         frame.flush()
         if frame.formatting_scopes:
             raise ParseError("Unclosed formatting scope")
         return frame.current()
+
+    def _command_unverified(self, frame):
+        """ADR-003: keep an uninterpreted prose command verbatim instead of refusing the version.
+
+        Programming, counter and compilation-path commands still refuse (their text is
+        not what the PDF shows). Known layout-only commands are dropped with their
+        arguments, as parsing.md's cleanup asks. Any other command keeps its exact
+        source span, ``\\name`` with its immediate ``[..]``/``{..}`` arguments, like
+        ``\\ref``/``\\cite`` and ADR-001 counter tokens; nothing is guessed or deleted.
+        """
+        name = frame.name
+        refused = ParseError(f"Unsupported prose command: \\{name}")
+        if (not self.tolerant or name in UNVERIFIED_REFUSED_COMMANDS or name.startswith(("if", "else", "fi"))
+                or "@" in name or not re.fullmatch(r"[A-Za-z]+\*?", name)):
+            raise refused
+        text, end = frame.text, frame.end
+        if name in UNVERIFIED_LAYOUT_DROP:
+            for kind in UNVERIFIED_LAYOUT_DROP[name]:
+                if kind == "s":
+                    end += int(text[end:end + 1] == "*")
+                elif kind == "o":
+                    end = options(text, end)
+                elif kind == "m":
+                    _, end = group(text, skip_space(text, end))
+                else:  # "=": literal register assignment
+                    match = re.compile(r"\s*=?\s*-?\d+(?:\.\d+)?\s*(?:pt|em|ex|cm|mm|in|bp|sp)?").match(text, end)
+                    if not match:
+                        raise refused
+                    end = match.end()
+            frame.end = end
+            self.unverified["dropped:" + name] += 1
+            self.warnings.append("ADR-003 layout command dropped: \\" + name)
+            return
+        end += int(text[end:end + 1] == "*")
+        for _ in range(4):
+            after = skip_space(text, end)
+            if text[after:after + 1] == "[":
+                end = options(text, after)
+            elif text[after:after + 1] == "{":
+                _, end = group(text, after)
+            else:
+                break
+        span = text[frame.pos:end]
+        if (len(span) > UNVERIFIED_SPAN_LIMIT or re.search(r"\n\s*\n", span)
+                or re.search(r"\\(begin|end|par\b|(sub)*section|chapter|paragraph|item\b|bibitem)", span[1:])):
+            raise refused
+        frame.buffer.append(self.acronym_usage.raw(span))
+        frame.end = end
+        self.unverified["kept:" + name] += 1
+        self.warnings.append("ADR-003 uninterpreted command kept verbatim: \\" + name)
 
 
 def validate_multibib_citations(gatherer, nodes):
@@ -1573,21 +1677,28 @@ def error_origin(message, gatherer):
     return "undeclared"
 
 
-def _render_version(aid, version, gatherer, body, aliases):
+def _render_version(aid, version, gatherer, body, aliases, tolerant=False):
     tree = Tree(aid, version, gatherer, aliases)
+    tree.tolerant = tolerant
     tree.parse(body)
-    return tree.nodes, tree.edges, tree.warnings, tree.layout_metadata
+    return tree.nodes, tree.edges, tree.warnings, tree.layout_metadata, dict(sorted(tree.unverified.items()))
 
 
-def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, artifact_root=None):
-    """Keep cross-version bibliography union; optionally bound each version's work."""
+def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, artifact_root=None,
+                   tolerant=False):
+    """Keep cross-version bibliography union; optionally bound each version's work.
+
+    ``tolerant`` enables ADR-003: uninterpreted prose commands/environments are kept
+    verbatim (or dropped when layout-only) and counted in ``unverified_constructs``
+    instead of refusing the version. The default keeps the strict contract.
+    """
     prepared, records, good, recovered = {}, [], {}, {}
     def execute(version, function, arguments):
         return (function(*arguments) if version_executor is None else
                 version_executor(version, function, arguments))
     # Caller selection order must not alter union rows, IDs or checkpoint bytes.
     for version, path in sorted(sources, key=lambda item: item[0]):
-        args = (aid, version, path, bbl_fallback, artifact_root)
+        args = (aid, version, path, bbl_fallback, artifact_root, tolerant)
         try:
             gatherer, body, entries, record, valid = execute(
                 version, _prepare_version, args)
@@ -1614,7 +1725,7 @@ def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, a
                     render_aliases[alias] = aliases[version][target]
             try:
                 rendered[version] = execute(version, _render_version,
-                    (aid, version, gatherer, body, render_aliases))
+                    (aid, version, gatherer, body, render_aliases, tolerant))
             except TimeoutError:
                 record.update(error="Parse timeout; retryable on resume", error_origin="timeout", retryable=True)
                 failed.append(version)
@@ -1642,7 +1753,7 @@ def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, a
     elements, hierarchy = {}, []
     for version in good:
         gatherer, body, entries, record = prepared[version]
-        nodes, edges, warnings, layout_metadata = rendered[version]
+        nodes, edges, warnings, layout_metadata, unverified = rendered[version]
         for node in nodes:
             previous = elements.setdefault(node["element_id"], node)
             if previous != node:
@@ -1661,6 +1772,13 @@ def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, a
             record["normalization_notes"] = sorted(notes)
         if layout_metadata:
             record["layout_metadata"] = layout_metadata
+        if getattr(gatherer, "bibtex_duplicate_conflicts", None):
+            # ADR-003 sidecar: first value kept (BibTeX semantics), ignored ones listed.
+            record["bibtex_duplicate_field_conflicts"] = gatherer.bibtex_duplicate_conflicts
+        if unverified:
+            # ADR-003: success with constructs kept verbatim (or layout dropped);
+            # reported separately from clean success in coverage statistics.
+            record["unverified_constructs"] = unverified
     for version, entries in recovered.items():
         record = prepared[version][3]
         for item in record.get("bibliography_source_aliases", []):
@@ -1673,10 +1791,18 @@ def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, a
                 versions=records, bibliography_conflicts=conflicts)
 
 
-def _prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None):
+def _prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None, tolerant=False):
     """Nối bộ chuẩn bị phiên bản với parser cây mà không import ngược."""
+    def make_tree(*args, **kwargs):
+        tree = Tree(*args, **kwargs)
+        tree.tolerant = tolerant  # ADR-003 validation must match the final render
+        return tree
+    def reader(gatherer, body):
+        if tolerant:
+            gatherer.bibtex_duplicate_conflicts = []
+        return bibliography(gatherer, body)
     return prepare_version(
         aid, version, path, bbl_fallback, artifact_root,
-        Tree=Tree, error_origin=error_origin, bibliography_reader=bibliography,
-        citation_validator=validate_multibib_citations,
+        Tree=make_tree, error_origin=error_origin, bibliography_reader=reader,
+        citation_validator=validate_multibib_citations, tolerant=tolerant,
     )
