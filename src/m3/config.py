@@ -62,6 +62,7 @@ class RunConfig:
     output: Path
     seed: int = DEFAULT_SEED
     model_config: Path | None = None  # locked model_config.json (retrain without search)
+    selection_mode: str = "groupkfold"
     source: Path | None = field(default=None, compare=False)
 
 
@@ -91,6 +92,9 @@ def load_run_config(path: str | Path) -> RunConfig:
     for key in ("snapshot", "pools", "output"):
         if not data.get(key):
             raise ValueError(f"{path}: missing '{key}'")
+    selection_mode = data.get("selection_mode", "groupkfold")
+    if selection_mode not in ("groupkfold", "valid"):
+        raise ValueError(f"Unknown selection_mode: {selection_mode}")
     return RunConfig(
         snapshot=str(data["snapshot"]),
         members=members,
@@ -98,5 +102,6 @@ def load_run_config(path: str | Path) -> RunConfig:
         output=_resolve(base, data["output"]),
         seed=int(data.get("seed", DEFAULT_SEED)),
         model_config=_resolve(base, data.get("model_config")),
+        selection_mode=selection_mode,
         source=path,
     )
