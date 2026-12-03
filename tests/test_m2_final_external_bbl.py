@@ -153,10 +153,12 @@ def test_native_partial_cache_is_reused_by_adapter(external_case,monkeypatch):
     assert result['native_verified'] and result['statuses']=={'success':1}
 
 
-def test_verified_but_unused_artifact_does_not_claim_consumption(external_case):
+@pytest.mark.parametrize("policy_form",["absent","null"])
+def test_verified_but_unused_artifact_does_not_claim_consumption(external_case,policy_form):
     case,archives,cfg=external_case;source=case["source"]
     (source/"refs.bib").write_text("@article{k,title={Local bibliography},year={2023}}",encoding="utf8")
     rec=case["manifest"]["versions"]["v1"];rec.pop("bbl_policy")
+    if policy_form=="null":rec["bbl_policy"]=None
     rec["files"].append("refs.bib");rec["file_checksums"]["refs.bib"]=audit.sha(source/"refs.bib")
     (case["paper"]/"manifest.json").write_bytes(runner.encoded(case["manifest"]))
     prepare(external_case);result=flow.operate(cfg,"run")
@@ -175,3 +177,51 @@ def test_native_staging_mutation_rejected_before_runner(external_case,monkeypatc
         flow.execute_external(case["paper"].parent,Path(cfg["output_root"]),Path(cfg["profile_dir"])/"parser.json",
             artifact_root=external,artifact_identity=identity,allow_experimental=True)
     runner.run.assert_not_called()
+
+
+def test_mixed_null_and_valid_policy_keeps_both_versions_and_own_evidence(external_case,monkeypatch):
+    case,archives,cfg=external_case;source=case['paper']/'v2'
+    shutil.copytree(case['source'],source)
+    (source/'refs.bib').write_text('@article{k,title={Local second version evidence},year={2023}}',encoding='utf8')
+    files=sorted(p.relative_to(source).as_posix() for p in source.rglob('*') if p.is_file())
+    case['manifest']['versions']['v2']=dict(status='success',files=files,
+        file_checksums={n:audit.sha(source/n) for n in files},bbl_policy=None)
+    (case['paper']/'manifest.json').write_bytes(runner.encoded(case['manifest']))
+    _,external,cfg=prepare(external_case)
+    before=copy.deepcopy(case['manifest'])
+    bindings=flow.artifact_bindings(runner.selection(case['paper'].parent),external)
+    assert set(bindings)=={case['aid']+'v1'} and bindings[case['aid']+'v1']
+    assert audit.read(case['paper']/'manifest.json')==before
+    result=flow.operate(cfg,'run');cfg=dict(cfg,campaign=result['campaign'])
+    assert result['summary']['versions']==2 and result['summary']['statuses']=={'success':2}
+    usage=result['summary']['external_bbl_usage'][0]
+    by_version={r['version']:r for r in usage['versions']}
+    assert by_version[1]['status']=='CONSUMED' and by_version[2]['status']=='UNUSED_OR_REJECTED'
+    assert by_version[2]['artifacts']=={} and not by_version[2]['consumed_files']
+    checked=flow.inspect_cohort(flow.context(cfg),1)
+    records={r['version']:r for r in checked['records']}
+    assert records[1]['bibliography_evidence'][0]['title']=='Verified evidence'
+    assert records[2]['bibliography_evidence'][0]['title']=='Local second version evidence'
+    final=flow.operate(cfg,'finalize')
+    for name,schema in audit.arrow_schemas().items():assert pq.read_schema(Path(final['report'])/f'{name}.parquet')==schema
+    markers={p:p.read_bytes() for p in Path(cfg['campaign']).glob('completed/*.json')}
+    monkeypatch.setattr(runner,'run',Mock(side_effect=AssertionError('no reparse')))
+    assert flow.operate(cfg,'resume')==result
+    assert all(p.read_bytes()==data for p,data in markers.items())
+
+
+@pytest.mark.parametrize('policy',[False,0,1,'',[],['bad'],'invalid'])
+def test_non_null_malformed_policy_is_explicitly_rejected(policy,tmp_path):
+    rows=[('2508.07872','24120010',1,tmp_path,dict(bbl_policy=policy))]
+    with pytest.raises(ValueError,match='Malformed bbl_policy.*2508.07872v1'):
+        flow.artifact_bindings(rows,tmp_path)
+
+
+def test_absent_null_or_empty_policy_does_not_fabricate_bindings(tmp_path,monkeypatch):
+    from src.m2 import artifacts
+    check=Mock(side_effect=AssertionError('no external binding claimed'))
+    monkeypatch.setattr(artifacts,'verified_bbl_artifacts',check)
+    rows=[('2508.07872','24120010',i,tmp_path,record) for i,record in enumerate(
+        [{},{'bbl_policy':None},{'bbl_policy':{}}],1)]
+    assert flow.artifact_bindings(rows,tmp_path)=={}
+    check.assert_not_called()

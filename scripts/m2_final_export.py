@@ -201,7 +201,10 @@ def artifact_bindings(rows,root):
     from src.m2.artifacts import verified_bbl_artifacts
     bindings={}
     for aid,owner,version,paper,record in rows:
-        if not record.get("bbl_policy",{}).get("index_path"):continue
+        policy=record.get("bbl_policy")
+        if policy is None:continue  # Absent/null is no external evidence, not an invalid publication.
+        if not isinstance(policy,dict):raise ValueError(f"Malformed bbl_policy for {aid}v{version}: expected object or null")
+        if not policy.get("index_path"):continue
         candidates=verified_bbl_artifacts(paper/f"v{version}",aid,version,artifact_root=root)
         bindings[f"{aid}v{version}"]={p.relative_to(root).as_posix():info["sha256"] for p,info in candidates.items()}
     return bindings
