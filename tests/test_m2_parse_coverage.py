@@ -427,7 +427,14 @@ class UnverifiedConstructTests(ParseCoverageCase):
         body = (r"\IfFileExists{fig/a.pdf}{Have alpha.}{No alpha.} \IfFileExists{fig/b.pdf}{Have beta.}{No beta.}")
         result = self.parse({"main.tex": tex(body), "fig/a.pdf": "%PDF"}, tolerant=True)
         self.assertEqual(self.sentences(result), ["Have alpha.", "No beta."])
-        for body in (r"\IfFileExists{mystyle.sty}{A.}{B.}", r"\IfFileExists{\jobname.bbl}{A.}{B.}"):
+        self.temp.cleanup()
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        pandoc = self.parse({"main.tex": tex("Body text.", r"\IfFileExists{upquote.sty}{\usepackage{upquote}}{}")},
+                            tolerant=True)
+        self.assertEqual(pandoc["versions"][0]["status"], "success", pandoc["versions"][0].get("error"))
+        for body in (r"\IfFileExists{mystyle.sty}{A.}{B.}", r"\IfFileExists{\jobname.bbl}{A.}{B.}",
+                     r"\IfFileExists{upquote.sty}{\usepackage{upquote}}{Fallback text.}"):
             with self.subTest(body=body):
                 self.temp.cleanup()
                 self.temp = tempfile.TemporaryDirectory()

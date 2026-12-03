@@ -179,9 +179,17 @@ class ConditionalsMixin:
             present = True
         except MissingResourceError:
             suffix = ("." + name.rsplit(".", 1)[1].lower()) if "." in name.rsplit("/", 1)[-1] else ""
-            if suffix not in self.SOURCE_ONLY_EXTENSIONS:
+            package = re.fullmatch(r"([A-Za-z][\w-]*)\.sty", name)
+            if (package and not no.strip() and re.fullmatch(
+                    r"\s*\\(?:usepackage|RequirePackage)\s*(?:\[[^\]{}\\]*\])?\s*\{\s*"
+                    + re.escape(package[1]) + r"\s*\}\s*", yes)):
+                # Pandoc idiom \IfFileExists{pkg.sty}{\usepackage{pkg}}{}: the only
+                # effect is loading that package; take it as the distribution provides.
+                present = True
+            elif suffix not in self.SOURCE_ONLY_EXTENSIONS:
                 raise refused
-            present = False
+            else:
+                present = False
         self.math_aliases_used.add(f"IfFileExists decided from version files: {name}={str(present).lower()}")
         frame.text = splice_tokens(frame.text, frame.pos, yes if present else no, cursor)
         return 'continue'

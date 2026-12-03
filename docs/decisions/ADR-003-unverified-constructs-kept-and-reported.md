@@ -114,8 +114,9 @@ sentence it satisfies.
 12. **`\IfFileExists{literal}{yes}{no}`.** The yes branch is taken when the file is in
     the version's own source. The no branch is taken when the file is absent and has a
     paper-only extension (`.tex`, `.bib`, `.bbl`, images, data), which no TeX
-    distribution supplies. `.sty`/`.cls`, names without extension and dynamic names
-    still refuse.
+    distribution supplies. The pandoc idiom `\IfFileExists{pkg.sty}{\usepackage{pkg}}{}`,
+    whose only effect is loading that package, takes the yes branch. Other `.sty`/`.cls`,
+    names without extension and dynamic names still refuse.
 
 ## Reporting
 
