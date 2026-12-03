@@ -240,3 +240,32 @@ def test_manifest_without_versions_is_not_a_completed_empty_run(tmp_path):
     with pytest.raises(ParseError, match="No matching versions"):
         run(corpus, output)
     assert not output.exists()
+
+
+def test_runner_counts_bibtex_entries_before_and_after_cross_version_dedup(tmp_path):
+    """The report needs entry counts before and after dedup (M2 statement, Statistics)."""
+    corpus = tmp_path / "corpus"
+    paper = corpus / "2508-00001"
+    bibs = {1: "@article{vaswani2017,title={Attention is all you need},author={Vaswani, Ashish},year={2017}}"
+               "@article{other,title={A different paper entirely},author={Roe, Ann},year={2020}}",
+            2: "@article{vit_transformer,title={Attention is all you need},author={Vaswani, Ashish},doi={10.1/x}}"}
+    versions = {}
+    for v, bib in bibs.items():
+        folder = paper / f"v{v}"
+        folder.mkdir(parents=True)
+        cites = r"\cite{vaswani2017,other}" if v == 1 else r"\cite{vit_transformer}"
+        (folder / "main.tex").write_text(r"\documentclass{article}\begin{document}Text " + cites
+                                         + r".\bibliography{refs}\end{document}", encoding="utf8")
+        (folder / "refs.bib").write_text(bib, encoding="utf8")
+        versions[f"v{v}"] = {"status": "success", "files": ["main.tex", "refs.bib"], "file_checksums": {
+            n: hashlib.sha256((folder / n).read_bytes()).hexdigest() for n in ("main.tex", "refs.bib")}}
+    identity = {"contract_version": 2, "arxiv_id": "2508.00001", "mssv": "24120010"}
+    (paper / "manifest.json").write_text(json.dumps({**identity, "versions": versions}), encoding="utf8")
+    (paper / "metadata.json").write_text(json.dumps(identity), encoding="utf8")
+    result = run(corpus, tmp_path / "output")
+    attempt = json.loads(next((Path(result["run_root"]) / "attempts").glob("*.json")).read_text(encoding="utf8"))
+    assert attempt["statuses"] == {"success": 2}, attempt["versions_detail"]
+    dedup = attempt["dedup"]
+    assert dedup["bibliography_before_dedup"] == 3
+    assert dedup["bibliography_after_dedup"] == attempt["tables"]["bibtex"] == 2
+    assert dedup["bibliography_removal_ratio"] == pytest.approx(1 / 3)

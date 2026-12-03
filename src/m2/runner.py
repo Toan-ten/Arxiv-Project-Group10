@@ -425,6 +425,9 @@ def run(corpus, output, *, paper=None, version=None, limit_versions=None, select
             # before/after deduplication figures come from evidence, not estimation.
             elements_before = sum(r.get("element_count") or 0 for r in version_records)
             elements_after = len(all_tables["elements"])
+            # bibliography_count = entries a version contributes before cross-version unify.
+            bibliography_before = sum(r.get("bibliography_count") or 0 for r in version_records)
+            bibliography_after = len(all_tables["bibtex"])
             attempt = dict(started_at=started_at, ended_at=datetime.now(timezone.utc).isoformat(),
                            wall_seconds=wall_seconds,
                            avg_seconds_per_publication=wall_seconds / len(grouped),
@@ -436,7 +439,11 @@ def run(corpus, output, *, paper=None, version=None, limit_versions=None, select
                                       elements_after_dedup=elements_after,
                                       elements_removed=elements_before - elements_after,
                                       element_removal_ratio=((elements_before - elements_after) / elements_before
-                                                             if elements_before else None)),
+                                                             if elements_before else None),
+                                      bibliography_before_dedup=bibliography_before,
+                                      bibliography_after_dedup=bibliography_after,
+                                      bibliography_removal_ratio=((bibliography_before - bibliography_after) / bibliography_before
+                                                                  if bibliography_before else None)),
                            peak_rss_kib_linux=peak_rss,
                            peak_rss_scope="current_process_lifetime_excludes_children",
                            output_bytes=size_bytes,

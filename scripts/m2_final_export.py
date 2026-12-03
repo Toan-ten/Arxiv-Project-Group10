@@ -478,7 +478,7 @@ class Resources:
         return dict(wall_seconds=self.seconds,peak_rss_bytes=self.peak,
             measurement_scope="cohort extract/restore + native read/parse/write + audit/quality; excludes setup/plan/final aggregation",
             ram_scope="0.1s sampled sum RSS helper and recursive children; shared pages may double count; not machine peak",
-            environment=dict(python=platform.python_version(),platform=platform.platform(),pyarrow=pyarrow.__version__,psutil=psutil.__version__),
+            environment=dict(measurement_environment=runner.measurement_environment(),python=platform.python_version(),platform=platform.platform(),pyarrow=pyarrow.__version__,psutil=psutil.__version__),
             recorded_at=datetime.now(timezone.utc).isoformat())
 
 
@@ -672,7 +672,7 @@ def snapshot(ctx,*,consolidate=False,allow_partial=False,stop_reason=None):
         gate_accepted_body_versions=0,quarantined_body_versions=0,eligible_body_versions=0,
         expected_publication_slots=100*len(numbers),omitted_publications=0,cohort_metrics=[],unresolved_publications=[],table_output_bytes=0,
         performance_scope="original cohort attempt measurements; resumed attempts are not a cold end-to-end benchmark",
-        external_bbl_usage=[],bibliography_before_dedup=None,bibliography_before_dedup_note="no reliable native counter exposed; not estimated")
+        external_bbl_usage=[],bibliography_before_dedup=None)
     fields=["cohort","arxiv_id","version","status","raw_body_success","gate_accepted","quarantined","error","error_family"]
     vs=(staging/"version_results.csv").open("w",newline="",encoding="utf8")
     es=(staging/"m2_errors.csv").open("w",newline="",encoding="utf8")
@@ -733,6 +733,10 @@ def snapshot(ctx,*,consolidate=False,allow_partial=False,stop_reason=None):
         summary["max_sampled_cohort_rss_bytes"]=max((x["peak_rss_bytes"] for x in summary["cohort_metrics"]),default=None)
         summary["elements_before_dedup"]=sum(x["native_dedup"]["elements_before_dedup"] for x in summary["cohort_metrics"])
         summary["elements_after_dedup"]=summary["tables"]["elements"]
+        before=[x["native_dedup"].get("bibliography_before_dedup") for x in summary["cohort_metrics"]]
+        # Counted per version before cross-version unify; null if any cohort predates the counter.
+        summary["bibliography_before_dedup"]=sum(before) if before and None not in before else None
+        summary["bibliography_after_dedup"]=summary["tables"]["bibtex"]
         summary["native_publication_output_bytes_sum"]=sum(x["output_bytes"] for x in summary["cohort_metrics"])
         summary["release_label"]="FINAL" if summary["dataset_ready"] else "PARTIAL_WORKING_OUTPUT"
         if consolidate and not summary["dataset_ready"] and not allow_partial:
