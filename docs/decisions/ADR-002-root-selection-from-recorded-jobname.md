@@ -2,7 +2,12 @@
 
 ## Status
 
-Accepted — implementation pending the acceptance check below.
+Accepted — implemented in parser commit `192c3d6` (`RootDiscoveryMixin._root_from_recorded_jobname`).
+Jobname evidence is a `.bbl` in the version source or a verified M1 artifact, and it must
+sit in the candidate's own directory (LaTeX reads `<jobname>.bbl` from the compile
+directory). The selected root, evidence and excluded documents are written to the
+version record's `root_selection`. The acceptance measurement on the 24120260 run is
+reported with the parse-coverage handoff, not in this file.
 
 ## Date
 

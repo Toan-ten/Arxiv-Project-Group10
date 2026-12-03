@@ -26,8 +26,8 @@ SHARED_OUTPUT_ROOT mặc định `/content/drive/MyDrive/M2_Group10_Output`; c�
 phải trỏ tới cùng thư mục vật lý được chia sẻ và có quyền ghi. Tên MyDrive giống nhau
 không chứng minh đó là cùng Drive folder. Public link không chứng minh quyền ghi.
 
-Parser SHA: `b4e1560a8792f586de3f90d48f10e12ee20299f3`.
-Fingerprint: `307044945351d46058b93fdcc5cb209b1f1f8cdaaa13233859ce5b1d473fa866`.
+Parser SHA: `192c3d6342c37d615c146e596f0382a894b52cbb`.
+Fingerprint: `0ba9b88b88a8185faf4959bb92a57fe02d9d5fb9ffddd0927edd4f330a4294c9`.
 TOOLS_SHA phải là full immutable commit chứa đúng helper đã qualify; notebook có thể
 ghim commit tools ngay trước commit publication của chính notebook, không tự tham chiếu future SHA.
 Setup clone parser/tools riêng, verify Git blobs và actual SHA-256, CPU-only, dependencies.

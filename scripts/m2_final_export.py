@@ -26,8 +26,8 @@ from scripts import m2_b2_release as b2, m2_b2_audit as audit
 from scripts import m2_b2_workflow as archive, m2_b2_coverage as coverage
 from src.m2 import runner
 
-PARSER_SHA = "b4e1560a8792f586de3f90d48f10e12ee20299f3"
-PARSER_FP = "307044945351d46058b93fdcc5cb209b1f1f8cdaaa13233859ce5b1d473fa866"
+PARSER_SHA = "192c3d6342c37d615c146e596f0382a894b52cbb"
+PARSER_FP = "0ba9b88b88a8185faf4959bb92a57fe02d9d5fb9ffddd0927edd4f330a4294c9"
 SELF = "scripts/m2_final_export.py"
 WORKFLOW = "m2-final-native-external-bbl-v2"
 SEQUENTIAL_WORKFLOW = "m2-final-native-sequential-v3"
