@@ -34,7 +34,10 @@ def test_achemso_toc_graphic_preserves_visible_text_image_caption_and_citation(t
 ])
 def test_wrong_provider_options_or_local_environment_remains_rejected(tmp_path,env,cls,pre,options):
  p=parse(tmp_path,env,r'\caption{Science \cite{k}.}',cls=cls,pre=pre,options=options)
- assert p['versions'][0]['status']=='parse_error'
+ # The body is still refused; since bdb89c4 its verified bibliography is kept (bibliography_only).
+ record=p['versions'][0]
+ assert record['status']=='bibliography_only' and record['body_parse_error']['status']=='parse_error'
+ assert p['elements']==[] and p['hierarchy']==[]
 
 @pytest.mark.parametrize('env,cls,pre', [('tocentry','achemso',''),('sidewaysfigure','article',r'\usepackage{rotating}')])
 def test_graphic_environment_cannot_hide_missing_citation_or_compilation_resource(tmp_path,env,cls,pre):

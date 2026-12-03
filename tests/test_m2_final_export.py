@@ -175,8 +175,37 @@ def test_writer_lock_preserved(config):
 
 
 def test_tools_release_cannot_use_uncommitted_or_blank_sha(tmp_path):
-    with pytest.raises(ValueError,match='TOOLS_SHA'):flow.freeze(tmp_path/'p')
-    with pytest.raises(ValueError):flow.freeze(tmp_path/'q',flow.PARSER_SHA)
+    pins=dict(expected_parser_sha=flow.parser_sha(),expected_parser_fingerprint=flow.parser_fp())
+    with pytest.raises(ValueError,match='TOOLS_SHA'):flow.freeze(tmp_path/'p',**pins)
+    with pytest.raises(ValueError):flow.freeze(tmp_path/'q','0'*40,**pins)
+
+
+@pytest.mark.parametrize('pins',[{},dict(expected_parser_sha='0'*40),dict(expected_parser_fingerprint='0'*64),
+                                 dict(expected_parser_sha='main',expected_parser_fingerprint='x')])
+def test_release_freeze_requires_the_notebook_parser_pins(tmp_path,pins):
+    full=dict(expected_parser_sha=flow.parser_sha(),expected_parser_fingerprint=flow.parser_fp())
+    if pins:full.update(pins)
+    else:full={}
+    with pytest.raises(ValueError,match='parser runtime'):flow.freeze(tmp_path/'p','1'*40,**full)
+    assert not (tmp_path/'p'/'workflow.json').exists()
+
+
+def test_tolerant_profile_is_recorded_and_reaches_the_native_definition(config,tmp_path,monkeypatch):
+    profile=tmp_path/'tolerant-profile'
+    value=flow.freeze(profile,local_development=True,tolerant=True)
+    assert value['tolerant'] is True and flow.tolerant_policy(value)=='adr-003-v1'
+    with pytest.raises(ValueError,match='boolean'):flow.freeze(tmp_path/'bad',local_development=True,tolerant='yes')
+    seen=[]
+    original=runner.run
+    def spy(*args,**kwargs):
+        seen.append(kwargs.get('tolerant'));return original(*args,**kwargs)
+    monkeypatch.setattr(runner,'run',spy)
+    result=flow.operate(dict(config,profile_dir=str(profile)),'run')
+    assert seen and all(value is True for value in seen)
+    definitions=list(Path(result['campaign']).glob('results/*/*/native/*/definition.json'))
+    assert definitions and all(json.loads(p.read_text())['unverified_constructs_policy']=='adr-003-v1' for p in definitions)
+    strict=flow.operate(config,'run')
+    assert strict['campaign']!=result['campaign']
 
 
 def test_duplicate_publications_rejected_even_if_individually_audited(config,monkeypatch):
@@ -197,7 +226,11 @@ def test_notebooks_validate_static_and_do_not_autorun_parser():
     config_source=next(c.source for c in nb.cells if c.id=='configuration')
     values={};exec(config_source,values)
     assert values['RUN_50_COHORTS'] is False and values['GROUP_FINALIZE'] is False and values['START_COHORT']==101 and values['END_COHORT']==150 and values['MEMBER_SLOT']==3
-    assert values['PARSER_SHA']==flow.PARSER_SHA and values['PARSER_FINGERPRINT']==flow.PARSER_FP
+    import re as _re
+    assert _re.fullmatch(r'[0-9a-f]{40}',values['PARSER_SHA']) and _re.fullmatch(r'[0-9a-f]{64}',values['PARSER_FINGERPRINT'])
+    assert values['TOLERANT'] is False
+    mount=next(c.source for c in nb.cells if c.id=='mount-profile')
+    assert '"--parser-sha", PARSER_SHA, "--parser-fingerprint", PARSER_FINGERPRINT' in mount and '"--tolerant"' in mount
     assert values['ALLOW_PARTIAL_EXPORT'] is False
     # Both lifecycle states are explicit: an unpublished blank pin must fail Setup;
     # a published full SHA must identify the exact qualified helper Git blob.
@@ -568,7 +601,7 @@ def test_shared_profile_under_member_profiles_is_not_checkpoint_overlap(config,t
     cfg=dict(config,student_id="24120010",member_slot=1,start_cohort=1,end_cohort=50,
         shared_output_root=str(shared),output_root=str(shared),profile_dir=str(profile))
     definition=dict(workflow=flow.WORKFLOW,profile_sha256=audit.sha(profile/"workflow.json"),
-        parser_sha=flow.PARSER_SHA,parser_fingerprint=flow.PARSER_FP,student_id="24120010",
+        parser_sha=flow.parser_sha(),parser_fingerprint=flow.parser_fp(),student_id="24120010",
         start_cohort=1,end_cohort=50,scope="full",parse_timeout_seconds=300,
         archives=[dict(number=n) for n in range(1,51)],member_assignment=flow.member_assignment(cfg))
     root=shared/"24120010"/"checkpoints"/("native-"+runner.digest(runner.encoded(definition))[:20]);root.mkdir(parents=True)
@@ -668,7 +701,7 @@ def sequential_ui(tmp_path):
     ns.update(Path=Path,json=json,export_helper=flow,SESSION_CAMPAIGN='',TOOLS_SHA='1'*40,
               SHARED_OUTPUT_ROOT=str(tmp_path/'shared'),PROFILE=tmp_path/'profile')
     ns['SESSION_CONFIGURATION']=tuple(ns[k] for k in ('STUDENT_ID','MEMBER_SLOT','START_COHORT','END_COHORT',
-        'INPUT_ROOT','SHARED_OUTPUT_ROOT','PARSER_SHA','PARSER_FINGERPRINT','TOOLS_SHA'))
+        'INPUT_ROOT','SHARED_OUTPUT_ROOT','PARSER_SHA','PARSER_FINGERPRINT','TOOLS_SHA','TOLERANT'))
     import ast
     defs=[n for n in ast.parse(cells['mount-profile']).body if isinstance(n,ast.FunctionDef)]
     exec(compile(ast.Module(body=defs,type_ignores=[]),'<notebook-functions>','exec'),ns)

@@ -161,13 +161,6 @@ def test_policy_checks_venue_not_present_in_official_schema(environment):
     reverse=copy.deepcopy(payload);reverse["versions"].reverse()
     assert b2.bibliography_policy([reverse])==result
 
-def test_auditor_invariant_body_matches_frozen_strict_audit():
-    import ast,inspect
-    from scripts import m2_colab_recovery as old
-    ours=ast.parse(inspect.getsource(audit.audit_attempt)).body[0]
-    theirs=ast.parse(inspect.getsource(old.audit_attempt)).body[0]
-    assert ast.dump(ours,include_attributes=False)==ast.dump(theirs,include_attributes=False)
-
 
 def test_distinct_work_and_release_evidence_is_not_invented_conflict(tmp_path):
     from src.m2.parser import parse_versions

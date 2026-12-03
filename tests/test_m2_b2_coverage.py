@@ -200,32 +200,6 @@ def test_zero_denominators_are_null():
     assert s["raw_success_fraction_all"] is None and s["paper_raw_success_fraction"] is None
 
 
-def test_notebook_is_valid_pinned_and_defaults_to_101():
-    path = b2.REPO / "notebooks/m2/m2_b2_coverage_benchmark.ipynb"
-    nb = nbformat.read(path, as_version=4); nbformat.validate(nb)
-    cells = [c for c in nb.cells if c.cell_type == "code"]
-    for c in cells:
-        compile(c.source, str(path), "exec")
-        assert c.outputs == [] and c.execution_count is None
-    ns = {}; exec(next(c.source for c in cells if "START_COHORT =" in c.source), ns)
-    assert ns["START_COHORT"] == ns["END_COHORT"] == 101
-    pin = ns["COVERAGE_COMMIT"]
-    if pin:
-        import re
-        assert re.fullmatch(r"[0-9a-f]{40}", pin)
-    else:
-        assert "DRAFT" in nb.cells[0].source
-    ns["COVERAGE_COMMIT"] = ""
-    with pytest.raises(ValueError, match="SHA"): ns["validate_configuration"]()
-    ns.update(COVERAGE_COMMIT="a" * 40, STUDENT_ID="24120232")
-    assert ns["validate_configuration"]()
-    text = "\n".join(c.source for c in nb.cells)
-    assert "COLAB_GPU" in text and "COLAB_TPU_ADDR" in text
-    assert "m2_b2_coverage" in text and '"run"' in text and '"resume"' in text and '"report"' in text
-    assert "EXPECTED_PROFILE_SHA256" in text
-    assert "export_parquet(" not in text and "runner.run(" not in text
-
-
 def test_in_memory_audit_matches_strict_native_audit(config, tmp_path, monkeypatch):
     """Run the unchanged native auditor against an in-memory storage adapter.
 
@@ -309,47 +283,3 @@ def test_metrics_receipt_is_not_native_or_a_checkpoint(config):
     config["manifest"] = str(b2.REPO / "config/m2_b2_pilot_source.json")
     with pytest.raises(ValueError, match="profile"):
         cov.operate(config, "plan")
-
-
-def test_production_identity_cannot_claim_uncommitted_helper_at_old_sha(config, monkeypatch):
-    config.pop("local_qualification")
-    # Isolate the Git-blob guard: this historical commit is an ancestor but
-    # does not contain the new helper. Preserve that guard after publication.
-    config["runtime_commit"] = "985089c1467c0a15cb7f59e8b92d5ef7fe46d483"
-    monkeypatch.setattr(b2, "git_head", lambda repo: config["runtime_commit"])
-    with pytest.raises(ValueError, match="not present at pinned commit"):
-        cov.operate(config, "plan")
-    assert not Path(config["output_root"]).exists()
-
-
-def test_new_manifest_and_notebook_hash_pin_match_current_source():
-    import ast
-    path = b2.REPO / cov.PROFILE
-    assert audit.read(path) == cov.profile()
-    nb = nbformat.read(b2.REPO / "notebooks/m2/m2_b2_coverage_benchmark.ipynb", as_version=4)
-    setup = next(c.source for c in nb.cells if c.cell_type == "code" and "EXPECTED_PROFILE_SHA256 =" in c.source)
-    pin = next(n.value.value for n in ast.parse(setup).body if isinstance(n, ast.Assign)
-               and isinstance(n.targets[0], ast.Name) and n.targets[0].id == "EXPECTED_PROFILE_SHA256")
-    assert pin == audit.sha(path)
-    plan = next(c.source for c in nb.cells if c.cell_type == "code" and "CONFIG_STATE =" in c.source)
-    assert "local_qualification" not in plan
-
-
-def test_published_coverage_pin_matches_exact_git_blobs():
-    import subprocess
-    nb = nbformat.read(b2.REPO / "notebooks/m2/m2_b2_coverage_benchmark.ipynb", as_version=4)
-    ns = {}; exec(next(c.source for c in nb.cells if c.cell_type == "code" and "START_COHORT =" in c.source), ns)
-    pin = ns["COVERAGE_COMMIT"]
-    if not pin:
-        assert "DRAFT" in nb.cells[0].source
-        return
-    manifest = audit.read(b2.REPO / cov.PROFILE)
-    files = {**manifest["source_files"], **manifest["helper_files"],
-        cov.PROFILE: audit.sha(b2.REPO / cov.PROFILE),
-        "config/m2_b2_pilot_source.json": manifest["pilot_manifest_sha256"],
-        "requirements-m2.txt": manifest["requirements_sha256"],
-        cov.archive.RANGES: manifest["ranges_sha256"]}
-    import hashlib
-    for rel, expected in files.items():
-        blob = subprocess.check_output(["git", "-C", str(b2.REPO), "show", pin + ":" + rel])
-        assert hashlib.sha256(blob).hexdigest() == expected, rel

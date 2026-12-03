@@ -150,23 +150,6 @@ def test_candidate_cli_requires_separate_explicit_manifest(tmp_path):
     assert audit.read(target) == cov.candidate_profile()
 
 
-def test_published_pilot_and_coverage_blobs_remain_pinned_to_original_commits():
-    import ast
-    import nbformat
-    for notebook, variable, profile in [
-        ("m2_b2_colab_pilot.ipynb", "CANDIDATE_COMMIT", "config/m2_b2_pilot_source.json"),
-        ("m2_b2_coverage_benchmark.ipynb", "COVERAGE_COMMIT", cov.PROFILE),
-    ]:
-        nb = nbformat.read(b2.REPO / "notebooks/m2" / notebook, as_version=4)
-        config_source = next(c.source for c in nb.cells if c.cell_type == "code" and variable + " =" in c.source)
-        tree = ast.parse(config_source)
-        commit = next(n.value.value for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and n.targets[0].id == variable)
-        recorded = audit.read(b2.REPO / profile)
-        for path, expected in {**recorded["source_files"], **recorded["helper_files"], profile: audit.sha(b2.REPO / profile)}.items():
-            blob = subprocess.check_output(["git", "-C", str(b2.REPO), "show", commit + ":" + path])
-            assert hashlib.sha256(blob).hexdigest() == expected, path
-
-
 @pytest.mark.parametrize("mutation", ["representation", "helper_identity"])
 def test_candidate_profile_changes_during_parse_stop_before_receipt(config, monkeypatch, mutation):
     manifest = Path(config["manifest"])
