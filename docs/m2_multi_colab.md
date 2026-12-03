@@ -123,3 +123,18 @@ Local tests dùng explicit development opt-in; không áp dụng vào production
 Qualification Windows với tiny fixtures không chứng minh Colab/Linux/Drive FUSE/ACL. Trước Run
 thật kiểm shared physical folder, permissions, available disk và logs. Không có full-corpus run,
 Drive access hoặc HF upload trong task triển khai này.
+
+## Cohort 0124: eligibility của external BBL
+
+MultiRun lọc external BBL bindings theo source status `success` trước verifier; không
+thay status, không bỏ publication/version khỏi native selection. Record `no_tex_source`
+được giữ thành `empty_no_tex` khi thực sự không có TeX; source lỗi vẫn hiện trong kết quả.
+Policy non-null sai kiểu vẫn bị từ chối. Source đủ điều kiện vẫn đi qua verifier nguyên
+bản, bao gồm checksum, source ownership, version/index bindings và provenance.
+
+Bản cập nhật chỉ nằm trong MultiRun adapter; `m2_final_export.py`, parser và notebook
+production cũ giữ nguyên. Native source profiles của MultiRun `0b49b63aca64...` được
+qualify riêng: native helper/audit bytes không đổi, receipts gốc được re-audit độc lập.
+Không Resume campaign cũ bằng profile mới. Để giữ 0101–0123: chọn campaign cũ trong
+SOURCE_CAMPAIGNS; đặt RUN_START_COHORT=124, RUN_END_COHORT=150; Plan → Run/Resume
+chỉ chạy phần mới. Consolidate đọc cả nguồn cũ và mới, không migrate/relabel receipts.

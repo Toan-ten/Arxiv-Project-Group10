@@ -22,10 +22,33 @@ audit,b2,runner,archive=flow.audit,flow.b2,flow.runner,flow.archive
 SELF="scripts/m2_multi_export.py"
 WORKFLOW="m2-multi-run-export-v1"
 APPROVED={
+    "0b49b63aca646f14de745a4a4c4b57252adf31f7":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
     "921d0beda7fb772ec1867d040fd497fdb01dd157":"f40c7a26cd5d06ac47aa84e479b5725f8ffc7a0412a6325d591e96e69c51fe8a",
     "ef949d52c3b9a7aa25ec106abb3d8c2a27743d1c":"e34d1c68634a2869c5a4a55607fab442c34478402db5d15620c227f4e04a9523",
     "fbd7df5d1dac54a82efbeb293e72b57592e8896f":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
 }
+
+
+# Adapt only this private native dependency instance; published helper bytes and
+# the parser verifier remain unchanged. The multi profile pins these adapter bytes.
+_native_artifact_bindings=flow.artifact_bindings
+
+
+def artifact_bindings(rows,root):
+    eligible=[]
+    for row in rows:
+        aid,owner,version,paper,record=row
+        policy=record.get("bbl_policy")
+        if policy is not None and not isinstance(policy,dict):
+            raise ValueError(f"Malformed bbl_policy for {aid}v{version}: expected object or null")
+        # Native runner parses external evidence only for ready/success sources.
+        # no_tex_source/error versions still go to runner.run unchanged, with their
+        # original statuses and files; this filters BBL bindings, never publications.
+        if record.get("status")=="success":eligible.append(row)
+    return _native_artifact_bindings(eligible,root)
+
+
+flow.artifact_bindings=artifact_bindings
 
 
 def digest(value):return runner.digest(runner.encoded(value))
