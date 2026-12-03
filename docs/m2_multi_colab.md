@@ -164,3 +164,67 @@ Khả năng ghép được kiểm thử bằng fixture original immutable helper
 trên Drive vẫn phải PASS re-audit tại Plan. Không suy từ fixture rằng chúng đã được kiểm tra.
 Native cache 0087 cũ chỉ là attempt chưa certified: không thêm nó vào SOURCE_CAMPAIGNS,
 không tạo completion marker thủ công và không di chuyển/ghi đè nó.
+
+
+## Plan re-audit: candidate local, chưa phát hành
+
+Plan không chạy parser cho source campaigns đã có completion receipts. Nó vẫn phải
+kiểm tra source/helper identity, checksum từng evidence, publication/version ownership,
+content/citations/bibliography quarantine và so sánh từng dòng của ba Parquet với checkpoints.
+Vì vậy 36 cohort có thể cần đọc lượng dữ liệu lớn; marker tồn tại không đủ để skip audit.
+
+Bản candidate thêm stderr progress `Cohort NNNN: re-audit started/verified` và heartbeat
+`Chi tiết: Plan heartbeat ...` mỗi 10 giây, gồm stage/path và bytes đã đọc khi hash.
+Stage phân biệt scan links, read/hash nguồn, decode JSON local, semantic audit,
+Parquet row equality và xác minh source không đổi. Không có timeout tự bỏ qua audit.
+Sau source re-audit, Plan còn hash corpus/BBL triplets của range mới; heartbeat ghi range đó.
+
+Cache đọc chỉ tồn tại trong thư mục OS temporary cho **một cohort**, không phải campaign
+hay receipt cache. Mỗi lần Plan mới đều đọc/hash nguồn lại. Hash, JSON decoding và Parquet
+audits dùng cùng bytes đã đọc; không giữ raw JSON của mọi cohort trong RAM. Metadata file
+được so sánh trước/sau copy, khi dùng lại và khi kết thúc; thay đổi quan sát được làm FAIL.
+Cache được dọn khi return/exception/KeyboardInterrupt; hard-kill VM có thể để lại temp local,
+không ghi marker hoặc thay đổi source Drive. Cần đủ local disk cho evidence của một cohort.
+Filesystem không cung cấp snapshot atomic: không chạy writer khác trên source trong lúc audit.
+
+Đường MyDrive và `.shortcut-targets-by-id` chỉ tương đương khi OS `resolve()` chứng minh
+chúng về đúng cùng campaign. Không thay chuỗi prefix để ép match, không rewrite receipt,
+không chấp nhận hai bản copy trùng tên/hash; links bên trong campaign vẫn bị từ chối.
+Nếu mount cung cấp hai view không resolve tương đương, dừng để xác minh đường dẫn gốc.
+Để tránh quét tìm profile, có thể chọn source bằng dictionary chứa `campaign` và
+`profile_dir` gốc có `workflow.json`/`parser.json`; profile hash vẫn phải khớp definition.
+
+Helper candidate có bytes mới: sau review cần commit/pin helper và freeze profile mới.
+Không dùng profile hiện tại để giả nhận helper mới. Giữ 0051–0086 trong SOURCE_CAMPAIGNS
+chỉ đọc; RUN range vẫn 0087–0100. Không Resume campaign cũ bằng identity mới, không tự
+chọn hay hợp nhất 29 thư mục phân mảnh. Chưa truy cập hoặc đo latency trên Drive thật.
+Notebook hiện còn ghim helper đã phát hành; chưa đổi pin trong lượt review này.
+
+
+### Log transport cho invoke — candidate chưa phát hành
+
+Không chỉ đổi thứ tự print/flush: ghi Drive đồng bộ vẫn có thể chặn heartbeat tiếp theo.
+Trong lúc helper chạy, stdout/stderr được spool tại `CONTROL/logs/<action-uuid>/` trên
+local runtime. Stderr raw bytes được giữ nguyên, còn các dòng Cohort/Chi tiết được in
+ngay; không open/write/flush log Drive trong vòng đọc stderr. Native results/checkpoints
+vẫn ở vị trí Drive mount như trước; đây chỉ là buffering log, không phải storage workflow mới.
+
+Sau helper exit, notebook in rõ stage sync và mới copy stdout/stderr/receipt sang LOG_DIR.
+SHA-256 được kiểm trước/sau; marker `.logs_complete.json` chỉ được ghi khi mọi log khớp.
+Không ghi đè file đã tồn tại: nếu khác checksum thì dừng và giữ cả local/Drive copies.
+Marker này xác nhận log, không xác nhận cohort hoàn tất hay dataset READY.
+
+Khi bấm Stop: chỉ process tree của invocation được terminate, wait có giới hạn và kill
+fallback nếu cần; không xóa locks hoặc receipts. Log local và receipt INTERRUPTED được giữ,
+không khởi động background uploader và không chờ Drive để hoàn tất Stop. Sau review có thể
+đồng bộ riêng logs bằng `export_helper.publish_command_logs(LAST_LOG_DIR, LOG_DIR)`;
+không chạy lại parser. Nếu copy thất bại/đã ghi một phần, không tự xóa/overwrite để retry.
+
+Nếu Drive sync sau khi helper exit bị chậm thì cell vẫn có thể phải chờ, nhưng helper đã
+kết thúc và local logs còn nguyên. Hard reset/xóa VM trước khi sync có thể làm mất log local.
+Mount/Profile ban đầu vẫn dùng Drive như trước. Không tuyên bố đã kiểm thử FUSE hoặc
+Linux/Colab thực tế từ các Windows/fake-Drive tests.
+
+Notebook candidate có capability guard yêu cầu `run_logged_command`; TOOLS_SHA cũ sẽ bị
+chặn rõ ràng. Sau review phải commit/pin immutable helper mới rồi mới chạy Colab; chưa
+đổi pin hoặc nhận profile cũ thay cho helper mới trong lượt chuẩn bị này.

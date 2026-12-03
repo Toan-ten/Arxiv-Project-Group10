@@ -11,7 +11,12 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import subprocess
+import shutil
 import tempfile
+import threading
+import time
+import sys
 import uuid
 
 # Explicit sibling dependency: the immutable tools checkout contains both helpers.
@@ -22,6 +27,7 @@ audit,b2,runner,archive=flow.audit,flow.b2,flow.runner,flow.archive
 SELF="scripts/m2_multi_export.py"
 WORKFLOW="m2-multi-run-export-v1"
 APPROVED={
+    "835f6c17a30748092b876fcbd958ce25d80d930c":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
     "612457dc9e903aecdb5bbcb76d6815edb1091b10":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
     "0b49b63aca646f14de745a4a4c4b57252adf31f7":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
     "921d0beda7fb772ec1867d040fd497fdb01dd157":"f40c7a26cd5d06ac47aa84e479b5725f8ffc7a0412a6325d591e96e69c51fe8a",
@@ -180,7 +186,7 @@ def historical_profile(directory,config):
     flow.committed(b2.REPO,flow.PARSER_SHA,p["runtime_files"])
     commit=p.get("tools_commit");helper=p.get("helper_sha256");current=verify(config)
     if p.get("identity_kind")=="LOCAL_DEVELOPMENT":
-        if not config.get("allow_local_development") or commit is not None or helper not in APPROVED.values():
+        if not config.get("allow_local_development") or commit is not None or helper not in {*APPROVED.values(),audit.sha(Path(flow.__file__))}:
             raise ValueError("Unapproved development source profile")
     elif p.get("identity_kind")=="IMMUTABLE_TOOLS_CHECKOUT":
         expected=APPROVED.get(commit)
@@ -192,7 +198,121 @@ def historical_profile(directory,config):
     return p
 
 
-def campaign_context(selected,config):
+PLAN_HEARTBEAT_SECONDS=10.0
+
+
+def _plan_log(message):
+    print(message,file=sys.stderr,flush=True)
+
+
+class _PlanProgress:
+    """Stderr only; the notebook already forwards Chi tiet/Cohort messages."""
+    def __enter__(self):
+        self.started=time.monotonic();self.stage="verify source/helper identity"
+        self.stop=threading.Event()
+        def heartbeat():
+            while not self.stop.wait(PLAN_HEARTBEAT_SECONDS):
+                _plan_log(f"Chi tiết: Plan heartbeat {time.monotonic()-self.started:.0f}s; {self.stage}")
+        self.thread=threading.Thread(target=heartbeat,name="m2-plan-progress",daemon=True)
+        self.thread.start();_plan_log("Chi tiết: Plan started; full source re-audit, no parsing")
+        return self
+
+    def mark(self,stage):self.stage=stage
+
+    def __exit__(self,kind,value,tb):
+        self.stop.set();self.thread.join(timeout=1)
+        _plan_log(f"Chi tiết: Plan {'interrupted/failed' if kind else 'finished'} after {time.monotonic()-self.started:.1f}s; {self.stage}")
+
+
+def _source_path(path,root,campaign):
+    """Allow an external mount alias only when it resolves to this exact campaign.
+
+    Never rewrite stored receipts. Links at/below the campaign are still forbidden.
+    Equal names, copied definitions or matching file hashes do not establish aliasing.
+    """
+    path=Path(path);campaign=Path(campaign)
+    anchors=[p for p in [path,*path.parents] if p.name==campaign.name]
+    anchor=next((p for p in anchors if p.resolve(strict=True)==campaign),None)
+    if anchor is None:raise ValueError(f"B2 evidence path leaves source campaign: {path}")
+    relative=path.relative_to(anchor)
+    if '..' in relative.parts:raise ValueError(f"Unsafe source evidence path: {path}")
+    probe=anchor
+    for part in (None,*relative.parts):
+        if part is not None:probe=probe/part
+        if probe.is_symlink() or getattr(probe,'is_junction',lambda:False)():
+            raise ValueError(f"B2 evidence path uses link inside campaign: {path}")
+    return b2.protected_path(path.resolve(strict=True),Path(root).resolve(strict=True))
+
+
+def _scan_source(root,progress=None):
+    # DirEntry reuses scandir metadata; Path.rglob + is_symlink performs extra stats.
+    pending=[root];count=0
+    while pending:
+        folder=pending.pop()
+        if progress:progress.mark(f"scan source links: {folder}; {count} entries")
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                count+=1
+                if entry.is_symlink() or (os.name=='nt' and Path(entry.path).is_junction()):
+                    raise ValueError("Links inside source campaign")
+                if entry.is_dir(follow_symlinks=False):pending.append(Path(entry.path))
+
+
+class _AuditFiles:
+    """One-cohort, temporary read cache. Every invocation reads/hashes source anew.
+
+    Hash and decode the same source bytes; Parquet audits read that same snapshot.
+    Keep large JSON off the in-memory cache. No persistent PASS/receipt cache exists.
+    """
+    def __init__(self,root,directory,progress=None):
+        self.root=root;self.directory=Path(directory);self.progress=progress
+        self.files={};self.source_bytes=0
+
+    def protected(self,path,root):return _source_path(path,root,self.root)
+
+    @staticmethod
+    def signature(path):
+        s=path.stat();return s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns
+
+    def cached(self,path):
+        if self.progress:self.progress.mark(f"read/hash source: {path}")
+        path=self.protected(path,self.root);before=self.signature(path)
+        if path in self.files:
+            local,h,signature=self.files[path]
+            if before!=signature:raise ValueError(f"Source evidence changed during re-audit: {path}")
+            return local,h
+        local=self.directory/str(len(self.files));h=hashlib.sha256();size=0
+        with path.open('rb') as source,local.open('xb') as target:
+            for block in iter(lambda:source.read(1024**2),b''):
+                h.update(block);target.write(block);size+=len(block)
+                if self.progress:self.progress.mark(f"read/hash source: {path}; {size} bytes")
+        if self.signature(path)!=before:raise ValueError(f"Source evidence changed during re-audit: {path}")
+        self.source_bytes+=size;self.files[path]=(local,h.hexdigest(),before)
+        return local,h.hexdigest()
+
+    def stage(self,message):
+        if self.progress:self.progress.mark(message)
+
+    def sha(self,path):
+        checksum=self.cached(path)[1];self.stage(f"native checks after hash: {path}")
+        return checksum
+
+    def read(self,path):
+        local=self.cached(path)[0];self.stage(f"decode local JSON: {path}")
+        value=audit.read(local);self.stage(f"native semantic checks: {path}")
+        return value
+
+    def parquet_path(self,path):return self.cached(path)[0]
+
+    def unchanged(self):
+        for path,(_,_,signature) in self.files.items():
+            self.stage(f"verify source unchanged: {path}")
+            if self.signature(self.protected(path,self.root))!=signature:
+                raise ValueError(f"Source evidence changed during re-audit: {path}")
+
+
+def campaign_context(selected,config,*,progress=None):
+    if progress:progress.mark(f"source campaign/profile discovery: {selected}")
     assignment,shared=member(config)
     desc=dict(selected) if isinstance(selected,dict) else dict(campaign=selected)
     root=archive.no_links(Path(desc["campaign"]).resolve(strict=True))
@@ -224,27 +344,37 @@ def campaign_context(selected,config):
     if audit.sha(directory/"workflow.json")!=definition["profile_sha256"]:raise ValueError("Original profile hash mismatch")
     profile=historical_profile(directory,config)
     if profile["workflow"]!=definition["workflow"]:raise ValueError("Source workflow mismatch")
-    if any(p.is_symlink() or getattr(p,"is_junction",lambda:False)() for p in root.rglob("*")):
-        raise ValueError("Links inside source campaign")
+    _scan_source(root,progress)
     return dict(root=root,definition=definition,profile=profile,config=dict(profile_dir=str(directory)),member=assignment)
 
 
-def checked_cohort(ctx,number):
-    checked=flow.inspect_cohort(ctx,number)
+def checked_cohort(ctx,number,*,progress=None):
+    started=time.monotonic()
+    if progress:
+        progress.mark(f"Cohort {number:04d}: native checksum/content/Parquet audit")
+        _plan_log(f"Cohort {number:04d}: re-audit started (no parsing)")
+    scratch=Path(tempfile.gettempdir()).resolve(strict=True)
+    if scratch.is_relative_to(ctx["root"]) or scratch.is_relative_to(Path("/content/drive")):
+        raise ValueError("Audit scratch must be local and outside the source campaign")
+    with tempfile.TemporaryDirectory(prefix="m2-multi-audit-",dir=scratch) as directory:
+        files=_AuditFiles(ctx["root"],directory,progress)
+        checked=flow.inspect_cohort(ctx,number,audit_io=files,path_resolver=files.protected)
+        files.unchanged()
     owner,expected=archive.expected_ids(number);evidence=checked["marker"]["input_evidence"]
     pubs,omitted=evidence["publications"],evidence["omitted_ids"]
     if (len(set(pubs))!=len(pubs) or len(set(omitted))!=len(omitted) or set(pubs)&set(omitted)
         or set(pubs)|set(omitted)!=set(expected) or set(checked["papers"])!=set(pubs)
         or any(r["mssv"]!=owner or r["arxiv_id"] not in expected for r in checked["records"])):
         raise ValueError("Cohort publication/version ownership mismatch")
+    if progress:_plan_log(f"Cohort {number:04d}: verified in {time.monotonic()-started:.1f}s; {len(files.files)} source files / {files.source_bytes} bytes read")
     return checked
 
 
-def sources(config,selected,*,frozen=None):
+def sources(config,selected,*,frozen=None,progress=None):
     if not isinstance(selected,list):raise ValueError("Explicit source campaign list required")
     result={};receipts=[];seen=set()
     for chosen in selected:
-        ctx=campaign_context(chosen,config);root=ctx["root"]
+        ctx=campaign_context(chosen,config,progress=progress);root=ctx["root"]
         frozen_numbers=None if frozen is None else {int(n) for s in frozen if s["campaign"]==str(root) for n in s["cohorts"]}
         if root in seen:raise ValueError("Duplicate source campaign")
         seen.add(root);marks={}
@@ -255,7 +385,7 @@ def sources(config,selected,*,frozen=None):
             if not ctx["definition"]["start_cohort"]<=n<=ctx["definition"]["end_cohort"]:
                 raise ValueError("Receipt outside source campaign range")
             if n in result:raise ValueError(f"Duplicate/conflicting cohort {n:04d}; select non-overlapping campaigns")
-            checked_cohort(ctx,n);marks[str(n)]=audit.sha(path);result[n]=ctx
+            checked_cohort(ctx,n,progress=progress);marks[str(n)]=audit.sha(path);result[n]=ctx
         receipts.append(dict(campaign=str(root),definition_sha256=audit.sha(root/"definition.json"),
             profile_dir=ctx["config"]["profile_dir"],profile_sha256=ctx["definition"]["profile_sha256"],
             helper_sha256=ctx["profile"]["helper_sha256"],tools_commit=ctx["profile"]["tools_commit"],
@@ -272,15 +402,21 @@ def segments(numbers):
 
 
 def plan(config):
+    with _PlanProgress() as progress:return _plan(config,progress)
+
+
+def _plan(config,progress):
     verify(config);assignment,_=member(config)
     start,end=config["run_start_cohort"],config["run_end_cohort"]
     if type(start) is not int or type(end) is not int or not assignment["start_cohort"]<=start<=end<=assignment["end_cohort"]:
         raise ValueError("RUN range must be inside official member assignment")
-    existing,receipts=sources(config,config.get("source_campaigns",[]))
+    existing,receipts=sources(config,config.get("source_campaigns",[]),progress=progress)
     plans=[]
     explicit=config.get("run_campaigns",[])
     for first,last in segments(set(range(start,end+1))-set(existing)):
         cfg=native_config(config,first,last)
+        progress.mark(f"validate M1 archive hashes and pending campaign: {first:04d}-{last:04d}")
+        _plan_log(f"Chi tiết: Plan validating M1 inputs {first:04d}-{last:04d}; hashing archives can take time")
         p=flow.operate(cfg,"plan")
         if explicit and p["campaign"] not in explicit:raise ValueError("Selected run campaign differs from source/profile/range identity")
         plans.append(dict(start=first,end=last,**p))
@@ -551,6 +687,105 @@ def operate(config,action):
     if action=='group_finalize':return group_export(config)
     if action=='audit':return audit_export(config['export_path'],config)['summary']
     raise ValueError('Unknown multi-run operation')
+
+
+
+def _stop_logged_process(process,timeout=3):
+    """Reap only this invocation's process tree, with bounded terminate/kill waits."""
+    import psutil
+    import signal
+    try:children=psutil.Process(process.pid).children(recursive=True)
+    except psutil.NoSuchProcess:children=[]
+    def stop(hard):
+        if os.name!='nt':
+            try:os.killpg(process.pid,signal.SIGKILL if hard else signal.SIGTERM)
+            except ProcessLookupError:pass
+        else:
+            for child in reversed(children):
+                try:child.kill() if hard else child.terminate()
+                except psutil.NoSuchProcess:pass
+            if process.poll() is None:process.kill() if hard else process.terminate()
+    stop(False)
+    try:process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        stop(True);process.wait(timeout=timeout)
+    _,alive=psutil.wait_procs(children,timeout=timeout)
+    for child in alive:
+        try:child.kill()
+        except psutil.NoSuchProcess:pass
+    _,alive=psutil.wait_procs(alive,timeout=timeout)
+    if alive:raise RuntimeError(f"Helper descendants did not exit: {[p.pid for p in alive]}")
+
+
+def publish_command_logs(local_dir,drive_dir):
+    """Publish audit logs after child exit; never overwrite existing Drive files."""
+    local_dir=Path(local_dir);drive_dir=Path(drive_dir)
+    receipt=audit.read(local_dir/'receipt.json')
+    if receipt.get('format')!='m2-command-logs-v1' or set(receipt['files'])!={'stdout.json','stderr.log'}:
+        raise ValueError('Invalid invocation log receipt')
+    tag=receipt['tag']
+    if not re.fullmatch(r'[a-z_]+-[0-9a-f]{32}',tag):raise ValueError('Invalid invocation log tag')
+    hashes=dict(receipt['files'])
+    for name,h in hashes.items():
+        if audit.sha(local_dir/name)!=h:raise ValueError(f'Local invocation log checksum mismatch: {name}')
+    hashes['receipt.json']=audit.sha(local_dir/'receipt.json')
+    if not drive_dir.is_dir():raise ValueError(f'Existing Drive log directory missing; local logs preserved: {drive_dir}')
+    names={'stdout.json':tag+'.stdout.json','stderr.log':tag+'.stderr.log','receipt.json':tag+'.logs.json'}
+    def copy_checked(source,target,h):
+        if not target.exists():
+            with source.open('rb') as src,target.open('xb') as dst:
+                shutil.copyfileobj(src,dst,1024**2)
+        if audit.sha(target)!=h:raise ValueError(f'Drive log checksum mismatch; preserve both copies: {target}')
+    for name,h in hashes.items():copy_checked(local_dir/name,drive_dir/names[name],h)
+    marker=dict(format='m2-command-logs-complete-v1',files={names[n]:h for n,h in hashes.items()})
+    data=runner.encoded(marker);target=drive_dir/(tag+'.logs_complete.json')
+    if not target.exists():
+        with target.open('xb') as stream:stream.write(data)
+    if target.read_bytes()!=data:raise ValueError('Drive log completion marker mismatch')
+    return dict(stdout=str(drive_dir/names['stdout.json']),stderr=str(drive_dir/names['stderr.log']),marker=str(target))
+
+
+def run_logged_command(command,*,cwd,env,local_dir,drive_dir,tag,display=print):
+    """Keep all Drive logging out of the live stderr/heartbeat path.
+
+    Interrupted captures stay local for explicit later publication. No background
+    uploader and no native receipt/checkpoint mutation is involved.
+    """
+    import psutil  # Check the process-cleanup dependency before spawning anything.
+    if not re.fullmatch(r'[a-z_]+-[0-9a-f]{32}',tag):raise ValueError('Invalid invocation log tag')
+    local_dir=Path(local_dir).resolve()
+    if local_dir.is_relative_to(Path('/content/drive')):raise ValueError('Invocation logs must spool locally')
+    local_dir.mkdir(parents=True,exist_ok=False)
+    process=None;failure=None;failure_tb=None;code=None
+    with (local_dir/'stdout.json').open('xb') as out,(local_dir/'stderr.log').open('xb') as err:
+        try:
+            process=subprocess.Popen(command,cwd=cwd,env=env,stdout=out,stderr=subprocess.PIPE,
+                start_new_session=os.name!='nt')
+            for line in process.stderr:
+                err.write(line);err.flush()  # local disk only; preserve raw bytes before display
+                text=line.decode('utf8',errors='replace').rstrip('\r\n')
+                if text.startswith(('Cohort ','Chi tiết:')):display(text,flush=True)
+            code=process.wait()
+        except BaseException as exc:
+            failure=exc;failure_tb=exc.__traceback__
+            if process is not None:
+                _stop_logged_process(process)
+                code=process.returncode
+                err.write(process.stderr.read());err.flush()
+        finally:
+            if process is not None and process.stderr is not None:process.stderr.close()
+    receipt=dict(format='m2-command-logs-v1',tag=tag,command=list(map(str,command)),cwd=str(cwd),
+        parser_sha=flow.PARSER_SHA,parser_fingerprint=flow.PARSER_FP,
+        helper_sha256=audit.sha(Path(__file__)),return_code=code,interrupted=isinstance(failure,KeyboardInterrupt),
+        exception_type=None if failure is None else type(failure).__name__,
+        files={n:audit.sha(local_dir/n) for n in ('stdout.json','stderr.log')})
+    with (local_dir/'receipt.json').open('xb') as stream:stream.write(runner.encoded(receipt))
+    if failure is not None:
+        display(f'Chi tiết: Helper stopped; local audit logs: {local_dir}; no background Drive sync',flush=True)
+        raise failure.with_traceback(failure_tb)
+    display(f'Chi tiết: Helper exited ({code}); syncing audit logs to Drive; local copy: {local_dir}',flush=True)
+    published=publish_command_logs(local_dir,drive_dir)
+    return dict(return_code=code,local_dir=str(local_dir),**published)
 
 
 def main():

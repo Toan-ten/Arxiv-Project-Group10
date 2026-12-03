@@ -493,30 +493,32 @@ def cohort_run(ctx,number):
     return inspect_cohort(ctx,number)
 
 
-def inspect_cohort(ctx,number):
+def inspect_cohort(ctx,number,*,audit_io=None,path_resolver=None):
     """Re-audit durable native evidence per publication, without requiring old scratch."""
     import pyarrow.parquet as pq
-    root=ctx["root"];c=audit.read(root/"completed"/f"{number:04d}.json")
+    auditor=audit_io or audit
+    protected=path_resolver or b2.protected_path
+    root=ctx["root"];c=auditor.read(root/"completed"/f"{number:04d}.json")
     item=next(x for x in ctx["definition"]["archives"] if x["number"]==number)
     if (c["number"]!=number or c["archive"]!=item
         or c["definition_sha256"]!=runner.digest(runner.encoded(ctx["definition"]))):
         raise ValueError("Completion marker identity differs")
-    if audit.read(root/"inputs"/f"{number:04d}.json")!=dict(archive=item,**c["input_evidence"]):
+    if auditor.read(root/"inputs"/f"{number:04d}.json")!=dict(archive=item,**c["input_evidence"]):
         raise ValueError("Extracted source receipt differs from completion evidence")
     for path_key,checksum in (("processed","processed_sha256"),("metrics","metrics_sha256")):
-        if audit.sha(b2.protected_path(root/c[path_key],root))!=c[checksum]:raise ValueError("Completion checksum mismatch")
-    processed=b2.protected_path(root/c["processed"],root);proc=audit.read(processed);native_root=processed.parent
+        if auditor.sha(protected(root/c[path_key],root))!=c[checksum]:raise ValueError("Completion checksum mismatch")
+    processed=protected(root/c["processed"],root);proc=auditor.read(processed);native_root=processed.parent
     for name,h in proc["checksums"].items():
-        if audit.sha(b2.protected_path(native_root/name,native_root))!=h:raise ValueError(f"Native receipt checksum mismatch: {name}")
-    attempt=audit.read(b2.protected_path(proc["attempt_path"],native_root))
-    run=b2.protected_path(attempt["run_root"],native_root);key=proc["identity"];nd=audit.read(run/"definition.json")
+        if auditor.sha(protected(native_root/name,native_root))!=h:raise ValueError(f"Native receipt checksum mismatch: {name}")
+    attempt=auditor.read(protected(proc["attempt_path"],native_root))
+    run=protected(attempt["run_root"],native_root);key=proc["identity"];nd=auditor.read(run/"definition.json")
     if (key["parser_fingerprint"]!=PARSER_FP or key["manifest_sha256"]!=ctx["profile"]["parser_manifest_sha256"]
         or key["input_fingerprint"]!=c["input_evidence"]["input_fingerprint"] or key["selection"]!=c["selection"]
         or nd["selection"]!=c["selection"] or nd["parser_fingerprint"]!=PARSER_FP
         or nd["input_fingerprint"]!=key["input_fingerprint"] or attempt["provenance"]["git_commit"]!=PARSER_SHA
         or attempt["provenance"]["parser_fingerprint"]!=PARSER_FP
         or attempt["provenance"]["input_fingerprint"]!=key["input_fingerprint"]
-        or attempt["retryable"] or Path(attempt["publication_root"])!=run):
+        or attempt["retryable"] or (protected(attempt["publication_root"],native_root) if path_resolver else Path(attempt["publication_root"]))!=run):
         raise ValueError("Native selection/provenance mismatch")
     external=next((x for x in ctx["definition"].get("external_bbl_diagnostics",[]) if x["number"]==number),None)
     if external:
@@ -524,14 +526,15 @@ def inspect_cohort(ctx,number):
             raise ValueError("Native BBL identity mismatch")
     elif "bbl_artifacts_fingerprint" in nd:raise ValueError("Unexpected native BBL identity")
     h={n:hashlib.sha256() for n in TABLES};counts=Counter();records=[];aids=set()
-    quality=audit.read(native_root/"quality.json");source_issues=[]
+    quality=auditor.read(native_root/"quality.json");source_issues=[]
     for paper in sorted((run/"papers").iterdir()):
-        envelope=audit.read(paper/"result.json");payload=envelope["payload"]
+        envelope=auditor.read(paper/"result.json");payload=envelope["payload"]
         if runner.digest(runner.encoded(payload))!=envelope["sha256"]:raise ValueError("Publication checksum mismatch")
         aid=payload["versions"][0]["arxiv_id"]
         if aid in aids:raise ValueError("Duplicate publication checkpoint")
         aids.add(aid)
         rows=[(a,owner,v,paper,{}) for a,owner,v in c["selection"] if a==aid]
+        if audit_io:audit_io.stage(f"publication content/citation audit: {aid}")
         payload,_=coverage.audit_publication(payload,rows)
         source_issues.extend(b2.bibliography_policy([payload])["issues"])
         records.extend(payload["versions"])
@@ -554,22 +557,24 @@ def inspect_cohort(ctx,number):
         or proc["result"]["native_verified"] is not True
         or proc["result"]["quality_status"]!=quality["status"]):
         raise ValueError("Native quality receipt mismatch")
-    output_checksums=audit.read(run/"output_checksums.json")
+    output_checksums=auditor.read(run/"output_checksums.json")
     if set(output_checksums)!={f"data/{n}/part-00000.parquet" for n in TABLES}:raise ValueError("Missing/extra native table")
     tables={}
     for n,schema in audit.arrow_schemas().items():
         path=run/"data"/n/"part-00000.parquet"
-        if audit.sha(path)!=output_checksums[f"data/{n}/part-00000.parquet"] or pq.read_schema(path)!=schema:
+        data_path=audit_io.parquet_path(path) if audit_io else path
+        if auditor.sha(path)!=output_checksums[f"data/{n}/part-00000.parquet"] or pq.read_schema(data_path)!=schema:
             raise ValueError("Native Parquet checksum/schema mismatch")
+        if audit_io:audit_io.stage(f"local Parquet schema/row equality: {path}")
         actual=hashlib.sha256();count=0
-        for batch in pq.ParquetFile(path).iter_batches(batch_size=4096):
+        for batch in pq.ParquetFile(data_path).iter_batches(batch_size=4096):
             for row in batch.to_pylist():actual.update(runner.encoded(row)+b"\n");count+=1
         if count!=counts[n] or actual.digest()!=h[n].digest() or attempt["tables"][n]!=count:
             raise ValueError("Parquet/checkpoint equality mismatch")
         tables[n]=path
     usage=None
     if external:
-        usage=audit.read(native_root/"external_bbl_usage.json")
+        usage=auditor.read(native_root/"external_bbl_usage.json")
         if usage!=external_usage(records,external,usage["bindings"]):raise ValueError("BBL usage differs from native records")
         if "external_bbl_usage.json" not in proc["checksums"]:raise ValueError("Unchecksummed BBL usage receipt")
         identities={f"{r['arxiv_id']}v{r['version']}":r for r in records}
@@ -580,7 +585,7 @@ def inspect_cohort(ctx,number):
             if any(external["files"].get(f)!=h or not f.startswith(prefixes) for f,h in candidates.items()):
                 raise ValueError("BBL binding checksum/ownership mismatch")
     return dict(marker=c,records=records,quality=quality,tables=tables,attempt=attempt,external_bbl_usage=usage,
-        metrics=audit.read(root/c["metrics"]),papers=sorted(aids))
+        metrics=auditor.read(root/c["metrics"]),papers=sorted(aids))
 
 
 def statistics(records,quality):
