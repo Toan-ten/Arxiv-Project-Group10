@@ -613,3 +613,76 @@ def test_quality_regather_reproduces_adr002_root_with_external_bbl(m2_external_b
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EmptyBibitemKeyTests(unittest.TestCase):
+    """An empty \\bibitem{} leftover must not export an empty citation_key (2507.20303)."""
+
+    def parse(self, items):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "main.tex").write_text(
+                r"\documentclass{article}\begin{document}See \cite{a}."
+                r"\begin{thebibliography}{9}" + items + r"\end{thebibliography}\end{document}",
+                encoding="utf8")
+            return parse_versions("2507.20303", [(1, root)])
+
+    def test_empty_leftover_item_is_dropped_and_real_items_kept(self):
+        payload = self.parse("\\bibitem{a} Alice, A. Real work. 2020.\n\n\\bibitem{}\n\n\\bibitem{b} Bob, B. Other. 2021.")
+        record = payload["versions"][0]
+        self.assertEqual(record["status"], "success", record)
+        self.assertEqual(sorted(r["citation_key"] for r in payload["bibtex"]), ["a", "b"])
+        self.assertTrue(all(r["citation_key"] for r in payload["bibtex"]))
+        self.assertNotIn("", record["citation_aliases"])
+
+    def test_keyless_item_with_text_is_not_given_an_invented_key(self):
+        payload = self.parse("\\bibitem{a} Alice, A. Real work. 2020.\n\\bibitem{} Somebody, S. Text. 2019.")
+        record = payload["versions"][0]
+        self.assertNotEqual(record["status"], "success")
+        self.assertIn("no citation key", record["error"])
+        self.assertFalse(any(r["citation_key"] == "" for r in payload["bibtex"]))
+
+
+class ReferenceListDocumentTests(unittest.TestCase):
+    """A second documentclass file holding only the reference list is not the paper (2502.09277 v2)."""
+
+    MAIN = (r"\documentclass{article}\begin{document}\section{Intro}Drafting saves energy \cite{a}."
+            r"\bibliographystyle{plain}\bibliography{references}\end{document}")
+    BIB = "@article{a,title={Drafting in open water},author={Doe, Jane},year={2020}}"
+
+    def parse(self, files):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, text in files.items():
+                (root / name).write_text(text, encoding="utf8")
+            return parse_versions("2502.09277", [(1, root)])
+
+    def test_reference_list_document_is_excluded_and_main_paper_parsed(self):
+        refs = (r"\documentclass{article}\begin{document}\section*{References}"
+                r"\noindent (2020). Drafting. \textit{Soft Matter}.\end{document}")
+        payload = self.parse({"paper.tex": self.MAIN, "references.tex": refs,
+                              "references.bib": self.BIB, "references.bbl": ""})
+        record = payload["versions"][0]
+        self.assertEqual(record["status"], "success", record)
+        self.assertEqual(record["root"], "paper.tex")
+        self.assertTrue(any("Drafting saves energy" in (e["content"] or "") for e in payload["elements"]))
+
+    def test_document_with_content_besides_references_keeps_the_ambiguity(self):
+        other = (r"\documentclass{article}\begin{document}\section{Notes}Real text.\section*{References}"
+                 r"x\end{document}")
+        payload = self.parse({"paper.tex": self.MAIN, "notes.tex": other, "references.bib": self.BIB})
+        self.assertNotEqual(payload["versions"][0]["status"], "success")
+
+
+class EmptyTreeIsNotSuccessTests(unittest.TestCase):
+    def test_body_that_is_only_a_reference_section_is_not_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "main.tex").write_text(
+                r"\documentclass{article}\begin{document}\section*{References}"
+                r"\noindent Doe, J. (2020). Drafting.\end{document}", encoding="utf8")
+            payload = parse_versions("2502.09277", [(1, root)])
+        record = payload["versions"][0]
+        self.assertNotEqual(record["status"], "success")
+        self.assertIn("No body content", record["error"])
+        self.assertEqual(payload["hierarchy"], [])

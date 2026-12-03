@@ -1741,6 +1741,14 @@ def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, a
             except ParseError as exc:
                 record.update(error=str(exc), error_origin=error_origin(str(exc), gatherer))
                 failed.append(version)
+            else:
+                if not rendered[version][1]:
+                    # Only the document root: everything was bibliography or nothing.
+                    # A tree without content is not a parsed body (2502.09277 v2).
+                    message = "No body content outside the bibliography"
+                    del rendered[version]
+                    record.update(error=message, error_origin=error_origin(message, gatherer))
+                    failed.append(version)
         if not failed:
             break
         for version in failed:

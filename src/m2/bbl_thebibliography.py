@@ -25,6 +25,12 @@ def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
     entries = []
     for idx, (_, end, key) in enumerate(matches):
         raw = _bibitem_text(body[end:matches[idx + 1][0] if idx + 1 < len(matches) else len(body)])
+        if not key:
+            # An empty \bibitem{} with no text is an author leftover: nothing to keep.
+            # With text it would need an invented key, so it stays an error.
+            if not raw.strip():
+                continue
+            raise ParseError("bibitem with text but no citation key")
         # newblock và cặp nháy có venue là hai ranh giới trường độc lập.
         display = raw[:-2] + " " if raw.endswith("\\ ") else raw
         display = re.sub(r"\{\s*\\newblock\s*\}", lambda _: r"\newblock", display)

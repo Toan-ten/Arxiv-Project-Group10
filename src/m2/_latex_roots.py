@@ -395,6 +395,38 @@ def root_document_inputs(probe, *, packages=None, preamble_only=False, fragment=
     return inputs
 
 
+_SECTIONING = re.compile(r"\\(?:part|chapter|section|subsection|subsubsection|paragraph)\*?\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
+_REFERENCE_TITLE = re.compile(r"\s*(?:references?|bibliography|literature cited|works cited)\s*", re.I)
+_BODY_STRUCTURE = re.compile(r"\\(?:input|include|import|subimport|subfile|maketitle|title|author|begin\s*\{(?:abstract|figure|table|equation|align)\*?\})(?![A-Za-z@])")
+_BIBLIOGRAPHY_ONLY = re.compile(r"\\(?:bibliography|printbibliography|nocite|bibliographystyle)(?![A-Za-z@])")
+
+
+def reference_list_document_evidence(probe):
+    """A document whose whole body is one reference list is not the publication.
+
+    Accepted only when the body has no sectioning except a single References or
+    Bibliography heading (or no heading and only bibliography commands), and no
+    include, title, abstract, float or display math. Anything else gives no role.
+    """
+    text = re.sub(r"(?<!\\)%[^\n]*", "", probe)
+    begin = re.search(r"\\begin\s*\{document\}", text)
+    end = re.search(r"\\end\s*\{document\}", text)
+    if not begin or not end or end.start() < begin.end():
+        return []
+    body = text[begin.end():end.start()]
+    if _BODY_STRUCTURE.search(body):
+        return []
+    headings = _SECTIONING.findall(body)
+    if len(headings) == 1 and _REFERENCE_TITLE.fullmatch(headings[0]):
+        return [dict(kind="independent_auxiliary_role", value="reference_list_document",
+                     source_evidence=dict(heading=headings[0].strip()))]
+    if not headings and _BIBLIOGRAPHY_ONLY.search(body) and not re.sub(
+            r"\\(?:bibliographystyle|bibliography|printbibliography|nocite)(?![A-Za-z@])\s*(?:\[[^\]]*\])?\s*(?:\{[^{}]*\})?|\\[A-Za-z]+|\s", "", body):
+        return [dict(kind="independent_auxiliary_role", value="reference_list_document",
+                     source_evidence=dict(heading=None))]
+    return []
+
+
 def auxiliary_document_evidence(probe):
     """Recognize literal independent response/letter/change-note roles only."""
     cls, author, packages, letter = None, None, [], False
@@ -674,7 +706,8 @@ class RootDiscoveryMixin:
             if re.search(r"\\documentclass(?:\s*\[[^\]]*\])?\s*\{", probe):
                 roots.append(path)
                 probes[path] = probe
-                roles[path] = supplement_evidence(probe) or auxiliary_document_evidence(probe)
+                roles[path] = (supplement_evidence(probe) or auxiliary_document_evidence(probe)
+                              or reference_list_document_evidence(probe))
                 if not roles[path]:
                     templates = supplement_evidence(probe, title_pattern=r"^(?:Instructions for \*ACL Proceedings|LuaLaTeX and XeLaTeX Template for \*ACL Style Files)$")
                     if templates:

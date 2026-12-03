@@ -105,3 +105,24 @@ matched the recorded jobname and that no version lost its previous status for
 another reason. As with ADR-001, the number to watch is fabricated success — a
 version that succeeds with the wrong document's content — and the sample must be
 read by hand, not only counted.
+
+## Amendment (2026-12-04): a reference-list document is not a root candidate
+
+Paper `2502.09277` v2 has two documentclass files: the paper `paper_FULLnew.tex` and
+`references.tex`, whose whole body is one `\section*{References}` with hand-written
+entries. M1 recorded `references.bbl`, so this rule selected `references.tex`. The
+reference section is outside the tree by the M2 rules, the tree held only the root,
+and the version was reported as `success` with no content. The helper's audit caught
+it (`Success has no hierarchy output`) and stopped the cohort.
+
+A jobname proves which file was compiled, not that the file is the publication. Two
+changes, both in the parser:
+
+- Root discovery gives a candidate the role `reference_list_document` (kind
+  `independent_auxiliary_role`, like supplements and response letters) when its body
+  has no sectioning except one References/Bibliography heading, or no heading and only
+  bibliography commands, and no include, title, abstract, float or display math. It is
+  then excluded before this rule runs; any other content keeps the candidate.
+- A version whose rendered tree has nothing but the document root is not `success`. It
+  fails with `No body content outside the bibliography`, and its verified bibliography
+  is kept through the existing `bibliography_only` path.

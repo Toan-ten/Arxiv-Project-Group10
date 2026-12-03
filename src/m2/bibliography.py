@@ -391,6 +391,12 @@ def parse_bibitems(body: str) -> list[dict]:
     entries = []
     for idx, (_, end, key) in enumerate(matches):
         raw = body[end:matches[idx + 1][0] if idx + 1 < len(matches) else len(body)].strip()
+        if not key:
+            # Same rule as bbl_thebibliography.parse_bibitems: drop an empty leftover,
+            # never invent a key for one that has text.
+            if not raw:
+                continue
+            raise ParseError("bibitem with text but no citation key")
         # Only explicit newblock boundaries justify author/title assignment.
         blocks = re.split(r"\\newblock\b", raw)
         fields = {}
