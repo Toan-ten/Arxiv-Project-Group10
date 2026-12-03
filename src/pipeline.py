@@ -14,7 +14,8 @@ import re
 import time
 
 from src import arxiv_client, arxiv_source, arxiv_history, semantic_scholar, s2_integration
-from src.storage import CorpusStorage, StorageError, TERMINAL, RETRYABLE
+from src.storage import (CorpusStorage, StorageError, TERMINAL, RETRYABLE,
+                         is_accepted_permanent_source_failure)
 from src.arxiv_version_page import verify_version_withdrawal
 
 
@@ -496,10 +497,20 @@ def _run_history(store, paper, options):
     if (paper["discovery"]["status"] != "found"
             or paper["discovery"]["version_status"] != "resolved"):
         return
-    if paper["blocked"]:
-        info.update(action="blocked", status="blocked")
-        return
     mssv, identifier = paper["mssv"], paper["arxiv_id"]
+    if paper["blocked"]:
+        # Một version bị chặn không tự chặn lịch sử phiên bản nếu đó đã là
+        # ngoại lệ vĩnh viễn được chính sách hiện hành chấp nhận (ví dụ
+        # unsafe_archive/size_limit, Q&A 23.2): lấy version_history chỉ cần
+        # discovery đã resolved, không cần source tải được. Trạng thái khác
+        # (validation_failed, output_exists, ...) vẫn có thể là dữ liệu đã
+        # hỏng và tiếp tục chặn như trước.
+        source_versions = (store.read_manifest(mssv, identifier).get("versions") or {})
+        if any(name not in source_versions
+               or not is_accepted_permanent_source_failure(source_versions[name])
+               for name in paper["blocked"]):
+            info.update(action="blocked", status="blocked")
+            return
     started = time.perf_counter()
     info.update(action="in_progress", status="in_progress",
                 observed_at=datetime.now(timezone.utc).isoformat())
