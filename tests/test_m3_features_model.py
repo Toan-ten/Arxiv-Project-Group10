@@ -20,6 +20,8 @@ from src.m3.model import (
     save_model,
     select_model,
     training_rows,
+    training_rows_with_groups,
+    publication_folds,
 )
 from src.m3.types import Label, Source, Status
 
@@ -331,10 +333,12 @@ def test_select_model_valid_only_determinism_and_ablation() -> None:
     first_best = next(spec for spec, row in zip(tie_grid, tie_sel.table) if row["valid_mrr_at_5"] == top_mrr)
     assert tie_sel.best == first_best
 
-    # default_grid has 1 title_baseline + 4 logreg + 4 hgb specs, simpler first
+    # Four candidates in each learned family follow the baseline, simpler first
     full_grid = default_grid()
-    assert len(full_grid) == 9
-    assert [s.kind for s in full_grid] == ["title_baseline"] + ["logreg"] * 4 + ["hgb"] * 4
+    assert len(full_grid) == 13
+    assert [s.kind for s in full_grid] == (
+        ["title_baseline"] + ["logreg"] * 4 + ["hgb"] * 4 + ["lambdarank"] * 4
+    )
 
     # predict emits every entry even when a publication has no references
     no_ref_pub = Publication("2501.00099", "m1", (_entry("only", "Title", arxiv_id="2501.00099"),), ())
@@ -371,3 +375,133 @@ def test_save_and_load_model_round_trip(tmp_path) -> None:
 
     retrained = Ranker(loaded_spec, seed=loaded_seed).fit(X_train, y_train)
     assert predict(retrained, valid) == predict(ranker, valid)
+
+
+def test_lambdarank_query_groups_determinism_and_round_trip(
+    tmp_path, monkeypatch,
+) -> None:
+    train, valid, labels = _synthetic_publications()
+    x, y, groups = training_rows_with_groups(reversed(train), labels)
+    old_x, old_y = training_rows(train, labels)
+    np.testing.assert_array_equal(x, old_x)
+    np.testing.assert_array_equal(y, old_y)
+    np.testing.assert_array_equal(groups, np.repeat(np.arange(7), 6))
+    spec = ModelSpec("lambdarank", {"n_estimators": 100, "num_leaves": 15,
+                                  "learning_rate": 0.05,
+                                  "min_child_samples": 2})
+    first = Ranker(spec, seed=123)
+    original_fit = first.estimator.fit
+    captured = {}
+
+    def capture(fit_x, fit_y, *, group):
+        captured.update(x=fit_x.copy(), y=fit_y.copy(), sizes=group)
+        return original_fit(fit_x, fit_y, group=group)
+
+    monkeypatch.setattr(first.estimator, "fit", capture)
+    first.fit(x, y, groups)
+    assert captured["sizes"] == [6] * 6
+    # Manual no_match is retained by D5, but contributes no ranking preference.
+    keep = groups != 3
+    np.testing.assert_array_equal(captured["x"], x[keep])
+    np.testing.assert_array_equal(captured["y"], y[keep])
+    assert all(sum(chunk) == 1 for chunk in captured["y"].reshape(6, 6))
+    params = first.estimator.get_params()
+    assert {key: params[key] for key in (
+        "objective", "random_state", "n_jobs", "deterministic",
+        "force_row_wise", "verbose",
+    )} == {"objective": "lambdarank", "random_state": 123, "n_jobs": 1,
+           "deterministic": True, "force_row_wise": True, "verbose": -1}
+    second = Ranker(spec, seed=123).fit(x, y, groups)
+    np.testing.assert_array_equal(first.scores(x), second.scores(x))
+    assert np.ptp(first.scores(x)) > 0  # trees learn a nonconstant score
+    assert predict(first, valid) == predict(second, valid)
+    with pytest.raises(ValueError, match="query group"):
+        Ranker(spec).fit(x, y)
+    broken = groups.copy()
+    broken[-1] = 0
+    with pytest.raises(ValueError, match="contiguous"):
+        Ranker(spec).fit(x, y, broken)
+    # Remove the capture wrapper before serializing the actual estimator.
+    monkeypatch.undo()
+    save_model(first, spec, tmp_path, seed=123,
+               extra={"selection_mode": "groupkfold", "selection_folds": 5})
+    assert load_model_spec(tmp_path) == (spec, 123)
+    loaded = joblib.load(tmp_path / "model.joblib")
+    np.testing.assert_array_equal(loaded.scores(x), first.scores(x))
+    cfg = json.loads((tmp_path / "model_config.json").read_text())
+    assert cfg["versions"]["lightgbm"] == "4.6.0"
+    assert cfg["extra"]["selection_mode"] == "groupkfold"
+    rows = ablation(train, valid, labels, spec, seed=123)
+    assert len(rows) == len(FEATURE_GROUPS)
+
+
+def _cv_publications():
+    """Replicate TRAIN papers, with distinct publication identities."""
+    from dataclasses import replace
+
+    train, valid, labels = _synthetic_publications()
+    expanded = []
+    expanded_labels = dict(labels)
+    for i in range(10):
+        source = train[i % 2]
+        aid = f"2502.{i:05}"
+        expanded.append(Publication(
+            aid, source.member,
+            tuple({**entry, "arxiv_id": aid} for entry in source.entries),
+            tuple({**ref, "arxiv_id": aid} for ref in source.references),
+        ))
+        for entry in source.entries:
+            key = entry["citation_key"]
+            expanded_labels[aid, key] = replace(
+                labels[source.arxiv_id, key], arxiv_id=aid,
+            )
+    return expanded, valid, expanded_labels
+
+
+def test_groupkfold_disjoint_seeded_and_simple_ties() -> None:
+    train, valid, labels = _cv_publications()
+    folds = publication_folds(train, seed=42)
+    def identities(fs):
+        return [([p.arxiv_id for p in fit], [p.arxiv_id for p in held])
+                for fit, held in fs]
+
+    reversed_folds = publication_folds(list(reversed(train)), 42)
+    assert identities(folds) == identities(reversed_folds)
+    assert identities(folds) != identities(publication_folds(train, 43))
+    seen = []
+    for fit, held in folds:
+        assert {p.arxiv_id for p in fit}.isdisjoint(p.arxiv_id for p in held)
+        assert len(fit) == 8 and len(held) == 2
+        seen.extend(p.arxiv_id for p in held)
+    assert sorted(seen) == sorted(p.arxiv_id for p in train)
+    with pytest.raises(ValueError, match="at least 5"):
+        publication_folds(train[:4])
+    grid = [ModelSpec("title_baseline"), ModelSpec("logreg", {"C": 0.1}),
+            ModelSpec("lambdarank", {"n_estimators": 100, "num_leaves": 15,
+                                    "learning_rate": 0.05})]
+    first = select_model(train, valid, labels, grid, 42, "groupkfold")
+    second = select_model(train, valid, labels, grid, 42, "groupkfold")
+    assert first.table == second.table
+    assert first.best == grid[0]
+    assert {row["selection_mrr_at_5"] for row in first.table} == {1.0}
+    for row in first.table:
+        assert row["selection_mode"] == "groupkfold"
+        reports = row["fold_reports"]
+        assert len(reports) == 5
+        mean = np.mean([r["mrr_at_5"] for r in reports])
+        assert row["selection_mrr_at_5"] == mean
+        for report in reports:
+            assert set(report["train_publications"]).isdisjoint(
+                report["held_publications"]
+            )
+        assert all(r["denominator"] == 6 for r in reports)
+        assert row["denominator"] == 6  # separate VALID report
+    # Removing every VALID label cannot change CV scores or the chosen model.
+    train_labels = {key: value for key, value in labels.items()
+                    if key[0] in {p.arxiv_id for p in train}}
+    without_valid = select_model(
+        train, valid, train_labels, grid, 42, "groupkfold",
+    )
+    assert without_valid.best == first.best
+    assert [r["selection_mrr_at_5"] for r in without_valid.table] == [1.0] * 3
+    assert all(r["denominator"] == 0 for r in without_valid.table)

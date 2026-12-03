@@ -92,32 +92,46 @@ def split(config: RunConfig, pools: pooling.Pools, labels: dict,
 
 def train(config: RunConfig, publications: dict, partitions: dict,
           labels: dict, directory: Path) -> model.Ranker:
-    """Fit TRAIN only; select and ablate on VALID, or retrain a locked spec."""
+    """Fit TRAIN, select with configured mode, and report VALID."""
     train_pubs = [p for aid, p in sorted(publications.items()) if partitions.get(aid) == Partition.TRAIN]
     valid_pubs = [p for aid, p in sorted(publications.items()) if partitions.get(aid) == Partition.VALID]
     visible = {k: v for k, v in labels.items() if partitions.get(k[0]) in (Partition.TRAIN, Partition.VALID)}
-    x, y = model.training_rows(train_pubs, visible)
+    x, y, groups = model.training_rows_with_groups(train_pubs, visible)
     if config.model_config:
         spec, seed = model.load_model_spec(config.model_config)
-        ranker = model.Ranker(spec, seed).fit(x, y)
+        ranker = model.Ranker(spec, seed).fit(x, y, groups)
         keys = [k for k in visible if partitions[k[0]] == Partition.VALID]
         score = metrics.mrr(model.predict(ranker, valid_pubs), visible, keys)
         search = [{'name': spec.name, 'kind': spec.kind, 'params': spec.params,
                    'valid_mrr_at_5': score['mrr_at_5'], 'numerator': score['numerator'],
-                   'denominator': score['denominator'], 'hits_at': score['hits_at']}]
+                   'denominator': score['denominator'],
+                   'hits_at': score['hits_at'], 'selection_mode': 'locked',
+                   'selection_mrr_at_5': None, 'fold_reports': []}]
     else:
         seed = config.seed
-        selection = model.select_model(train_pubs, valid_pubs, visible, model.default_grid(), seed)
+        selection = model.select_model(
+            train_pubs, valid_pubs, visible, model.default_grid(), seed,
+            config.selection_mode,
+        )
         spec, ranker, search = selection.best, selection.ranker, selection.table
     target = directory / 'model'
-    model.save_model(ranker, spec, target, seed=seed, extra={'fit_partition': 'train',
-                     'locked': config.model_config is not None})
-    write_csv(target / 'valid_search.csv', search,
-              ('name', 'kind', 'params', 'valid_mrr_at_5', 'numerator', 'denominator', 'hits_at'))
+    selection_mode = 'locked' if config.model_config else config.selection_mode
+    model.save_model(ranker, spec, target, seed=seed, extra={
+        'fit_partition': 'train', 'locked': config.model_config is not None,
+        'selection_mode': selection_mode,
+        'selection_folds': 5 if selection_mode == 'groupkfold' else 0,
+    })
+    write_csv(target / 'valid_search.csv', search, (
+        'name', 'kind', 'params', 'valid_mrr_at_5', 'numerator', 'denominator',
+        'hits_at', 'selection_mode', 'selection_mrr_at_5', 'fold_reports',
+    ))
     ablation = model.ablation(train_pubs, valid_pubs, visible, spec, seed)
     write_csv(target / 'ablation.csv', ablation,
               ('group', 'dropped_features', 'valid_mrr_at_5', 'delta', 'numerator', 'denominator'))
-    pairs = pa.table({**{name: x[:, i] for i, name in enumerate(FEATURES)}, 'target': y})
+    pairs = pa.table({
+        **{name: x[:, i] for i, name in enumerate(FEATURES)},
+        'target': y, 'query_group': groups,
+    })
     pq.write_table(pairs, target / 'train_pairs.parquet')
     return ranker
 

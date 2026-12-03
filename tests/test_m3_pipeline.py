@@ -125,7 +125,7 @@ def test_end_to_end_resume_determinism_history_release_and_analysis(snapshot, tm
     ntrain = sum(v == 'train' for v in split.values())
     assert numbers['feature_distributions']['title_exact']['positive']['count'] == 20 * ntrain
     assert numbers['test_official'] == report['test']['official']
-    assert len(numbers['valid_model_comparison']) == 9
+    assert len(numbers['valid_model_comparison']) == 13
     from src.m3.analysis import analyze
     try:
         import matplotlib  # noqa: F401
@@ -151,7 +151,8 @@ def test_locked_model_does_not_search(snapshot, tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline.model, 'select_model', forbidden)
     pipeline.run(locked, experiment_id='locked', until='train')
     model = read_json(locked.output / 'locked' / 'model' / 'model_config.json')
-    assert model['extra'] == {'fit_partition': 'train', 'locked': True}
+    assert model['extra'] == {'fit_partition': 'train', 'locked': True,
+                              'selection_mode': 'locked', 'selection_folds': 0}
     rows = list(csv.DictReader((locked.output / 'locked' / 'model' / 'valid_search.csv').open()))
     assert len(rows) == 1
 
