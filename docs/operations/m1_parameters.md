@@ -150,7 +150,7 @@ khi dùng cache, hoặc phát nhiều request khi có version/retry/fallback.
 | Vị trí/bằng chứng | Số 10 có nghĩa gì? |
 | --- | --- |
 | `src/m1/phases/arxiv.py:508` | In tiến độ mỗi 10 bài |
-| `src/m1/phases/s2.py:486` | In trước mỗi nhóm 10 ID |
+| `src/m1/phases/s2.py:508` | In trước mỗi nhóm 10 ID |
 | `src/m1/phases/audit.py:305` | In tiến độ validation mỗi 10 bài, hoàn toàn ngoại tuyến |
 | `src/m1/phases/audit.py:38` | Timeout 10 s cho subprocess Git lấy SHA |
 | `src/m1_phases.py:116,152,185,220`; `session_evidence.py:25` | Budget 10 giờ, không phải request count |
@@ -390,7 +390,7 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/phases/benchmark_summary.py` | `c1e227b9af5ecdd7c1a497c3d5d64f09ccf7567722b3f740e58b8c3584e8cdfb` |
 | `src/m1/phases/checkpoint.py` | `92647570714dd67cd300a2ffe538885f274e8c155c6f041e5353572901e88833` |
 | `src/m1/phases/common.py` | `f24976b40bb514edbc0ca8fa8626aa01964ce2055a7e7ed6fbf9a0528aeaf337` |
-| `src/m1/phases/s2.py` | `09992d588d48a262eaab74ee30707b133f881bbc0230462abb37a2ddff54ea8b` |
+| `src/m1/phases/s2.py` | `276afd9f812b587d2b6d930eb91fb08d956df678819874680e48cbbcaa174fc6` |
 | `src/m1/phases/s2_evidence.py` | `0235937a75da3e4bb3740f4acc8ef9ed9bbfe00bbfef787ec3bb86fc5c139a94` |
 | `src/m1/runtime/__init__.py` | `7bdb5dd486122aef20e812de18b6adbdc42b51f1c6b234b52ddb346ffa412033` |
 | `src/m1/runtime/batch.py` | `d35b1d618721e4d7cb353d503ba382d08cd746211c7ff1fd7c8c8313447a6b53` |

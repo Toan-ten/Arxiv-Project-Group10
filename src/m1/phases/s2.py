@@ -437,7 +437,29 @@ def _process_s2_cohort(
         member = next((m for m, aid in pairs if aid == identifier), None)
         if member is None:
             return None
-        return _corpus_identity_reference(runner, member, identifier)
+        reference = _corpus_identity_reference(runner, member, identifier)
+        if reference is None and not corpus_restore_attempted:
+            # Runtime mới (VM khác pha arXiv) chưa có corpus cục bộ: khôi phục lô từ
+            # archive Drive một lần rồi đọc lại tiêu đề/tác giả arXiv của chính ID.
+            corpus_restore_attempted.append(cohort)
+            try:
+                restored = runner.restore_cohort(
+                    cohort, require_manifest=True, verify_bbl_artifacts=False,
+                )
+                log_progress(
+                    f"[M1/S2] Lô {cohort}: khôi phục corpus ({restored} thư mục bài) "
+                    f"để kiểm danh tính {identifier}.",
+                )
+            except Exception as exc:  # noqa: BLE001 - thiếu archive giữ nguyên hành vi cũ
+                log_progress(
+                    f"[M1/S2] Lô {cohort}: không khôi phục được corpus để kiểm danh tính "
+                    f"{identifier} ({type(exc).__name__}).",
+                )
+                return None
+            reference = _corpus_identity_reference(runner, member, identifier)
+        return reference
+
+    corpus_restore_attempted: list[int] = []
 
     phase_metrics = {
         "metadata_batch_calls": 0,

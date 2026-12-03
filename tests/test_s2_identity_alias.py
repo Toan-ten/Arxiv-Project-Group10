@@ -235,3 +235,60 @@ def test_s2_resume_resolves_merged_record_and_completes_cohort(tmp_path, monkeyp
         **selection, "cohorts": [151],
     }, 151)
     assert evidence[alias_id][0]["identity_alias"]["rule"] == "s2_merged_arxiv_record_v1"
+
+
+@pytest.mark.parametrize("restore_works", [True, False])
+def test_s2_restores_cohort_corpus_once_when_identity_reference_is_missing(tmp_path, monkeypatch, restore_works):
+    """Runtime mới chưa có corpus cục bộ: khôi phục lô từ archive rồi mới xét alias."""
+    ids = [i for member, i in s2_phase.cohort_pairs(151) if member == "24120260"]
+    alias_id = ids[-1]
+    monkeypatch.setattr(m1_phases, "FastProductionRunner", lambda **kw: FastProductionRunner(
+        **kw, scratch_root=tmp_path / "scratch"))
+    restored = []
+
+    def restore_cohort(self, number, **kwargs):
+        restored.append((number, kwargs))
+        if not restore_works:
+            raise FileNotFoundError("no archive")
+        return 100
+
+    monkeypatch.setattr(FastProductionRunner, "restore_cohort", restore_cohort)
+    references = {"title": "Merged fixture work title", "authors": ["Ada Lovelace"]}
+    monkeypatch.setattr(s2_phase, "_corpus_identity_reference",
+                        lambda runner, member, identifier: references if restored and restore_works else None)
+    monkeypatch.setattr(s2_batch, "fetch_enrichment", Mock(return_value=[{
+        "metadata": {"arxiv_id": identifier, "status": "invalid_response", "http_status": 200,
+                     "attempts": 1, "paper": None, "error": "arxiv_identity_mismatch"}
+        if identifier == alias_id else
+        {"arxiv_id": identifier, "status": "found", "http_status": 200, "attempts": 1,
+         "paper": paper(identifier), "error": None},
+        "references": s2_batch._snapshot(identifier, batch_paper(identifier))[0],
+        "fallback_reason": None,
+    } for identifier in ids]))
+
+    def metadata_only(requested, *, batch_size, identity_reference=None, **_kwargs):
+        rows = []
+        for identifier in requested:
+            merged = paper(identifier)
+            merged.update(externalIds={"ArXiv": "2310.08051"}, title="Merged fixture work title",
+                          authors=[{"authorId": None, "name": "A. Lovelace"}])
+            # Gọi hai lần: lần sau không được khôi phục lại.
+            identity_reference(identifier)
+            evidence = s2.identity_alias_evidence(identifier, merged, identity_reference(identifier))
+            rows.append({"arxiv_id": identifier, "status": "invalid_response", "http_status": 200,
+                         "attempts": 1, "paper": None, "error": "arxiv_identity_mismatch"}
+                        if evidence is None else
+                        {"arxiv_id": identifier, "status": "found", "http_status": 200,
+                         "attempts": 1, "paper": merged, "error": None, "identity_alias": evidence})
+        return rows
+
+    monkeypatch.setattr(s2, "fetch_metadata", metadata_only)
+    settings = dict(drive_root=tmp_path / "drive", local_root=tmp_path / "local",
+                    semantic_scholar_api_key="offline-key", cohort_limit=1,
+                    config=M1Config.from_options(auto_resume_429=False))
+    first = m1_phases.run_m1_s2_member("24120260", **settings)
+    assert (first["metadata_complete"], first["references_complete"]) == (99, 100)
+    result = m1_phases.run_m1_s2_member("24120260", **settings)
+    assert restored == [(151, {"require_manifest": True, "verify_bbl_artifacts": False})]
+    expected = (100, 100) if restore_works else (99, 100)
+    assert (result["metadata_complete"], result["references_complete"]) == expected
