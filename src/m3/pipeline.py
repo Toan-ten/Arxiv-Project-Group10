@@ -96,7 +96,7 @@ def train(config: RunConfig, publications: dict, partitions: dict,
     train_pubs = [p for aid, p in sorted(publications.items()) if partitions.get(aid) == Partition.TRAIN]
     valid_pubs = [p for aid, p in sorted(publications.items()) if partitions.get(aid) == Partition.VALID]
     visible = {k: v for k, v in labels.items() if partitions.get(k[0]) in (Partition.TRAIN, Partition.VALID)}
-    x, y = model.training_rows(train_pubs, visible)
+    x, y, sources = model.training_rows_with_sources(train_pubs, visible)
     if config.model_config:
         spec, seed = model.load_model_spec(config.model_config)
         ranker = model.Ranker(spec, seed).fit(x, y)
@@ -117,7 +117,11 @@ def train(config: RunConfig, publications: dict, partitions: dict,
     ablation = model.ablation(train_pubs, valid_pubs, visible, spec, seed)
     write_csv(target / 'ablation.csv', ablation,
               ('group', 'dropped_features', 'valid_mrr_at_5', 'delta', 'numerator', 'denominator'))
-    pairs = pa.table({**{name: x[:, i] for i, name in enumerate(FEATURES)}, 'target': y})
+    pairs = pa.table({
+        **{name: x[:, i] for i, name in enumerate(FEATURES)},
+        'target': y,
+        'source': pa.array(sources, type=pa.string()),
+    })
     pq.write_table(pairs, target / 'train_pairs.parquet')
     return ranker
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import math
 from pathlib import Path
 
 import numpy as np
@@ -55,7 +56,9 @@ def analyze(directory: str | Path) -> dict:
     except ImportError as error:
         raise RuntimeError('Figure rendering requires matplotlib==3.10.8; numerical summary was saved') from error
     with plt.rc_context({'font.family': 'DejaVu Sans', 'font.size': 9, 'figure.dpi': 120}):
-        fig, axes = plt.subplots(4, 4, figsize=(15, 12))
+        ncols = 4
+        nrows = math.ceil(len(FEATURES) / ncols)
+        fig, axes = plt.subplots(nrows, ncols, figsize=(15, 3 * nrows))
         for ax, name in zip(axes.flat, FEATURES):
             stats = []
             for label in ('positive', 'negative'):

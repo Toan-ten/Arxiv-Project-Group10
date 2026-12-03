@@ -56,10 +56,13 @@ class Selection:
     table: list[dict[str, Any]]
 
 
-def training_rows(publications: Iterable[Publication], labels: dict[EntryId, Label]) -> tuple[np.ndarray, np.ndarray]:
-    """Assemble ``(X, y)`` training pairs following decision D5."""
+def training_rows_with_sources(
+    publications: Iterable[Publication], labels: dict[EntryId, Label]
+) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    """Assemble ``(X, y, sources)`` training pairs following decision D5."""
     x_blocks: list[np.ndarray] = []
     y_blocks: list[np.ndarray] = []
+    sources: list[str] = []
     for pub in sorted(publications, key=lambda p: p.arxiv_id):
         if not pub.references:
             continue
@@ -75,9 +78,16 @@ def training_rows(publications: Iterable[Publication], labels: dict[EntryId, Lab
             x_blocks.append(entry_features(entry, pub.references))
             y_row = [1 if rid == label.ref_arxiv_id else 0 for rid in ref_ids] if label.status is Status.MATCHED else [0] * len(ref_ids)
             y_blocks.append(np.asarray(y_row, dtype=np.int8))
+            sources.extend([label.source.value] * len(ref_ids))
     if not x_blocks:
-        return np.empty((0, len(FEATURES)), dtype=np.float64), np.empty((0,), dtype=np.int8)
-    return np.vstack(x_blocks).astype(np.float64, copy=False), np.concatenate(y_blocks)
+        return np.empty((0, len(FEATURES)), dtype=np.float64), np.empty((0,), dtype=np.int8), []
+    return np.vstack(x_blocks).astype(np.float64, copy=False), np.concatenate(y_blocks), sources
+
+
+def training_rows(publications: Iterable[Publication], labels: dict[EntryId, Label]) -> tuple[np.ndarray, np.ndarray]:
+    """Assemble ``(X, y)`` training pairs following decision D5."""
+    x, y, _ = training_rows_with_sources(publications, labels)
+    return x, y
 
 
 class Ranker:
