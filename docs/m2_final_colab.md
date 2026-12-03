@@ -32,8 +32,8 @@ không chứng minh đó là cùng Drive folder. Public link không chứng minh
 PARSER_SHA, PARSER_FINGERPRINT và TOOLS_SHA ghim trong cell cấu hình. Helper không còn
 hằng số parser riêng: `freeze` nhận `--parser-sha/--parser-fingerprint` từ notebook và
 từ chối khi chúng khác commit/fingerprint của runtime thật. Vì helper không ghim cứng parser,
-một commit đã push có thể làm cả PARSER_SHA lẫn TOOLS_SHA. Khi nhánh chưa phát hành,
-TOOLS_SHA để trống và Setup dừng. `TOLERANT = True` (mặc định, ADR-003 đã được nhóm chấp nhận)
+một commit đã push có thể làm cả PARSER_SHA lẫn TOOLS_SHA. Bản phát hành hiện tại ghim cả
+hai vào `c1aa01d` (fingerprint `3d1f3e75…`). TOOLS_SHA trống thì Setup dừng. `TOLERANT = True` (mặc định, ADR-003 đã được nhóm chấp nhận)
 tạo profile `sequential-v3-tolerant` và campaign riêng, không trộn với campaign strict.
 Setup clone parser/tools riêng, verify Git blobs và actual SHA-256, CPU-only, dependencies.
 Profile riêng từng MSSV. Không trộn helpers/checkpoints/fingerprints cũ.
@@ -90,13 +90,12 @@ Resume vẫn kiểm input/BBL identity hiện tại trước skip. Tests fixture
 consumption. Qualification local trên cohort 0100 thật cũng đã PASS (chi tiết ở cuối);
 chưa chạy Colab/Linux hoặc truy cập/tải Drive trong qualification Windows.
 
-## Workflow tuần tự v3 (local, chưa phát hành)
+## Workflow tuần tự v3
 
 1. **Configuration:** nhập MSSV/slot, paths và xác nhận pins một lần. Mặc định
    `RUN_50_COHORTS=False`, `GROUP_FINALIZE=False`, `ALLOW_PARTIAL_EXPORT=False`.
-   `TOOLS_SHA` đang trống có chủ ý: helper mới chưa commit/publish. Setup từ chối pin
-   trống và helper v2; không điền SHA cũ để vượt guard. Sau review, cần commit helper
-   rồi pin notebook bằng immutable SHA mới; không thể lấy SHA tương lai trước commit.
+   Thành viên không sửa ba pin. Setup từ chối pin trống và helper v2; không điền SHA cũ
+   để vượt guard. Khi đổi `src/m2` hoặc helper: commit, push, rồi ghim lại cả ba giá trị.
 2. **Setup:** clone parser/tools riêng, verify sạch đúng SHA, fingerprint, CPU và helper
    v3. Clone/dependency log ở local `/content`; Mount sao chép log + environment lên Drive.
 3. **Mount/profile:** đọc input, resolve shared folder, probe quyền ghi/read-back;
