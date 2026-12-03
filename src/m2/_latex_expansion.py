@@ -197,6 +197,9 @@ class ExpansionMixin:
                 action = self._expand_literal_condition(frame)
             elif frame.name in {"input", "include", "subfile"}:
                 action = self._expand_source_input(frame)
+            elif (frame.name in {"import", "subimport"} and "import" in self.packages
+                  and frame.name not in self.macros):
+                action = self._expand_import(frame)
             elif frame.name == "includeonly":
                 targets, frame.end = group(frame.text, frame.end)
                 self.include_only = {s.strip() for s in targets.split(",")}

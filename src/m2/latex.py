@@ -117,6 +117,8 @@ class Gatherer(ExpansionMixin, DeclarationsMixin, AcronymSourcesMixin, Condition
         self.counters = set()
         self.expanded_bytes = 0
         self.include_only = None
+        # Ngăn xếp thư mục của gói import: \subimport tính từ đỉnh ngăn xếp.
+        self.import_dirs = []
         self.packages = set()
         self.multibib_suffixes = set()
         self.multibib_titles = {}
@@ -158,6 +160,11 @@ class Gatherer(ExpansionMixin, DeclarationsMixin, AcronymSourcesMixin, Condition
                     if "excluded_supplements" in self.root_selection:
                         self.root_selection["excluded_documents"] = self.root_selection.pop("excluded_supplements")
                 roots = [chosen]
+            elif len(mains) > 1:
+                selection = self._root_from_recorded_jobname(mains, roots)
+                if selection is not None:
+                    self.root_selection = selection
+                    roots = [self.root / selection["selected"]]
         if len(roots) != 1:
             raise ParseError(
                 f"Expected exactly one documentclass root, found {len(roots)}: "

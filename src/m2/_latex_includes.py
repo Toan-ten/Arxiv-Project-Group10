@@ -95,6 +95,13 @@ class SourceIncludesMixin:
         # Prefer an exact file at each search location, then try the TeX/Bib
         # suffix without removing or replacing any part of the requested name.
         names = [name] if name.lower().endswith(suffix.lower()) else [name, name + suffix]
+        if getattr(self, "import_dirs", None):
+            # Trong tệp import, TeX thử cwd trước còn import.sty thêm thư mục import
+            # vào input@path: hai tệp khác nhau cùng tên thì không xác định được.
+            found = {path.resolve() for base in (current.parent, self.root) for candidate in names
+                     if (path := safe_path(self.root, candidate, base)).is_file()}
+            if len(found) > 1:
+                raise ParseError(f"Ambiguous input inside imported file: {name}")
         for base in (current.parent, self.root):
             for candidate in names:
                 path = safe_path(self.root, candidate, base)
@@ -197,6 +204,38 @@ class SourceIncludesMixin:
             except ValueError:
                 continue
         return path.name
+
+    def _expand_import(self, frame):
+        """\\import{dir}{file} và \\subimport{dir}{file} của gói import, chỉ với đường dẫn literal.
+
+        \\import tính dir từ thư mục biên dịch; \\subimport tính từ thư mục import
+        hiện hành (đỉnh ngăn xếp), không theo thư mục vật lý của tệp nạp bằng \\input.
+        Bản sao (*) tìm thêm TEXINPUTS nên bị từ chối. Không đoán tệp ngoài dir.
+        """
+        if frame.text[frame.end:frame.end + 1] == "*":
+            raise ParseError("Starred import searches TEXINPUTS: " + frame.name)
+        directory, end = group(frame.text, skip_space(frame.text, frame.end))
+        target, frame.end = literal_input_filename(frame.text, end)
+        directory = directory.strip()
+        if re.search(r"[\\#{}$^~]", directory):
+            raise ParseError("Dynamic import directory is unsupported")
+        compile_dir = self.document_root.parent if self.document_root else self.root
+        base = compile_dir if frame.name == "import" or not self.import_dirs else self.import_dirs[-1]
+        folder = safe_path(self.root, directory, base) if directory not in {"", "./", "."} else base
+        target = target.strip()
+        names = [target] if target.lower().endswith(".tex") else [target, target + ".tex"]
+        resource = next((path for path in (safe_path(self.root, name, folder) for name in names)
+                         if path.is_file()), None)
+        if resource is None:
+            raise MissingResourceError(f"Missing compilation resource: {names[-1]}")
+        self.import_dirs.append(folder)
+        try:
+            frame.out.append("\n" + self.expand(resource, (*frame.stack, frame.path), frame.scope_depth) + "\n")
+        finally:
+            self.import_dirs.pop()
+        if self.document_ended:
+            return 'break'
+        return None
 
     def _expand_source_input(self, frame):
         if frame.name == "subfile" and frame.name in self.macros:

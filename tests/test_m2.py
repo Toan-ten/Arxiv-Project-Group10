@@ -5802,8 +5802,16 @@ class M2Tests(unittest.TestCase):
                           2:{'main.tex':tex(r'Valid \cite{'+key+r'}.\bibliography{refs}'),
                               'refs.bib':'@article{'+key+',title={Other version evidence}}'}},aid=f'2508.0{index+1:04d}')
             result=parse_versions(f'2508.0{index+1:04d}',[(1,d/'v1'),(2,d/'v2')])
-            self.assertEqual([v['status'] for v in result['versions']], ['parse_error','success'])
-            self.assertIn('after expansion', result['versions'][0]['error'])
+            if key == 'Missing':
+                self.assertEqual([v['status'] for v in result['versions']], ['parse_error','success'])
+                self.assertIn('after expansion', result['versions'][0]['error'])
+                continue
+            # BibTeX cổ điển tra khóa .bib không phân biệt hoa thường (cảnh báo case
+            # mismatch): v1 dùng ExactKey của chính v1, không mượn exactkey của v2.
+            self.assertEqual([v['status'] for v in result['versions']], ['success','success'])
+            self.assertEqual(result['versions'][0]['source_citation_aliases'], {'exactkey': 'ExactKey'})
+            self.assertEqual(sorted((b['citation_key'], b['title']) for b in result['bibtex']),
+                             [('ExactKey', 'Evidence'), ('exactkey', 'Other version evidence')])
 
     def test_cont03_late_citation_conflicting_duplicate_is_still_rejected(self):
         result=self.parse({'main.tex':r'\documentclass{article}\newcommand{\late}{\cite{key}}\begin{document}\late\bibliography{refs}\end{document}',

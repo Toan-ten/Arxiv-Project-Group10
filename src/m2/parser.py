@@ -12,7 +12,8 @@ from .bibliography import parse_bibtex, unify, _top_level_bibitems, _bbl_comment
 from .latex import FORMATTING_BINDINGS, formatting_snapshot, restore_formatting, formatting_replacement, formatting_declaration
 from .latex import Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, sentences, skip_space, splice_tokens, strip_math_padding, literal_proof_redefinition, literal_abstract_redefinition, literal_abstract_alias_projection
 from .bbl_thebibliography import parse_bbl, parse_bibitems
-from .bbl_group_a import prepare_version, _read_bbl_entries, _collect_bbl_key_aliases, _tex_refsection_evidence
+from .bbl_group_a import (prepare_version, _read_bbl_entries, _collect_bbl_key_aliases,
+                          _register_bibtex_case_aliases, _tex_refsection_evidence)
 
 
 from ._parser_specs import (
@@ -364,6 +365,7 @@ def bibliography(gatherer, body):
             if (previous["entry_type"], previous["fields"]) != (entry["entry_type"], entry["fields"]):
                 raise ParseError("Conflicting multibib key requires source-scoped mapping: " + entry["key"])
     gatherer.bbl_key_aliases = _collect_bbl_key_aliases(entries)
+    _register_bibtex_case_aliases(citations, entries, gatherer)
     cited_targets = {gatherer.bbl_key_aliases.get(key, key) for key in citations}
     controls = {entry["key"] for entry in entries if entry["entry_type"].lower()=="ieeetranbstctl"}
     gatherer.bst_control_keys = controls
