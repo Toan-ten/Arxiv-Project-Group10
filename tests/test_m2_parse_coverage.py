@@ -238,5 +238,41 @@ def test_m1_artifact_jobname_selects_root(m2_external_bbl):
     assert {item["bbl_path"] for item in record["root_selection"]["jobname_evidence"]} == {"main.bbl"}
 
 
+
+def test_quality_regather_reproduces_adr002_root_with_external_bbl(m2_external_bbl, tmp_path):
+    """The B2 quality gate re-gathers the version; it must see the same BBL evidence.
+
+    Corpus-real failure (24120232 cohorts 0111, 0119): the native run selected the
+    root by the M1 artifact jobname, the quality re-gather had no artifact root and
+    refused the two documentclass files.
+    """
+    import hashlib
+    import json
+    import shutil
+    import pytest
+    from scripts import m2_b2_release as b2
+    case = m2_external_bbl(names=("main.bbl",))
+    # No extracted entry: the gate then inspects the compilation path itself.
+    body = tex(r"\section{Results}Real paper finding without citations.")
+    (case["source"] / "main.tex").write_text(body, encoding="utf-8")
+    (case["source"] / "template.tex").write_text(TEMPLATE, encoding="utf-8")
+    manifest = case["manifest"]
+    entry = manifest["versions"]["v1"]
+    entry["files"].append("template.tex")
+    entry["file_checksums"]["main.tex"] = hashlib.sha256(body.encode()).hexdigest()
+    entry["file_checksums"]["template.tex"] = hashlib.sha256(TEMPLATE.encode()).hexdigest()
+    (case["paper"] / "manifest.json").write_text(json.dumps(manifest), encoding="utf8")
+    external = tmp_path / "external_bbl"
+    shutil.move(str(case["paper"] / "bbl"), str(external))
+    payload = parse_versions(case["aid"], [(1, case["source"])], artifact_root=external)
+    record = payload["versions"][0]
+    assert (record["status"], record["root"]) == ("success", "main.tex"), record.get("error")
+    sources = {(case["aid"], 1): case["source"]}
+    with pytest.raises(Exception, match="Expected exactly one documentclass root"):
+        b2.bibliography_policy([payload], source_versions=sources)
+    quality = b2.bibliography_policy([payload], source_versions=sources, artifact_root=external)
+    assert quality["status"] == "CLEAR", quality["issues"]
+
+
 if __name__ == "__main__":
     unittest.main()

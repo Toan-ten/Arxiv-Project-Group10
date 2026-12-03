@@ -53,7 +53,7 @@ flow.artifact_bindings=artifact_bindings
 
 
 
-def bibliography_policy(payloads, *, source_versions=None):
+def bibliography_policy(payloads, *, source_versions=None, artifact_root=None):
     """Quarantine source-empty bibitems without rewriting native bibliography.
 
     The pinned policy confuses an existing empty canonical key with no mapping.
@@ -96,7 +96,7 @@ def bibliography_policy(payloads, *, source_versions=None):
                 if len(kept)!=len(entries):view=dict(rec,**{name:kept})
             records.append(view)
         views.append(dict(payload,versions=records))
-    quality=b2.bibliography_policy(views,source_versions=source_versions)
+    quality=b2.bibliography_policy(views,source_versions=source_versions,artifact_root=artifact_root)
     if not issues:return quality
     quality["issues"].extend(issues)
     quality["issues"].sort(key=lambda i:(i["arxiv_id"],i["canonical_key"],i["field"]))

@@ -272,7 +272,8 @@ def execute_external(corpus,output,manifest_path,*,artifact_root,artifact_identi
             raise ValueError("B2 native definition differs from campaign")
         checked=b2.audit_native(attempt,rows,manifest_path,allow_experimental=allow_experimental)
         payloads=[audit.read(run_root/"papers"/d.name/"result.json")["payload"] for d in sorted({r[3] for r in rows})]
-        quality=b2.bibliography_policy(payloads,source_versions={(a,v):directory/f"v{v}" for a,_,v,directory,_ in rows})
+        quality=b2.bibliography_policy(payloads,source_versions={(a,v):directory/f"v{v}" for a,_,v,directory,_ in rows},
+            artifact_root=artifact_root)
         verify_staged(artifact_root,artifact_identity)
         if runner.source_fingerprint(corpus)[0]!=input_hash:raise ValueError("B2 input changed during qualification")
         result=dict(campaign=str(root),native_verified=True,parser_fingerprint=m["parser_fingerprint"],
