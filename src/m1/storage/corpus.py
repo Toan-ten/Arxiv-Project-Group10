@@ -29,6 +29,8 @@ from src.m1.storage.contract import (  # noqa: F401
     HTML_SUBMISSION_POLICY,
     ZIP_SIGNATURE_POLICY,
     PAPER_STATES,
+    PERMANENT_SOURCE_FAILURES,
+    is_accepted_permanent_source_failure,
     StorageError,
     IntegrityError,
     _now,

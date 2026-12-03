@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import test_pipeline as fx
 from test_arxiv_history import entry, DATES
+from test_arxiv_source import TEX as ARCHIVE_TEX, tar_bytes
 from pipeline_fixture import PipelineFixture as _Fixtures
 from src.m1.runtime import batch
 from src.m1.runtime import benchmark
@@ -185,6 +186,40 @@ class HistoryIntegrationTests(unittest.TestCase):
         self.assertIn('revision_history',result['blocked'])
         self.assertEqual(path.read_bytes(),before)
         self.assertEqual(len(self.requests),count)
+
+    def test_accepted_permanent_source_failure_does_not_block_history(self):
+        # 2508.08121/2508.11805 (24120010, 02-03/12/2026): v1/v2 unsafe_archive
+        # vĩnh viễn (Q&A 23.2 chấp nhận là ngoại lệ) nhưng version_history vẫn
+        # bị khoá "blocked" vì chỉ cần một version bị chặn là đủ chặn toàn bài,
+        # nên metadata_status không bao giờ thành complete dù chạy lại bao
+        # nhiêu lần. Một version bị chặn với lỗi đã được chính sách chấp nhận
+        # không còn chặn việc lấy lịch sử phiên bản: discovery đã resolved là
+        # đủ.
+        bad_archive = tar_bytes([("main.tex", ARCHIVE_TEX), ("../outside.tex", ARCHIVE_TEX)])
+        self.outcomes = [fx.xml_response(PAIR[1], 2), fx.Response(bad_archive), fx.Response(bad_archive)]
+        self.outcomes.extend(self.history_responses(PAIR, 2))
+        result = self.run_pipeline()['papers'][0]
+        self.assertEqual(result['source']['v1']['status'], 'unsafe_archive')
+        self.assertEqual(result['source']['v2']['status'], 'unsafe_archive')
+        self.assertEqual(result['blocked'], {'v1': 'unsafe_archive', 'v2': 'unsafe_archive'})
+        self.assertEqual(result['revision_history']['action'], 'queried')
+        self.assertEqual(result['revision_history']['status'], 'complete')
+        metadata = self.store().read_metadata(*PAIR)
+        self.assertEqual(metadata['revised_dates'], DATES[1:2])
+        self.assertTrue(all(v['date_status'] == 'verified' for v in metadata['versions']))
+        self.assertNotIn('version_history', metadata['missing_fields'])
+        self.assertIsNotNone(metadata['provenance']['version_history'])
+
+    def test_source_block_still_prevents_history_when_not_an_accepted_exception(self):
+        # Ngược lại: lỗi cần audit (không nằm trong PERMANENT_SOURCE_FAILURES,
+        # ví dụ validation_failed) vẫn tiếp tục chặn version_history như cũ.
+        self.success()
+        self.run_pipeline()
+        with patch.object(storage.CorpusStorage, '_verify_source',
+                          side_effect=storage.IntegrityError('fixture checksum mismatch')):
+            result = self.run_pipeline()['papers'][0]
+        self.assertEqual(result['blocked']['v1'], 'validation_failed')
+        self.assertEqual(result['revision_history']['action'], 'blocked')
 
     def test_damaged_source_prevents_history_requests(self):
         self.success()

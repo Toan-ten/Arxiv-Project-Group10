@@ -35,6 +35,30 @@ RETRYABLE = {
 # Chính sách xử lý source được ghi vào từng bản ghi phiên bản làm xuất xứ.
 # Bản ghi lỗi dưới chính sách khác không được tự mở lại: corpus cũ phải chạy lại.
 SOURCE_EXTRACTION_POLICY = "source-extract-v2"
+# Trạng thái source được chấp nhận là ngoại lệ vĩnh viễn có ghi chú (Q&A 23.2):
+# lỗi đã thử lại dưới chính sách hiện hành và không thể sửa bằng thử lại thêm.
+# Dùng chung giữa paper_pipeline._run_history() và phases.audit._source_exception()
+# để một nơi duy nhất quyết định trạng thái nào được coi là "đã chốt, không
+# cần audit thêm" (khác ``validation_failed``/``output_exists``, vẫn cần người
+# kiểm tra vì có thể là dữ liệu đã hỏng, không chỉ là lỗi tải nguồn).
+PERMANENT_SOURCE_FAILURES = {"http_error_404_unverified", "unsupported_source",
+                             "size_limit", "unsafe_archive"}
+
+
+def is_accepted_permanent_source_failure(record):
+    """True khi bản ghi version bị chặn (``blocked``) là lỗi vĩnh viễn đã được
+    chính sách hiện hành chấp nhận, không cần audit thêm trước khi hệ thống
+    tiếp tục lấy lịch sử phiên bản hoặc gọi S2 cho bài chứa nó: 404 xác nhận
+    qua ``http_error``/``http_error_404_unverified``, hoặc một trạng thái
+    trong ``PERMANENT_SOURCE_FAILURES`` ghi dưới ``SOURCE_EXTRACTION_POLICY``
+    hiện hành. Trạng thái khác vẫn chặn vì có thể là dữ liệu đã hỏng.
+    """
+    status = record.get("status")
+    if status in {"http_error", "http_error_404_unverified"}:
+        return record.get("http_status") == 404
+    if status in PERMANENT_SOURCE_FAILURES:
+        return record.get("extraction_policy") == SOURCE_EXTRACTION_POLICY
+    return False
 HTML_SUBMISSION_POLICY = "html-submission-v1"
 ZIP_SIGNATURE_POLICY = "zip-signature-v1"
 PAPER_STATES = {

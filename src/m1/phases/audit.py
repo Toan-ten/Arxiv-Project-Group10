@@ -11,7 +11,7 @@ from src.m1.runtime.cohort import cohort_pairs
 from src.m1.runtime.cohort_runner import FastProductionRunner
 from src.m1.storage.layout import DriveLayout
 from src.m1.runtime.sessions import SessionBudget, finish_session_envelope, observe_stage
-from src.m1.storage.corpus import _atomic_json
+from src.m1.storage.corpus import PERMANENT_SOURCE_FAILURES, _atomic_json  # noqa: F401
 from src.m1.config import M1Config
 from .arxiv import _kaggle_source_provenance_issue, _source_state_manifest
 from .benchmark_summary import _member_benchmark_summary
@@ -23,10 +23,11 @@ from .s2_evidence import (_cohort_s2_paths, _load_s2_manifest, _read_s2_paper,
 
 
 VALIDATION_RULES_VERSION = "m1-validation-v2"
-# Trạng thái source được chấp nhận là ngoại lệ có ghi chú (Q&A 23.2): lỗi đã
-# thử lại dưới chính sách hiện hành và không thể sửa bằng thử lại thêm.
-PERMANENT_SOURCE_FAILURES = {"http_error_404_unverified", "unsupported_source",
-                             "size_limit", "unsafe_archive"}
+# PERMANENT_SOURCE_FAILURES được import từ src.m1.storage.corpus (nơi định
+# nghĩa chuẩn, cùng is_accepted_permanent_source_failure() mà
+# runtime.paper_pipeline._run_history() cũng dùng) để một nơi duy nhất quyết
+# định trạng thái nào là ngoại lệ vĩnh viễn đã chốt (Q&A 23.2), tránh hai bản
+# định nghĩa lệch nhau.
 
 
 def _code_commit() -> str | None:
@@ -61,21 +62,11 @@ def _evidence_fingerprint(runner: FastProductionRunner, phase_root: Path, select
 
 def _source_exception(manifest: dict | None) -> dict | None:
     """Mô tả bài ``source_incomplete`` chỉ còn lỗi vĩnh viễn; ``None`` nếu còn thử được."""
-    from src.m1.storage.corpus import SOURCE_EXTRACTION_POLICY, TERMINAL
+    from src.m1.storage.corpus import TERMINAL, is_accepted_permanent_source_failure
     versions = (manifest or {}).get("versions") or {}
     failed = {name: record for name, record in versions.items() if record.get("status") not in TERMINAL}
-    if not failed:
+    if not failed or not all(is_accepted_permanent_source_failure(record) for record in failed.values()):
         return None
-    for record in failed.values():
-        status = record.get("status")
-        if status in {"http_error", "http_error_404_unverified"}:
-            if record.get("http_status") != 404:
-                return None
-        elif status in PERMANENT_SOURCE_FAILURES:
-            if record.get("extraction_policy") != SOURCE_EXTRACTION_POLICY:
-                return None
-        else:
-            return None
     return {name: {"status": record.get("status"), "http_status": record.get("http_status"),
                    "error": (record.get("error") or {}).get("message")}
             for name, record in sorted(failed.items())}

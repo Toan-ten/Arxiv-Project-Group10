@@ -386,7 +386,7 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/http/retry_after.py` | `f11d4dc3a60eaf6c14bbd2f9ea0801196e299ab8dd12a2588df21dfb74dcd377` |
 | `src/m1/phases/__init__.py` | `8fb645882d059a7101a7538240cdc26d45591fb3c42cc18f548ecebcc0236078` |
 | `src/m1/phases/arxiv.py` | `3d3d937d48881f382e87bf4fb9220dd9df0b90ecc48cf1098c4a4da20df19313` |
-| `src/m1/phases/audit.py` | `b3e8c22daaaf4bd00c801edf02716cabbfac0329f8ae2f91f17fa5e3ce60139a` |
+| `src/m1/phases/audit.py` | `aabf57d2fd5703f416f9169ac2e7ea1c93d9bd400cbc85eb6245ea796a88920f` |
 | `src/m1/phases/benchmark_summary.py` | `c1e227b9af5ecdd7c1a497c3d5d64f09ccf7567722b3f740e58b8c3584e8cdfb` |
 | `src/m1/phases/checkpoint.py` | `92647570714dd67cd300a2ffe538885f274e8c155c6f041e5353572901e88833` |
 | `src/m1/phases/common.py` | `f24976b40bb514edbc0ca8fa8626aa01964ce2055a7e7ed6fbf9a0528aeaf337` |
@@ -399,7 +399,7 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/runtime/cohort_runner.py` | `f19c182430d1943587e4b6fadba7b01643277a48ccf1be2c110229cf56caa38a` |
 | `src/m1/runtime/http_metrics.py` | `c30ed5faf5d71c1df8058a1bc107ec8f59e262776b93af4b74ded9e90be3bd74` |
 | `src/m1/runtime/measured_run.py` | `10bce51379fd73942b567a0cfb1529674016fe322798eeae45de393a37f43a70` |
-| `src/m1/runtime/paper_pipeline.py` | `d054dc963e0b3b994a18a01af722e9042665cdba80890d17011918ab877a0ed7` |
+| `src/m1/runtime/paper_pipeline.py` | `35c827e947b500edc157bcd4cdc428a821e87baf3ed087a5eda0c03dd49343be` |
 | `src/m1/runtime/progress.py` | `ccf3a3c3739d57f2d1ce90b97ec6f162855cf49e0f8204b64d87011cd7ecce9f` |
 | `src/m1/runtime/provenance.py` | `322d5aa69dfd033ba79010edfb1e256790585957fa114d578cf854c831c5c6e7` |
 | `src/m1/runtime/resources.py` | `9474cdf8188ad329e550515838c5aa8294e32821c966b9414710df912a06e036` |
@@ -410,8 +410,8 @@ Danh sách SHA-256 dưới đây khóa toàn bộ `src/` đã quét, kể cả m
 | `src/m1/s2/integration.py` | `eda3b208f754f6f2016634490f62b3a913e01eb1cac40cf8399d745711b63b35` |
 | `src/m1/s2/quality.py` | `9f36a3a2da4b18d3b4c9d21df044e83c51b56dd92f2d292e3675786498113cf8` |
 | `src/m1/storage/__init__.py` | `92183004e11e60254a7285ccf6f20993205b2d310e715158681c093393c8ee5e` |
-| `src/m1/storage/contract.py` | `f1883cd4d43f59d7efe67aba303132f57a465b10b917ef50e7c3da20d9db4b7b` |
-| `src/m1/storage/corpus.py` | `a21992d570af288cd7f0ce9287d8e19996618a60adc14e54f19ffd42ae6d2f66` |
+| `src/m1/storage/contract.py` | `67d8e775cd3783e6561169f3b848faeb705617921d2ec1d1f534c6c882e25a61` |
+| `src/m1/storage/corpus.py` | `9ddbaf0dae5210bb889dba02f1997220e3591c17aa5355329a696bf44d35ab2b` |
 | `src/m1/storage/layout.py` | `e6a20c057a712b2d2d9ee5b809c6c1f6ec06290231f935a5987150a1ac4ece5e` |
 | `src/m1/storage/safe_io.py` | `8b7021728f156d5347d146994d48548475675f36b5569016d03fb79bf668a014` |
 | `src/m1/tables/__init__.py` | `582a4805b15852eadf149084104d31094efa2fe8a7cf65b9f33355b97d6f6fd7` |
