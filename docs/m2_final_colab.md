@@ -19,17 +19,22 @@ Mapping thực từ `config/group10_id_ranges.json` tại parser commit đã ghi
 
 Đổi STUDENT_ID và MEMBER_SLOT đúng hàng; START_COHORT/END_COHORT tính từ slot.
 Helper kiểm tra mapping từ source đã ghim, từ chối ID/range không khớp.
-INPUT_ROOT mặc định:
-`f"/content/drive/MyDrive/M1-pipeline-optimization-full/{STUDENT_ID}/archives"`.
-Đổi sang path của thư mục/shared shortcut đã mount nếu cần. Không dùng browser URL.
+INPUT_ROOT mặc định là thư mục bàn giao của M1 refactor (`DriveLayout`):
+`f"/content/drive/MyDrive/M1-pipeline-optimization-full/{STUDENT_ID}/01_archives"`.
+Setup từ chối thư mục không tên `01_archives` hoặc không có `05_checkpoints/` cùng cấp;
+bố cục `archives/` của M1 cũ không còn được nhận vì dữ liệu `54e13ad` phải chạy lại M1.
+Đổi sang path của shortcut đã mount nếu cần, nhưng vẫn trỏ đúng `<MSSV>/01_archives`.
+Không dùng browser URL.
 SHARED_OUTPUT_ROOT mặc định `/content/drive/MyDrive/M2_Group10_Output`; cả bốn người
 phải trỏ tới cùng thư mục vật lý được chia sẻ và có quyền ghi. Tên MyDrive giống nhau
 không chứng minh đó là cùng Drive folder. Public link không chứng minh quyền ghi.
 
-Parser SHA: `192c3d6342c37d615c146e596f0382a894b52cbb`.
-Fingerprint: `0ba9b88b88a8185faf4959bb92a57fe02d9d5fb9ffddd0927edd4f330a4294c9`.
-TOOLS_SHA phải là full immutable commit chứa đúng helper đã qualify; notebook có thể
-ghim commit tools ngay trước commit publication của chính notebook, không tự tham chiếu future SHA.
+PARSER_SHA, PARSER_FINGERPRINT và TOOLS_SHA ghim trong cell cấu hình. Helper không còn
+hằng số parser riêng: `freeze` nhận `--parser-sha/--parser-fingerprint` từ notebook và
+từ chối khi chúng khác commit/fingerprint của runtime thật. Vì helper không ghim cứng parser,
+một commit đã push có thể làm cả PARSER_SHA lẫn TOOLS_SHA. Khi nhánh chưa phát hành,
+TOOLS_SHA để trống và Setup dừng. `TOLERANT = True` bật ADR-003 (Proposed, chờ nhóm đồng ý),
+tạo profile `sequential-v3-tolerant` và campaign riêng, không trộn với campaign strict.
 Setup clone parser/tools riêng, verify Git blobs và actual SHA-256, CPU-only, dependencies.
 Profile riêng từng MSSV. Không trộn helpers/checkpoints/fingerprints cũ.
 
@@ -248,30 +253,6 @@ GROUP_FINAL và staging. Scratch hiện giữ các cohort đã extract; không t
 Validator dừng nếu thiếu scratch disk. Nếu cần runtime Colab mới, giữ nguyên Drive
 campaign/profile và Resume: receipts verified được skip dù mất scratch.
 Không suy từ fixture nhỏ rằng 50 cohort thật chắc chắn vừa một runtime/disk quota.
-
-## External BBL thật đã qualification trên Windows
-
-Sáu files M1 nguyên bản tại `D:/NM_KHDL/m2_external_bbl_real_input/archives/` đã được
-kiểm checksum/manifest/ownership/version bindings và chạy native adapter:
-
-```text
-cohort_0100_corpus.tar.gz
-cohort_0100_corpus.manifest.json
-cohort_0100_corpus.tar.gz.sha256
-cohort_0100_bbl_artifacts.tar.gz
-cohort_0100_bbl_artifacts.manifest.json
-cohort_0100_bbl_artifacts.tar.gz.sha256
-```
-
-Cohort 0100 thuộc 24120035/slot 2: 100 publications / 153 versions, 71 external BBL
-eligible; 7 versions / 5 publications thực sự consume, 64 eligible-unused. Bảy consumed
-versions đều bibliography_only, không phải scientific-body success. Native result có
-60 body success (52 gate-accepted, 8 quarantine), 68 bibliography_only, 2 bbl_fallback,
-18 parse_error, 5 empty_no_tex. Ba bảng 18.223 elements / 21.499 hierarchy / 4.825 bibtex
-đúng schema; Resume 0 parser calls, 140 campaign files giữ nguyên hashes. Output vẫn
-PARTIAL_WORKING_OUTPUT, dataset_ready=False. Không suy rộng thành mọi cohort đã qualify.
-Sáu input files giữ nguyên bytes; không ghép hoặc sửa manifest/checksum. Source retained-BBL
-2501.02727v1 là compatibility test riêng, không được tính là external consumption.
 
 ## Qualification và pilot Colab còn lại
 

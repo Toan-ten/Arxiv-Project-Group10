@@ -23,7 +23,7 @@ import time
 import traceback
 import uuid
 from scripts import m2_b2_release as b2, m2_b2_audit as audit
-from scripts import m2_b2_workflow as archive, m2_b2_coverage as coverage
+from scripts import m2_b2_workflow as archive
 from src.m2 import runner
 
 SELF = "scripts/m2_final_export.py"
@@ -32,7 +32,7 @@ SEQUENTIAL_WORKFLOW = "m2-final-native-sequential-v3"
 BBL_MAX_FILES = 100000
 BBL_MAX_FILE_BYTES = 32 * 1024**2
 BBL_MAX_TOTAL_BYTES = 2 * 1024**3
-HELPERS = sorted({*b2.HELPERS, archive.SELF, coverage.SELF})
+HELPERS = sorted({*b2.HELPERS, archive.SELF})
 TOLERANT_POLICY = "adr-003-v1"
 
 
@@ -563,7 +563,7 @@ def inspect_cohort(ctx,number):
         if aid in aids:raise ValueError("Duplicate publication checkpoint")
         aids.add(aid)
         rows=[(a,owner,v,paper,{}) for a,owner,v in c["selection"] if a==aid]
-        payload,_=coverage.audit_publication(payload,rows)
+        payload,_=audit.audit_publication(payload,rows)
         source_issues.extend(b2.bibliography_policy([payload])["issues"])
         records.extend(payload["versions"])
         for n in TABLES:
@@ -708,7 +708,7 @@ def snapshot(ctx,*,consolidate=False,allow_partial=False,stop_reason=None):
                 error=rec.get("error") or ("Unresolved bibliography" if quarantine else "")
                 row=dict(cohort=n,arxiv_id=rec["arxiv_id"],version=rec["version"],status=rec["status"],
                     raw_body_success=raw,gate_accepted=raw and not quarantine,quarantined=quarantine,
-                    error=error,error_family="QUARANTINED" if quarantine else coverage.error_family(error))
+                    error=error,error_family="QUARANTINED" if quarantine else audit.error_family(error))
                 vw.writerow(row)
                 if error or rec["status"] not in {"success","empty_no_tex"}:
                     ew.writerow(row);families[row["error_family"] if error else rec["status"]]+=1

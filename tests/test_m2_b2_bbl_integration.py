@@ -5,7 +5,7 @@ from src.m2 import runner
 from src.m2.parser import parse_versions
 from src.m2.latex import Gatherer, ParseError
 from src.m2.bibliography import parse_bibtex, unify
-from scripts import m2_b2_coverage as coverage, m2_b2_release as release
+from scripts import m2_b2_audit as audit, m2_b2_release as release
 from tests.m2_bbl.test_group_a import _write_paper_corpus
 
 AID = "2508.10001"
@@ -43,7 +43,7 @@ def test_bibliography_only_metrics_are_audited_but_never_accepted(tmp_path):
         record.update(arxiv_id=AID, mssv=rows[0][1])
     assert result["versions"][0]["status"] == "bibliography_only"
     assert result["elements"] == result["hierarchy"] == []
-    normalized, proof = coverage.audit_publication(result, rows)
+    normalized, proof = audit.audit_publication(result, rows)
     assert proof["verified"] and normalized["versions"][0]["status"] != "success"
     assert normalized["versions"][0]["error"]
 
@@ -124,31 +124,4 @@ def test_supplement_union_keeps_main_source_aliases(tmp_path):
     assert {m["original_key"] for m in record["bibliography_source_aliases"]} >= {"alias","k","other"}
     rows=runner.selection(tmp_path/"corpus")
     record.update(arxiv_id=AID,mssv=rows[0][1])
-    assert coverage.audit_publication(result,rows)[1]["verified"]
-
-
-def test_coverage_and_native_use_same_supplement_evidence(tmp_path, monkeypatch):
-    main = BBL.replace("Venue, 2020", "doi:10.1234/fixed, 2020")
-    paper = _write_paper_corpus(tmp_path / "corpus", AID, {1: {
-        "main.tex": r"\documentclass{article}\title{Main science}\begin{document}Science \cite{k}.\bibliography{refs}\end{document}",
-        "supp.tex": r"\documentclass{article}\title{Supplemental Material}\begin{document}Extra.\end{document}",
-        "main.bbl": main, "supp.bbl": main.replace("2020", "2021")}})
-    expected = parse_versions(AID, [(1, paper / "v1")], bbl_fallback=True)
-    assert expected["versions"][0]["status"] == "success"
-    policy = release.bibliography_policy([expected])
-    assert policy["status"] == "UNRESOLVED", policy
-    captured = []
-    original = coverage.audit_publication
-    def inspect(payload, rows):
-        captured.append(payload)
-        return original(payload, rows)
-    monkeypatch.setattr(coverage, "audit_publication", inspect)
-    monkeypatch.setattr(runner, "VersionExecutor", lambda seconds: lambda ver, fn, args: fn(*args))
-    result = coverage.parse_publication(runner.selection(tmp_path / "corpus"), 1, 30)
-    assert captured[0]["bibtex"] == expected["bibtex"]
-    assert captured[0]["bibliography_conflicts"] == expected["bibliography_conflicts"]
-    assert result["quality"] == {k: policy[k] for k in ("status", "issues")}
-    assert result["audit"]["verified"]
-    assert result["paper"]["raw_success_versions"] == 1
-    assert result["paper"]["accepted_versions"] == 0
-    assert result["paper"]["quarantined_versions"] == 1
+    assert audit.audit_publication(result,rows)[1]["verified"]

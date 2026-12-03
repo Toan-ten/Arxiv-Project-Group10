@@ -1,6 +1,6 @@
 # Kiến trúc xử lý BBL → BibTeX trong M2 (`src/m2/bbl_*.py`)
 
-Nhóm module phẳng `src/m2/bbl_*.py` hợp nhất toàn bộ đường giải mã, đọc nguồn BBL, trích xuất và cổng hóa trường BibTeX, chọn tệp `.bbl` cho Nhóm A, điều phối theo cohort và đánh giá ngoại tuyến. Các module được giữ phẳng trực tiếp dưới `src/m2/` (không tạo package con) để `runner.parser_fingerprint()` và `LEGACY_HELPERS` trong `scripts/m2_colab_export.py` (băm `src/m2/*.py` không đệ quy) luôn bao trùm mọi thay đổi BBL. Hệ thống không thực thi TeX, không tra cứu mạng, không sửa dữ liệu M1 và không thay đổi schema ba bảng `elements`, `hierarchy`, `bibtex`.
+Nhóm module phẳng `src/m2/bbl_*.py` hợp nhất toàn bộ đường giải mã, đọc nguồn BBL, trích xuất và cổng hóa trường BibTeX, chọn tệp `.bbl` cho Nhóm A, và chuẩn bị bibliography cho từng phiên bản. Các module được giữ phẳng trực tiếp dưới `src/m2/` (không tạo package con) để `runner.parser_fingerprint()` và (băm `src/m2/*.py` không đệ quy) luôn bao trùm mọi thay đổi BBL. Hệ thống không thực thi TeX, không tra cứu mạng, không sửa dữ liệu M1 và không thay đổi schema ba bảng `elements`, `hierarchy`, `bibtex`.
 
 ## Sơ đồ luồng và phụ thuộc một chiều
 
@@ -23,13 +23,8 @@ bbl_projection.py     bbl_fields.py (chuẩn hóa trường, field_evidence, PRE
             ▼
        bbl_group_a.py (convert Nhóm A, bbl_fallback, prepare_version, notes CSV)
             │
-      ┌─────┴──────┐
-      ▼            ▼
-  runner.py    bbl_cohort.py ◀── scripts/run_m2_bbl.py & notebooks/m2/m2_bbl_convert.ipynb
-  (run_m2)     (200 cohort, checkpoint, --aggregate-only, group summary)
-
-Đánh giá ngoại tuyến:
-  bbl_evaluate.py ◀── scripts/eval_m2_bbl_fields.py (đóng băng tập vàng, đo precision/recall/coverage)
+            ▼
+        runner.py ◀── scripts/run_m2.py, scripts/m2_final_export.py (notebooks/m2/M2_Colab.ipynb)
 ```
 
 ## Bảng thành phần → trách nhiệm
@@ -44,11 +39,6 @@ bbl_projection.py     bbl_fields.py (chuẩn hóa trường, field_evidence, PRE
 | `src/m2/bbl_projection.py` | Chiếu nhóm định dạng bảo toàn nội dung (`bibliography_groups`, `bbl_item_group_projection`) và `bibliography_citation_probe` cho `parser.py`. |
 | `src/m2/bbl_selection.py` | Nhận diện phiên bản Nhóm A (`inspect_group_a`) và chọn `.bbl` theo bằng chứng khi có nhiều ứng viên. |
 | `src/m2/bbl_group_a.py` | Chuẩn bị phiên bản (`prepare_version`), chuyển Nhóm A, `bbl_fallback`, dựng `bbl_conversion_notes.csv` (`NOTE_COLUMNS`, `NOTES_COLUMNS`). |
-| `src/m2/bbl_cohort.py` | Điều phối theo cohort cho cả 4 thành viên (`run_bbl_qa`, `aggregate_bbl_qa`), kiểm tra triplet/SHA-256, checkpoint dùng chung `runner.parser_fingerprint()`, tổng hợp nhóm. |
-| `src/m2/bbl_evaluate.py` | Logic đóng băng tập vàng `.bib`/`.bbl` từ tar và đo precision/recall/coverage/normalization theo trường và method. |
-| `scripts/run_m2_bbl.py` | CLI duy nhất chạy cohort Nhóm A và gộp `--aggregate-only`. |
-| `scripts/eval_m2_bbl_fields.py` | CLI mỏng gọi `src.m2.bbl_evaluate.main`. |
-| `notebooks/m2/m2_bbl_convert.ipynb` | Notebook Colab mỏng gọi trực tiếp `src.m2.bbl_cohort.run_bbl_qa`. |
 
 `src/m2/parser.py` chỉ gọi vào `prepare_version` (`bbl_group_a.py`); `src/m2/bibliography.py` giữ phần đọc `.bib`, `unify`, alias và chuẩn hóa danh tính; `src/m2/runner.py` ghi `bbl_conversion_notes.csv` theo `NOTE_COLUMNS` dùng chung và cung cấp `parser_fingerprint()`.
 
@@ -109,53 +99,12 @@ Khi có nhiều tệp `.bbl`, `bbl_selection.py` chọn theo bước đầu tiê
 - **`source_layout`**: `corpus` hoặc `artifact` phản ánh vị trí đọc `.bbl` thực tế.
 - **`status`**: `converted` (thân TeX parse được), `bbl_fallback` (thân TeX lỗi ở bước chuẩn bị hoặc cây nhưng cứu được bibliography Nhóm A mà không tạo `elements`/`hierarchy`), `not_converted` (lỗi toàn vẹn, mơ hồ nhiều `.bbl`, hoặc `parse_bbl` từ chối). Khi một bài có cả phiên bản `success` và `bbl_fallback`/`bibliography_only`, các phiên bản `success` được hợp nhất trước để không đổi key/alias của chúng.
 
-## Cách chạy CLI, Notebook và liên kết với `run_m2`
+## Cách chạy
 
-- **Runner chính thức toàn bộ M2**: `python -m scripts.run_m2 --corpus <dir> --output <out>` — gọi `runner.run` → `parse_versions` → `prepare_version` (`src/m2/bbl_group_a.py`) và xuất `elements`/`hierarchy`/`bibtex` cùng `bbl_conversion_notes.csv`. Xem thêm [docs/m2.md](m2.md).
-- **CLI chuyển đổi Nhóm A theo cohort**:
+BBL được đọc bên trong parser; không có CLI chuyển đổi riêng.
 
-```bash
-PYTHONPATH="$PWD" .venv/bin/python -m scripts.run_m2_bbl \
-  --source 24120010=/duong/dan/24120010/archives \
-  --source 24120035=/duong/dan/24120035/archives \
-  --source 24120232=/duong/dan/24120232/archives \
-  --source 24120260=/duong/dan/24120260/input \
-  --output /duong/dan/ket-qua-bbl \
-  --scratch /duong/dan/scratch \
-  --cohorts 151,175,200
-```
+- Local: `python -m scripts.run_m2 --corpus <dir> --output <out> [--tolerant]`.
+- Colab: `notebooks/m2/M2_Colab.ipynb` (helper `scripts/m2_final_export.py`) nhận cả gói
+  `cohort_NNNN_bbl_artifacts.tar.gz` trong `01_archives/` của M1 và ghi trạng thái dùng/không dùng từng tệp.
 
-- **Gộp lại chỉ-đọc từ checkpoint cục bộ**:
-
-```bash
-PYTHONPATH="$PWD" .venv/bin/python -m scripts.run_m2_bbl \
-  --aggregate-only --output /duong/dan/ket-qua-bbl \
-  --aggregate-output /duong/dan/tong-hop-moi
-```
-
-  Cả `<MSSV>/summary.json` và `group/group_summary.json` đều kiểm SHA-256 đầu ra trước khi tổng hợp `bibtex_quality` (tỷ lệ thiếu trường, phân tách `bibitem`/`biblatex` và theo `field_evidence.method`).
-- **Notebook Colab**: [notebooks/m2/m2_bbl_convert.ipynb](../notebooks/m2/m2_bbl_convert.ipynb) cấu hình `--source`/`--output` và gọi trực tiếp `src.m2.bbl_cohort.run_bbl_qa`.
-  Notebook ghim `BBL_RUNTIME_COMMIT`: nếu `REPO_DIR` chưa có thì clone đúng commit đó, rồi từ chối chạy khi `HEAD` khác commit ghim hoặc `src/m2` bị sửa. Khi đổi `src/m2`, cập nhật pin sau khi commit mới đã có trên remote (test `tests/m2_bbl/test_notebook_pin.py` chặn pin lệch).
-
-## Đánh giá trường và kiểm chứng
-
-- **Đo trên tập vàng (`scripts/eval_m2_bbl_fields.py`)**:
-
-```bash
-# Đóng băng tập vàng từ tar (không ghi đè nếu đã có manifest.json)
-PYTHONPATH="$PWD" .venv/bin/python scripts/eval_m2_bbl_fields.py \
-  --freeze --corpus-dir /duong/dan/corpus-archives --gold-dir /duong/dan/gold
-
-# Đánh giá bộ đọc hiện hành
-PYTHONPATH="$PWD" .venv/bin/python scripts/eval_m2_bbl_fields.py \
-  --gold-dir /duong/dan/gold --output /duong/dan/eval.json \
-  --mismatch-csv /duong/dan/mismatch.csv
-```
-
-  Tùy chọn `--implementation-root <snapshot>` nạp code lịch sử dưới namespace riêng để so đối chứng; `--candidates` đo thêm các rule ứng viên chưa bật; `--recheck-csv` + `--r4-sources` kiểm tra lại snapshot ca `not_converted`.
-- **Kiểm định nguồn & phân loại lỗi trường**: xem [docs/m2_bibliography_audit.md](m2_bibliography_audit.md) (`scripts/audit_m2_bibliography.py`).
-- **Kiểm thử tự động gói BBL**:
-
-```bash
-PYTHONPATH="$PWD/tests/offline_runtime:$PWD" .venv/bin/python -m pytest tests/m2_bbl -q -p no:cacheprovider
-```
+Kiểm thử: `PYTHONPATH="$PWD/tests/offline_runtime:$PWD" python -m pytest tests/m2_bbl -q -p no:cacheprovider`.

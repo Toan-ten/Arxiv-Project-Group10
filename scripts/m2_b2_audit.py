@@ -4,6 +4,7 @@ No baseline A workflow, migration, helper pin or checkpoint is loaded at runtime
 The AST-equivalence regression protects the existing strict validation standard.
 """
 from collections import Counter
+import re
 from pathlib import Path
 import hashlib
 import json
@@ -143,3 +144,98 @@ def audit_attempt(attempt, rows, runner, *, expected_parser_commit):
                 input_fingerprint=definition["input_fingerprint"],
                 parser_fingerprint=definition["parser_fingerprint"],
                 publication_root=str(publication))
+
+
+# Kiểm tra một bài trong bộ nhớ (schema, độ phủ phiên bản, cây, trích dẫn đúng phiên bản).
+PUBLICATION_STATUSES = {"success", "parse_error", "empty_no_tex", "source_unavailable", "input_error", "bibliography_only", "bbl_fallback"}
+
+
+def error_family(message):
+    text = message or ""
+    for pattern, label in [(r"Unsupported prose command:?[ \\]*([A-Za-z@]+)", "command"),
+                           (r"Unsupported environment:?[ {]*([^}\s]+)", "environment")]:
+        match = re.search(pattern, text)
+        if match:
+            return label + ":" + match[1]
+    for token in ("Cited bibliography entries unavailable", "Missing compilation resource",
+                  "Expected exactly one documentclass root", "Unclosed balanced argument",
+                  "Expected '{'", "Conditional command", "timeout"):
+        if token.lower() in text.lower():
+            return token
+    return text.split(":", 1)[0][:160] or "none"
+
+
+def audit_publication(payload, rows):
+    """Same native structural/own-version invariants, without Parquet I/O.
+
+    Arrow schema conversion and JSON equality are checked in memory. This does
+    not certify an exported dataset: there is intentionally no Parquet artifact.
+    """
+    import pyarrow as pa
+    from src.m2 import runner
+    from src.m2.latex import citation_keys
+    normalized = json.loads(runner.encoded(payload))
+    runner.validate_tables(normalized)
+    expected = {(a, v): owner for a, owner, v, _, _ in rows}
+    records = normalized["versions"]
+    if (len(records) != len(expected) or {(r["arxiv_id"], r["version"]) for r in records} != set(expected)
+            or len({a for a, _ in expected}) != 1):
+        raise ValueError("Version coverage mismatch")
+    aid = next(iter(expected))[0]
+    for name, schema in arrow_schemas().items():
+        if any(r["arxiv_id"] != aid for r in normalized[name]):
+            raise ValueError("Cross-publication table rows")
+        # Enforce official field types, nullability and values without writing files.
+        table = pa.Table.from_pylist(normalized[name], schema=schema)
+        if any(not f.nullable and table.column(f.name).null_count for f in schema):
+            raise ValueError("Null required schema field")
+        if table.to_pylist() != normalized[name]:
+            raise ValueError("Schema conversion changed values")
+        del table
+    nodes = {r["element_id"]: r for r in normalized["elements"]}
+    bib = {r["citation_key"] for r in normalized["bibtex"]}
+    for rec in records:
+        if rec["status"] not in PUBLICATION_STATUSES or rec["mssv"] != expected[aid, rec["version"]]:
+            raise ValueError("Invalid version identity/status")
+        edges = [e for e in normalized["hierarchy"] if e["version"] == rec["version"]]
+        if rec["status"] != "success":
+            if edges:
+                raise ValueError("Unsuccessful version has hierarchy output")
+            if rec["status"] in {"bibliography_only", "bbl_fallback"}:
+                body_error = rec.get("body_parse_error", {})
+                if (rec.get("element_count") != 0 or rec.get("edge_count") != 0
+                        or not rec.get("error") or body_error.get("status") != "parse_error"
+                        or body_error.get("error") != rec["error"]):
+                    raise ValueError("Bibliography fallback lacks rejected-body evidence")
+                own = {entry["key"] for entry in rec.get("bibliography_evidence", [])}
+                aliases = rec.get("citation_aliases", {})
+                if not own or set(aliases) != own or not set(aliases.values()) <= bib:
+                    raise ValueError("Bibliography fallback lacks own-version canonical evidence")
+            continue
+        if not edges:
+            raise ValueError("Success has no hierarchy output")
+        parents = {e["element_id"]: e["parent_id"] for e in edges}
+        keys = set()
+        for edge in edges:
+            node = edge["element_id"]
+            content = nodes[node]["content"] or ""
+            cited = set(citation_keys(content))
+            if "*" in cited and (r"\nocite{*}" not in content or r"\cite{*}" in content):
+                raise ValueError("Invalid wildcard citation")
+            keys.update(cited - {"*"})
+            while node in parents:
+                node = parents[node]
+            if nodes[node]["content"] != f"Version {rec['version']} root":
+                raise ValueError("Hierarchy reaches a different version root")
+        aliases = rec.get("citation_aliases", {})
+        own = {b["key"] for b in rec.get("bibliography_evidence", [])}
+        if not keys <= bib or any(not any(k in own and value == key for k, value in aliases.items()) for key in keys):
+            raise ValueError("Citation lacks bibliography evidence in its own version")
+    if any(e["version"] not in {r["version"] for r in records} for e in normalized["hierarchy"]):
+        raise ValueError("Unexpected hierarchy version")
+    proof = dict(verified=True, json_sha256=runner.digest(runner.encoded(normalized)),
+                 tables={n: len(normalized[n]) for n in runner.TABLE_COLUMNS},
+                 schemas={n: str(s) for n, s in arrow_schemas().items()},
+                 checks=["official_schema", "json_roundtrip", "version_coverage", "hierarchy",
+                         "canonical_keys", "own_version_evidence"])
+    return normalized, proof

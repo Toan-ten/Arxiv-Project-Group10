@@ -81,7 +81,7 @@ Xem [hướng dẫn vận hành Colab](docs/guides/colab.md), [quy trình M1](do
 
 M2 đọc mã nguồn từ kho M1, xác định đường biên dịch, dựng cấu trúc nội dung và hợp nhất tài liệu tham khảo theo bài. Cài `requirements-m2.txt` rồi chạy `python -m scripts.run_m2 --corpus <thu-muc-M1> --output <thu-muc-ket-qua>`; xem [hướng dẫn M2](docs/m2.md) để biết điều kiện đầu vào và trạng thái xử lý.
 
-Để kiểm tra và chuyển `.bbl` Nhóm A theo cohort, chạy `python -m scripts.run_m2_bbl` với `--source` và `--output`. Công cụ này dùng chung bộ đọc tài liệu tham khảo của `src/m2/bbl_*.py` và xuất bảng Parquet cùng `bbl_conversion_notes.csv`. Chi tiết kiến trúc, cổng precision và cách chạy nằm trong [hướng dẫn BBL → BibTeX](docs/m2_bbl.md).
+Trên Colab, cả bốn thành viên dùng một notebook `notebooks/m2/M2_Colab.ipynb` (helper `scripts/m2_final_export.py`), đọc gói bàn giao trong `01_archives/` của M1; xem [hướng dẫn Colab M2](docs/m2_final_colab.md). `.bbl` được đọc ngay trong parser, kiến trúc ở [docs/m2_bbl.md](docs/m2_bbl.md).
 
 ## Đóng góp và giấy phép
 
