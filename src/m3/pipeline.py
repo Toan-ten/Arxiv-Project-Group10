@@ -96,7 +96,7 @@ def train(config: RunConfig, publications: dict, partitions: dict,
     train_pubs = [p for aid, p in sorted(publications.items()) if partitions.get(aid) == Partition.TRAIN]
     valid_pubs = [p for aid, p in sorted(publications.items()) if partitions.get(aid) == Partition.VALID]
     visible = {k: v for k, v in labels.items() if partitions.get(k[0]) in (Partition.TRAIN, Partition.VALID)}
-    x, y, groups = model.training_rows_with_groups(train_pubs, visible)
+    x, y, groups, sources = model.training_arrays(train_pubs, visible)
     if config.model_config:
         spec, seed = model.load_model_spec(config.model_config)
         ranker = model.Ranker(spec, seed).fit(x, y, groups)
@@ -131,6 +131,7 @@ def train(config: RunConfig, publications: dict, partitions: dict,
     pairs = pa.table({
         **{name: x[:, i] for i, name in enumerate(FEATURES)},
         'target': y, 'query_group': groups,
+        'source': pa.array(sources, type=pa.string()),
     })
     pq.write_table(pairs, target / 'train_pairs.parquet')
     return ranker

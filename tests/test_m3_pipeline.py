@@ -259,3 +259,27 @@ def test_successful_release_mode_and_interrupted_test_protection(snapshot, monke
     result = pipeline.run(snapshot, experiment_id='fresh-official', mode='release')
     assert result['status'] == 'complete'
     assert len(read_json(snapshot.output / 'test_history.json')) == 2
+
+
+def test_feature_report_train_only_and_rebuild(snapshot):
+    from scripts.m3_feature_report import write_feature_report
+
+    pipeline.run(snapshot, experiment_id='feat-rep', until='train')
+    root = snapshot.output / 'feat-rep'
+    direct = write_feature_report(root)
+    assert direct['rebuilt_from_corpus'] is False
+    assert direct['partition'] == 'train'
+    assert (root / 'analysis' / 'feature_report.csv').is_file()
+    assert (root / 'analysis' / 'feature_report.json').is_file()
+
+    split = read_json(root / 'split_manifest.json')['partitions']
+    ntrain = sum(v == 'train' for v in split.values())
+    assert direct['counts']['all']['n_positive'] == 20 * ntrain
+    assert direct['counts']['manual']['n_pairs'] > 0
+    assert direct['counts']['auto']['n_pairs'] > 0
+
+    (root / 'model' / 'train_pairs.parquet').unlink()
+    rebuilt = write_feature_report(root)
+    assert rebuilt['rebuilt_from_corpus'] is True
+    assert rebuilt['counts'] == direct['counts']
+    assert rebuilt['by_feature'] == direct['by_feature']

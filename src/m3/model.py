@@ -63,7 +63,7 @@ def training_rows(
     publications: Iterable[Publication], labels: dict[EntryId, Label],
 ) -> tuple[np.ndarray, np.ndarray]:
     """Assemble ``(X, y)`` training pairs following decision D5."""
-    x, y, _ = training_rows_with_groups(publications, labels)
+    x, y, _, _ = training_arrays(publications, labels)
     return x, y
 
 
@@ -74,9 +74,26 @@ def training_rows_with_groups(
 
     IDs are metadata for fitting only and never enter the feature matrix.
     """
+    x, y, groups, _ = training_arrays(publications, labels)
+    return x, y, groups
+
+
+def training_rows_with_sources(
+    publications: Iterable[Publication], labels: dict[EntryId, Label],
+) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    """Assemble ``(X, y, sources)`` training pairs following decision D5."""
+    x, y, _, sources = training_arrays(publications, labels)
+    return x, y, sources
+
+
+def training_arrays(
+    publications: Iterable[Publication], labels: dict[EntryId, Label],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[str]]:
+    """D5 pairs ``(X, y)`` with the query ID and label source of every row."""
     group_blocks: list[np.ndarray] = []
     x_blocks: list[np.ndarray] = []
     y_blocks: list[np.ndarray] = []
+    sources: list[str] = []
     for pub in sorted(publications, key=lambda p: p.arxiv_id):
         if not pub.references:
             continue
@@ -103,11 +120,12 @@ def training_rows_with_groups(
                 if label.status is Status.MATCHED else [0] * len(ref_ids)
             )
             y_blocks.append(np.asarray(y_row, dtype=np.int8))
+            sources.extend([label.source.value] * len(ref_ids))
     if not x_blocks:
         return (np.empty((0, len(FEATURES)), dtype=np.float64),
-                np.empty(0, dtype=np.int8), np.empty(0, dtype=np.int64))
+                np.empty(0, dtype=np.int8), np.empty(0, dtype=np.int64), [])
     return (np.vstack(x_blocks).astype(np.float64, copy=False),
-            np.concatenate(y_blocks), np.concatenate(group_blocks))
+            np.concatenate(y_blocks), np.concatenate(group_blocks), sources)
 
 
 class Ranker:

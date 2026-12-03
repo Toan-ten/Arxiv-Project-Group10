@@ -178,8 +178,16 @@ def test_features_order_groups_and_baseline_parity() -> None:
         "first_author_match",
         "title_ratio_gap",
         "title_ratio_rank",
+        "title_containment",
+        "title_char_ngram",
+        "part_mismatch",
+        "author_jaccard_gap",
+        "author_jaccard_rank",
     )
     assert FEATURES == expected
+    assert "part" in FEATURE_GROUPS
+    assert "author_jaccard_gap" in FEATURE_GROUPS["context"]
+    assert "author_jaccard_rank" in FEATURE_GROUPS["context"]
     grouped = [f for feats in FEATURE_GROUPS.values() for f in feats]
     assert set(grouped) == set(FEATURES)
     assert len(grouped) == len(FEATURES)
@@ -505,3 +513,202 @@ def test_groupkfold_disjoint_seeded_and_simple_ties() -> None:
     assert without_valid.best == first.best
     assert [r["selection_mrr_at_5"] for r in without_valid.table] == [1.0] * 3
     assert all(r["denominator"] == 0 for r in without_valid.table)
+
+
+def test_new_features_handcrafted_cases() -> None:
+    idx_jac = FEATURES.index("title_jaccard")
+    idx_cont = FEATURES.index("title_containment")
+    idx_ngram = FEATURES.index("title_char_ngram")
+    idx_part = FEATURES.index("part_mismatch")
+    idx_agap = FEATURES.index("author_jaccard_gap")
+    idx_arank = FEATURES.index("author_jaccard_rank")
+
+    # 1. Truncated .bbl title: containment == 1.0 while Jaccard penalises heavily
+    trunc_entry = _entry(title="Graph Neural Networks")
+    trunc_refs = [
+        _ref("2101.00001", "Graph Neural Networks for Citation Prediction in Large Graphs"),
+        _ref("2101.00002", "Graph Neural Models for Vision"),
+    ]
+    mat_trunc = entry_features(trunc_entry, trunc_refs)
+    assert mat_trunc[0, idx_cont] == pytest.approx(1.0)
+    assert mat_trunc[0, idx_jac] == pytest.approx(3.0 / 9.0)
+    assert mat_trunc[1, idx_cont] == pytest.approx(2.0 / 3.0)
+
+    # 2. Merged words / missing space: char 3-4-gram cosine stays high despite token mismatch
+    merged_entry = _entry(title="GraphNeural Networks for Citations")
+    merged_refs = [
+        _ref("2101.00001", "Graph Neural Networks for Citations"),
+        _ref("2101.00002", "Quantum Mechanics of Black Holes"),
+    ]
+    mat_merged = entry_features(merged_entry, merged_refs)
+    assert mat_merged[0, idx_ngram] > 0.8
+    assert mat_merged[0, idx_jac] < 0.6
+    assert mat_merged[1, idx_ngram] < 0.15
+
+    # Exact normalised match (with LaTeX stripped) -> char ngram cosine == 1.0
+    tex_entry = _entry(title=r"\textbf{Graph Neural} Networks")
+    mat_tex = entry_features(tex_entry, [_ref("2101.00001", "Graph Neural Networks")])
+    assert mat_tex[0, idx_ngram] == pytest.approx(1.0)
+
+    # 3. Part / Volume mismatch
+    part_entry = _entry(title="Quantum Gravity, Part I: Foundations")
+    part_refs = [
+        _ref("2101.00001", "Quantum Gravity, Part II: Applications"),
+        _ref("2101.00002", "Quantum Gravity, Part 1: Foundations"),
+        _ref("2101.00003", "Quantum Gravity: Foundations"),
+        _ref("2101.00004", "Quantum Gravity, Vol. 2"),
+    ]
+    mat_part = entry_features(part_entry, part_refs)
+    assert mat_part[0, idx_part] == 1.0  # Part I vs Part II
+    assert mat_part[1, idx_part] == 0.0  # Part I vs Part 1 (same)
+    assert mat_part[2, idx_part] == 0.0  # missing part on ref
+    assert mat_part[3, idx_part] == 1.0  # Part 1 vs Vol. 2
+
+    vol_entry = _entry(title="Algebraic Geometry, Vol. 2")
+    vol_refs = [
+        _ref("2101.00001", "Algebraic Geometry, Volume 3"),
+        _ref("2101.00002", "Algebraic Geometry, Volume II"),
+    ]
+    mat_vol = entry_features(vol_entry, vol_refs)
+    assert mat_vol[0, idx_part] == 1.0
+    assert mat_vol[1, idx_part] == 0.0
+
+    # Non-part Roman numerals should not trigger part_mismatch
+    roman_entry = _entry(title="Type I Superconductors")
+    mat_roman = entry_features(roman_entry, [_ref("2101.00001", "Type II Superconductors")])
+    assert mat_roman[0, idx_part] == 0.0
+
+    # 4. Missing data -> 0.0 for pairwise new features, gap=0 / rank=1 for single candidate
+    empty_mat = entry_features(_entry(title="", authors=[]), [_ref("2101.00001", "", [])])
+    assert empty_mat[0, idx_cont] == 0.0
+    assert empty_mat[0, idx_ngram] == 0.0
+    assert empty_mat[0, idx_part] == 0.0
+    assert empty_mat[0, idx_agap] == 0.0
+    assert empty_mat[0, idx_arank] == 1.0
+
+    # Short title (< 3 chars) -> char ngram cosine == 0.0
+    short_mat = entry_features(_entry(title="AI"), [_ref("2101.00001", "AI")])
+    assert short_mat[0, idx_ngram] == 0.0
+
+    # 5. author_jaccard_gap and author_jaccard_rank (unique winner and ties)
+    auth_entry = _entry(title="Paper", authors=["Alice Smith", "Bob Jones"])
+    auth_refs = [
+        _ref("2101.00001", "Paper", ["A. Smith", "B. Jones"]),  # jaccard 1.0
+        _ref("2101.00002", "Paper", ["A. Smith", "C. Lee"]),    # jaccard 1/3
+        _ref("2101.00003", "Paper", ["D. Brown"]),              # jaccard 0.0
+    ]
+    mat_auth = entry_features(auth_entry, auth_refs)
+    assert mat_auth[0, idx_agap] == pytest.approx(1.0 - 1.0 / 3.0)
+    assert mat_auth[1, idx_agap] == pytest.approx(1.0 / 3.0 - 1.0)
+    assert mat_auth[2, idx_agap] == pytest.approx(-1.0)
+    assert mat_auth[0, idx_arank] == pytest.approx(1.0)
+    assert mat_auth[1, idx_arank] == pytest.approx(0.5)
+    assert mat_auth[2, idx_arank] == pytest.approx(1.0 / 3.0)
+
+    # Tied top authors
+    tied_refs = [
+        _ref("2101.00001", "Paper", ["A. Smith", "B. Jones"]),
+        _ref("2101.00002", "Paper", ["A. Smith", "B. Jones"]),
+        _ref("2101.00003", "Paper", ["D. Brown"]),
+    ]
+    mat_tied = entry_features(auth_entry, tied_refs)
+    assert mat_tied[0, idx_agap] == pytest.approx(0.0)
+    assert mat_tied[1, idx_agap] == pytest.approx(0.0)
+    assert mat_tied[2, idx_agap] == pytest.approx(-1.0)
+    assert mat_tied[0, idx_arank] == pytest.approx(1.0)
+    assert mat_tied[1, idx_arank] == pytest.approx(1.0)
+    assert mat_tied[2, idx_arank] == pytest.approx(1.0 / 3.0)
+
+    # 6. Never reads citation_key, arxiv_id, or label fields
+    entry_with_labels = {
+        **_entry(ckey="secret_key_1", arxiv_id="2501.00001", title="Part I: GraphNeural", authors=["A. Smith"]),
+        "groundtruth_arxiv_id": "2101.00001",
+        "status": "matched",
+        "source": "manual",
+    }
+    entry_clean = _entry(ckey="other_key_9", arxiv_id="2599.99999", title="Part I: GraphNeural", authors=["A. Smith"])
+    refs_with_labels = [
+        {**_ref("2101.00001", "Part II: Graph Neural", ["A. Smith"]), "target": 1},
+        {**_ref("2101.00002", "Part I: Other", ["B. Jones"]), "target": 0},
+    ]
+    np.testing.assert_allclose(
+        entry_features(entry_with_labels, refs_with_labels),
+        entry_features(entry_clean, refs_with_labels),
+    )
+
+
+def test_feature_report_auc_and_cli(tmp_path) -> None:
+    import csv
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from scripts.m3_feature_report import main as report_main
+    from scripts.m3_feature_report import mann_whitney_auc, summarize_features
+
+    # Perfect separation -> AUC == 1.0
+    assert mann_whitney_auc(np.array([0.1, 0.2, 0.8, 0.9]), np.array([0, 0, 1, 1])) == pytest.approx(1.0)
+    # Reversed separation -> AUC == 0.0
+    assert mann_whitney_auc(np.array([0.9, 0.8, 0.2, 0.1]), np.array([0, 0, 1, 1])) == pytest.approx(0.0)
+    # Constant feature -> AUC == 0.5
+    assert mann_whitney_auc(np.array([0.5, 0.5, 0.5, 0.5]), np.array([0, 1, 0, 1])) == pytest.approx(0.5)
+    # Partial ties: sorted [0(0), 1(0), 1(1), 2(1)] -> ranks [1, 2.5, 2.5, 4], pos sum = 6.5, U = 3.5 -> 0.875
+    assert mann_whitney_auc(np.array([1.0, 2.0, 0.0, 1.0]), np.array([1, 1, 0, 0])) == pytest.approx(0.875)
+    # Single class -> None
+    assert mann_whitney_auc(np.array([0.1, 0.2]), np.array([0, 0])) is None
+    assert mann_whitney_auc(np.array([0.1, 0.2]), np.array([1, 1])) is None
+
+    # Build a minimal run dir with train_pairs.parquet (TRAIN only)
+    run_dir = tmp_path / "run_demo"
+    (run_dir / "model").mkdir(parents=True)
+    n_rows = 6
+    x = np.zeros((n_rows, len(FEATURES)), dtype=np.float64)
+    y = np.array([1, 0, 0, 1, 0, 0], dtype=np.int8)
+    sources = ["manual", "manual", "manual", "auto", "auto", "auto"]
+    # Feature 0 (title_exact): perfectly separates positives (1.0) from negatives (0.0)
+    x[:, 0] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    # Feature 1 (title_jaccard): constant 0.5 -> AUC 0.5, coverage 1.0
+    x[:, 1] = 0.5
+    # Feature 2 (title_ratio): all zero -> AUC 0.5, coverage 0.0
+
+    table = pa.table({
+        **{name: x[:, i] for i, name in enumerate(FEATURES)},
+        "target": y,
+        "source": pa.array(sources, type=pa.string()),
+    })
+    pq.write_table(table, run_dir / "model" / "train_pairs.parquet")
+
+    assert report_main(["--run", str(run_dir)]) == 0
+    json_path = run_dir / "analysis" / "feature_report.json"
+    csv_path = run_dir / "analysis" / "feature_report.csv"
+    assert json_path.is_file()
+    assert csv_path.is_file()
+
+    report = json.loads(json_path.read_text(encoding="utf-8"))
+    assert report["partition"] == "train"
+    assert report["rebuilt_from_corpus"] is False
+    assert report["counts"]["all"] == {"n_pairs": 6, "n_positive": 2, "n_negative": 4}
+    assert report["counts"]["manual"] == {"n_pairs": 3, "n_positive": 1, "n_negative": 2}
+    assert report["counts"]["auto"] == {"n_pairs": 3, "n_positive": 1, "n_negative": 2}
+
+    te = report["by_feature"]["title_exact"]
+    assert te["all"]["auc"] == pytest.approx(1.0)
+    assert te["manual"]["auc"] == pytest.approx(1.0)
+    assert te["auto"]["auc"] == pytest.approx(1.0)
+    assert te["all"]["mean_positive"] == pytest.approx(1.0)
+    assert te["all"]["mean_negative"] == pytest.approx(0.0)
+    assert te["all"]["coverage"] == pytest.approx(2.0 / 6.0)
+
+    tj = report["by_feature"]["title_jaccard"]
+    assert tj["all"]["auc"] == pytest.approx(0.5)
+    assert tj["all"]["coverage"] == pytest.approx(1.0)
+
+    tr = report["by_feature"]["title_ratio"]
+    assert tr["all"]["auc"] == pytest.approx(0.5)
+    assert tr["all"]["coverage"] == pytest.approx(0.0)
+
+    with csv_path.open(encoding="utf-8", newline="") as stream:
+        csv_rows = list(csv.DictReader(stream))
+    assert len(csv_rows) == len(FEATURES) * 3
+
+    # Direct summarize_features consistency
+    direct = summarize_features(x, y, sources, FEATURES)
+    assert direct["by_feature"]["title_exact"]["all"]["auc"] == pytest.approx(1.0)
