@@ -744,7 +744,7 @@ def test_sequential_ui_plan_run_resume_report_finalize_native(sequential_config,
 def test_sequential_ui_finalize_missing_receipts_and_group_authorization(tmp_path):
     ns,cells=sequential_ui(tmp_path);ns.update(RUN_50_COHORTS=True,SESSION_CAMPAIGN='selected',ALLOW_PARTIAL_EXPORT=True)
     ns['invoke']=Mock(return_value=dict(summary=dict(processing_status='PARTIAL',dataset_ready=False)))
-    with pytest.raises(AssertionError,match='receipts'):exec(cells['finalize'],ns)
+    with pytest.raises(AssertionError,match='Chưa đủ 50 cohort'):exec(cells['finalize'],ns)
     assert ns['invoke'].call_args_list==[call('report')]
     ns['invoke'].reset_mock();exec(cells['group_finalize'],ns);ns['invoke'].assert_not_called()
     ns['GROUP_FINALIZE']=True
@@ -761,7 +761,7 @@ def test_sequential_ui_rejects_stale_session_configuration(tmp_path):
     ns['SESSION_CAMPAIGN']='verified-path';assert ns['request_config']()['planned_campaign']=='verified-path'
     assert 'campaign' not in ns['request_config']()
     ns['STUDENT_ID']='24120260'
-    with pytest.raises(AssertionError,match='identity'):ns['request_config']()
+    with pytest.raises(AssertionError,match='Cấu hình đã đổi'):ns['request_config']()
 
 
 @pytest.mark.parametrize('part',['missing','changed-input','old-workflow','renamed'])
