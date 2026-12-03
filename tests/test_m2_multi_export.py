@@ -290,27 +290,21 @@ def test_notebook_report_after_failed_run_preserves_selected_campaigns(tmp_path)
     cells={c.id:c.source for c in nb.cells if c.cell_type=='code'}
     ns={};exec(cells['configuration'],ns)
     actual=tmp_path/'started';actual.mkdir();(actual/'definition.json').write_text('{}')
-    future=tmp_path/'not-started';inventory=tmp_path/'inventory.json';inventory.write_text('{}')
-    ns.update(Path=Path,PROFILE=tmp_path/'profile',LOCAL_BASE=tmp_path/'local',SESSION_PLAN=None,SESSION_RUN_CAMPAIGNS=[],
-        INVENTORY_REVIEWED=True,INVENTORY_REPORT=inventory,PUBLICATION_FOLDER_ID='selected-parent',publish_local=Mock(),STORE=Mock(),DRIVE_OBJECTS=Mock(),json=json,
-        RUN_START_COHORT=130,RUN_END_COHORT=131,
+    future=tmp_path/'not-started'
+    ns.update(Path=Path,PROFILE=tmp_path/'profile',SESSION_PLAN=None,SESSION_RUN_CAMPAIGNS=[],
         SESSION_CONFIGURATION=tuple(ns[k] for k in ('STUDENT_ID','MEMBER_SLOT','START_COHORT','END_COHORT','INPUT_ROOT','SHARED_OUTPUT_ROOT','PARSER_SHA','PARSER_FINGERPRINT','TOOLS_SHA')))
     fn=next(x for x in ast.parse(cells['mount-profile']).body if isinstance(x,ast.FunctionDef) and x.name=='request_config')
     exec(compile(ast.Module(body=[fn],type_ignores=[]),'notebook-request','exec'),ns)
     selected=[]
-    def invoke(name,value=None):
-        value=value or ns['request_config'](name);selected.append((name,copy.deepcopy(value)))
-        if name=='plan':
-            plans=[dict(campaign=str(actual),start=130,end=130,pending=[130]),dict(campaign=str(future),start=131,end=131,pending=[131])]
-            if value['run_end_cohort']==130:plans=plans[:1]
-            return dict(plans=plans,sources=[],completed=[],pending=[130,131],plan_identity='reviewed-plan-'+str(value['run_end_cohort']))
+    def invoke(name):
+        selected.append((name,ns['request_config'](name)))
+        if name=='plan':return dict(plans=[dict(campaign=str(actual)),dict(campaign=str(future))],sources=[],completed=[],pending=[130,131],plan_identity='reviewed-plan')
         if name=='run':raise RuntimeError('fixture interruption')
         return dict(summary=dict(included_cohorts=[130]),report='durable-report')
     ns['invoke']=invoke;exec(cells['plan'],ns);ns['RUN_50_COHORTS']=True
     with pytest.raises(RuntimeError,match='interruption'):exec(cells['run-resume'],ns)
     exec(cells['report'],ns)
     assert selected[-1][0]=='report' and selected[-1][1]['run_campaigns']==[str(actual)]
-    assert selected[-2][1]['planned_run_identity']=='reviewed-plan-130'
-    ns['publish_local'].assert_not_called()  # failed cohort never published as verified
+    assert selected[-2][1]['planned_run_identity']=='reviewed-plan'
     ns['RUN_CAMPAIGNS']=[str(future)]
     assert ns['request_config']('report')['run_campaigns']==[str(future)]  # explicit bad paths never silently removed

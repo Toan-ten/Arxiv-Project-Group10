@@ -102,19 +102,10 @@ def test_original_fbd_campaign_is_reaudited_read_only_with_new_subset(tmp_path,m
     profile=multi.Path(cfg["shared_output_root"])/cfg["student_id"]/"profiles"/"original-fbd"
     old.freeze(profile,old_sha,sequential=True)
     monkeypatch.setattr(runner,"VersionExecutor",fast_native())
-    # The original shared helper requires the full official range in campaign identity.
-    # Materialize tiny triplets but run exactly one cohort, modelling a partial old campaign.
-    for n in range(51,101):
-        if n not in (86,87):make_archive(tmp_path,n)
-    native=multi.native_config(cfg,51,100);native["profile_dir"]=str(profile)
-    native.update(output_root=cfg["shared_output_root"],shared_output_root=cfg["shared_output_root"],member_slot=2)
-    ctx=old.context(native);root=ctx["root"];root.mkdir(parents=True)
-    with old.b2.writer(root):
-        old.b2.publish(root/"definition.json",runner.encoded(ctx["definition"]))
-        old.cohort_run(ctx,86)
+    native=multi.native_config(cfg,86,86);native["profile_dir"]=str(profile)
+    old_result=old.operate(native,"run");root=multi.Path(old_result["campaign"])
     before={p:p.read_bytes() for p in root.rglob("*") if p.is_file()}
-    cfg.update(source_campaigns=[dict(campaign=str(root),profile_dir=str(profile))],run_start_cohort=87,run_end_cohort=87,
-        local_write_root=str(tmp_path/"local-output"))
+    cfg.update(source_campaigns=[dict(campaign=str(root),profile_dir=str(profile))],run_start_cohort=87,run_end_cohort=87)
     plan=multi.plan(cfg);assert plan["pending"]==[87]
     multi.run(cfg);cfg["run_campaigns"]=[p["campaign"] for p in plan["plans"]]
     monkeypatch.setattr(runner,"run",Mock(side_effect=AssertionError("completed sources must not reparse")))

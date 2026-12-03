@@ -14,10 +14,6 @@ import sqlite3
 import tempfile
 import uuid
 
-# Explicit sibling storage dependency, qualified independently of the pinned parser.
-_storage_spec=importlib.util.spec_from_file_location("m2_multi_storage",Path(__file__).with_name("m2_drive_storage.py"))
-storage=importlib.util.module_from_spec(_storage_spec);_storage_spec.loader.exec_module(storage)
-
 # Explicit sibling dependency: the immutable tools checkout contains both helpers.
 _spec=importlib.util.spec_from_file_location("m2_multi_native_dependency",Path(__file__).with_name("m2_final_export.py"))
 flow=importlib.util.module_from_spec(_spec)
@@ -26,7 +22,6 @@ audit,b2,runner,archive=flow.audit,flow.b2,flow.runner,flow.archive
 SELF="scripts/m2_multi_export.py"
 WORKFLOW="m2-multi-run-export-v1"
 APPROVED={
-    "835f6c17a30748092b876fcbd958ce25d80d930c":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
     "612457dc9e903aecdb5bbcb76d6815edb1091b10":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
     "0b49b63aca646f14de745a4a4c4b57252adf31f7":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
     "921d0beda7fb772ec1867d040fd497fdb01dd157":"f40c7a26cd5d06ac47aa84e479b5725f8ffc7a0412a6325d591e96e69c51fe8a",
@@ -126,11 +121,11 @@ def digest(value):return runner.digest(runner.encoded(value))
 
 
 def freeze(directory,tools_commit=None,*,local_development=False):
-    root=storage.require_local(archive.no_links(directory))
+    root=archive.no_links(directory)
     native=flow.freeze(root/"native",tools_commit,local_development=local_development,sequential=True)
     tools=Path(__file__).resolve().parents[1]
-    if not local_development:flow.committed(tools,tools_commit,{SELF:audit.sha(Path(__file__)),"scripts/m2_drive_storage.py":audit.sha(Path(storage.__file__))})
-    value=dict(workflow=WORKFLOW,helper_sha256=audit.sha(Path(__file__)),storage_sha256=audit.sha(Path(storage.__file__)),tools_commit=tools_commit,
+    if not local_development:flow.committed(tools,tools_commit,{SELF:audit.sha(Path(__file__))})
+    value=dict(workflow=WORKFLOW,helper_sha256=audit.sha(Path(__file__)),tools_commit=tools_commit,
         native_profile_sha256=audit.sha(root/"native/workflow.json"),parser_sha=flow.PARSER_SHA,
         parser_fingerprint=flow.PARSER_FP,identity_kind=native["identity_kind"])
     b2.publish(root/"multi.json",runner.encoded(value))
@@ -141,12 +136,12 @@ def verify(config):
     root=archive.no_links(config["profile_dir"]);value=audit.read(root/"multi.json")
     native=flow.verify(dict(profile_dir=str(root/"native"),workflow=flow.SEQUENTIAL_WORKFLOW,
                            allow_local_development=config.get("allow_local_development")))
-    if (value!=dict(workflow=WORKFLOW,helper_sha256=audit.sha(Path(__file__)),storage_sha256=audit.sha(Path(storage.__file__)),tools_commit=native["tools_commit"],
+    if (value!=dict(workflow=WORKFLOW,helper_sha256=audit.sha(Path(__file__)),tools_commit=native["tools_commit"],
         native_profile_sha256=audit.sha(root/"native/workflow.json"),parser_sha=flow.PARSER_SHA,
         parser_fingerprint=flow.PARSER_FP,identity_kind=native["identity_kind"])):
         raise ValueError("Multi workflow identity mismatch")
     if value["identity_kind"]=="IMMUTABLE_TOOLS_CHECKOUT":
-        flow.committed(Path(__file__).resolve().parents[1],value["tools_commit"],{SELF:value["helper_sha256"],"scripts/m2_drive_storage.py":value["storage_sha256"]})
+        flow.committed(Path(__file__).resolve().parents[1],value["tools_commit"],{SELF:value["helper_sha256"]})
     return value
 
 
@@ -160,20 +155,11 @@ def member(config):
         start_cohort=start,end_cohort=end,output_root=str(shared),shared_output_root=str(shared))),shared
 
 
-def write_root(config):
-    _,shared=member(config)
-    root=storage.require_local(config.get("local_write_root",shared))
-    if config.get("local_write_root") and (root.is_relative_to(shared) or shared.is_relative_to(root)):
-        raise ValueError("Local write root must be isolated from durable/read-only Drive output")
-    return root
-
-
 def native_config(config,start,end,campaign=None):
     assignment,shared=member(config)
-    storage.require_local(config["scratch_root"])
     value=dict(profile_dir=str(Path(config["profile_dir"])/"native"),workflow=flow.SEQUENTIAL_WORKFLOW,
         student_id=assignment["student_id"],start_cohort=start,end_cohort=end,
-        input_roots=[str(Path(p).resolve(strict=True)) for p in config["input_roots"]],output_root=str(write_root(config)/"subset_runs"),
+        input_roots=[str(Path(p).resolve(strict=True)) for p in config["input_roots"]],output_root=str(shared/"subset_runs"),
         scratch_root=config["scratch_root"],allow_local_development=config.get("allow_local_development",False),
         allow_partial_export=False)
     if campaign:value["campaign"]=campaign
@@ -211,10 +197,7 @@ def campaign_context(selected,config):
     desc=dict(selected) if isinstance(selected,dict) else dict(campaign=selected)
     root=archive.no_links(Path(desc["campaign"]).resolve(strict=True))
     base=shared/assignment["student_id"]
-    if config.get("local_write_root") and root.is_relative_to(shared/"subset_runs"):
-        raise ValueError("Drive subset_runs is quarantined: select physical IDs for read-only assessment, never merge by path")
-    local=write_root(config)/"subset_runs"/assignment["student_id"]
-    if root.parent not in {base,base/"checkpoints",shared/"subset_runs"/assignment["student_id"],local}:raise ValueError("Campaign outside this member output")
+    if root.parent not in {base,base/"checkpoints",shared/"subset_runs"/assignment["student_id"]}:raise ValueError("Campaign outside this member output")
     definition=audit.read(root/"definition.json")
     if root.name!="native-"+digest(definition)[:20]:raise ValueError("Noncanonical source campaign identity")
     if (definition.get("parser_sha")!=flow.PARSER_SHA or definition.get("parser_fingerprint")!=flow.PARSER_FP
@@ -296,8 +279,7 @@ def plan(config):
     existing,receipts=sources(config,config.get("source_campaigns",[]))
     plans=[]
     explicit=config.get("run_campaigns",[])
-    for first,last in ([(n,n) for n in sorted(set(range(start,end+1))-set(existing))] if config.get("local_write_root")
-                       else segments(set(range(start,end+1))-set(existing))):
+    for first,last in segments(set(range(start,end+1))-set(existing)):
         cfg=native_config(config,first,last)
         p=flow.operate(cfg,"plan")
         if explicit and p["campaign"] not in explicit:raise ValueError("Selected run campaign differs from source/profile/range identity")
@@ -353,7 +335,7 @@ def write_export(config,assignment,shared,cohorts,receipts,profile,*,tables=True
                 partial_acknowledged=config.get("allow_partial_export") is True)
     # Source campaign locks are observations, not identity or permission to mutate old locks.
     for s in recipe["sources"]:s.pop("writer_lock_present",None)
-    target=write_root(config)/assignment["student_id"]/("consolidated_exports" if tables else "multi_reports")/digest(recipe)[:24]
+    target=shared/assignment["student_id"]/("consolidated_exports" if tables else "multi_reports")/digest(recipe)[:24]
     target.parent.mkdir(parents=True,exist_ok=True)
     with b2.writer(target.parent):
         stage=target.parent/(".pending-"+uuid.uuid4().hex);stage.mkdir()
@@ -449,7 +431,7 @@ def audit_export(path,config):
     manifest=audit.read(root/'export_manifest.json');recipe=manifest['recipe']
     assignment,shared=member(config)
     if (manifest.get('format')!='m2-consolidated-member-v1' or manifest['assignment']!=assignment
-        or not manifest['table_export'] or root.parent!=write_root(config)/assignment['student_id']/'consolidated_exports'
+        or not manifest['table_export'] or root.parent!=shared/assignment['student_id']/'consolidated_exports'
         or root.name!=digest(recipe)[:24]):raise ValueError('Invalid consolidated member snapshot identity')
     current=verify(config)
     if recipe['exporter']!=current:raise ValueError('Incompatible exporter identity')
@@ -525,7 +507,7 @@ def group_export(config):
     ready=all(c['summary']['dataset_ready'] for c in checked)
     if not ready and config.get('allow_partial_export') is not True:raise ValueError('Group partial export needs acknowledgement')
     recipe=dict(format='m2-multi-group-v1',members=[dict(path=str(c['path']),sha256=audit.sha(c['path']/'checksums.json')) for c in checked])
-    target=write_root(config)/'GROUP_CONSOLIDATED'/digest(recipe)[:24];target.parent.mkdir(parents=True,exist_ok=True)
+    target=shared/'GROUP_CONSOLIDATED'/digest(recipe)[:24];target.parent.mkdir(parents=True,exist_ok=True)
     with b2.writer(target.parent):
         stage=target.parent/('.pending-'+uuid.uuid4().hex);stage.mkdir();writers={};table_counts=Counter();counts=Counter();totals=Counter()
         hashes={n:hashlib.sha256() for n in flow.TABLES}
