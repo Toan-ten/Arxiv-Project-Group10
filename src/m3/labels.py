@@ -31,7 +31,7 @@ def read_manual_sheet(path: str | Path, corpus: Corpus, *,
     labels: dict[EntryId, Label] = {}
     seen: set[EntryId] = set()
     present: set[str] = set()
-    stamps: dict[str, str] = {}
+    stamps: dict[tuple[str, str], bool] = {}
     with Path(path).open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         missing = set(MANUAL_FIELDS) - set(reader.fieldnames or ())
@@ -58,9 +58,10 @@ def read_manual_sheet(path: str | Path, corpus: Corpus, *,
                 continue
             if key not in {e["citation_key"] for e in publication.entries}:
                 problems.append(f"{context}: unknown entry")
-            if aid not in stamps:
-                stamps[aid] = publication.fingerprint()
-            if (row.get("input_fingerprint") or "").strip() != stamps[aid]:
+            stamp = (row.get("input_fingerprint") or "").strip()
+            if (aid, stamp) not in stamps:
+                stamps[(aid, stamp)] = publication.accepts_stamp(stamp)
+            if not stamps[(aid, stamp)]:
                 message = f"{context}: stale input_fingerprint"
                 (stale if allow_stale else problems).append(message)
             if truth in ("", "UNRESOLVED"):
@@ -106,6 +107,40 @@ def read_manual_sheets(paths: Iterable[str | Path], corpus: Corpus) -> dict[Entr
     return labels
 
 
+def label_drift(paths: Iterable[str | Path], corpus: Corpus) -> dict:
+    """Classify every sheet row against the current corpus, without raising.
+
+    Used when a new data snapshot arrives: ``valid`` rows keep their decision as is;
+    ``orphan_entry`` rows name a citation key that no longer exists; ``answer_gone``
+    rows point to a reference ID that left the candidate set; ``review`` rows belong
+    to a publication whose entries or candidate IDs changed and must be re-checked.
+    """
+    rows_out: list[dict] = []
+    counts: Counter = Counter()
+    for path in sorted(paths, key=str):
+        with Path(path).open(encoding="utf-8-sig", newline="") as stream:
+            for row in csv.DictReader(stream):
+                aid = (row.get("arxiv_id") or "").strip()
+                key = (row.get("citation_key") or "").strip()
+                truth = (row.get("groundtruth_arxiv_id") or "").strip()
+                pub = corpus.publications.get(aid)
+                if pub is None:
+                    state = "unknown_publication"
+                elif key not in {e["citation_key"] for e in pub.entries}:
+                    state = "orphan_entry"
+                elif truth not in ("", "NO_MATCH", "UNRESOLVED") and truth not in pub.reference_ids:
+                    state = "answer_gone"
+                elif pub.accepts_stamp((row.get("input_fingerprint") or "").strip()):
+                    state = "valid"
+                else:
+                    state = "review"
+                counts[state] += 1
+                if state != "valid":
+                    rows_out.append({"sheet": str(path), "arxiv_id": aid, "citation_key": key,
+                                     "groundtruth_arxiv_id": truth, "state": state})
+    return {"counts": dict(sorted(counts.items())), "rows": rows_out}
+
+
 def write_manual_template(path: str | Path, publications: Iterable[Publication]) -> None:
     """Create an empty complete review sheet without overwriting any existing file."""
     path = Path(path)
@@ -114,7 +149,7 @@ def write_manual_template(path: str | Path, publications: Iterable[Publication])
         writer = csv.DictWriter(stream, fieldnames=MANUAL_FIELDS)
         writer.writeheader()
         for pub in sorted(publications, key=lambda p: p.arxiv_id):
-            stamp = pub.fingerprint()
+            stamp = pub.label_fingerprint()
             for entry in sorted(pub.entries, key=lambda e: e["citation_key"]):
                 writer.writerow({"arxiv_id": pub.arxiv_id,
                                  "citation_key": entry["citation_key"],

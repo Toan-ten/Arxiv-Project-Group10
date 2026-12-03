@@ -6,6 +6,7 @@ import pytest
 
 from src.m3.data import Corpus, MemberInputs, Publication
 from src.m3.labels import (
+    label_drift,
     MANUAL_FIELDS, ManualLabelError, auto_labels, quota_report, read_manual_sheet,
     read_manual_sheets, write_manual_template,
 )
@@ -193,3 +194,59 @@ def test_quota_counts_matched_pairs_not_entry_or_decision_counts():
     assert not quota_report(missing, corpus)["members"]["one"]["passes"]
     assert quota_report(manual, corpus_of(*pubs))["group"]["passes"]
     json.dumps(report)
+
+
+def _redrawn(pub, **ref_changes):
+    """Same publication after a new S2 crawl: reference metadata changed in place."""
+    refs = tuple(dict(r, **ref_changes) for r in pub.references)
+    return Publication(pub.arxiv_id, pub.member, pub.entries, refs)
+
+
+def test_label_fingerprint_ignores_reference_metadata_drift(tmp_path):
+    pub = publication()
+    drifted = _redrawn(pub, ref_authors=["A. Smith", "B. Jones"], ref_submission_date="2020-01-02")
+    assert drifted.fingerprint() != pub.fingerprint()
+    assert drifted.label_fingerprint() == pub.label_fingerprint()
+    rows = sheet_rows(pub)
+    for row in rows:
+        row["input_fingerprint"] = pub.label_fingerprint()
+    path = write_sheet(tmp_path / "labels.csv", rows)
+    assert len(read_manual_sheet(path, corpus_of(drifted))) == 3
+    # a sheet stamped with the former full-row fingerprint stays valid on unchanged data
+    legacy = write_sheet(tmp_path / "legacy.csv", sheet_rows(pub))
+    assert len(read_manual_sheet(legacy, corpus_of(pub))) == 3
+    with pytest.raises(ManualLabelError, match="stale input_fingerprint"):
+        read_manual_sheet(legacy, corpus_of(drifted))
+
+
+def test_label_fingerprint_tracks_entries_and_candidate_ids():
+    pub = publication()
+    other_ref = Publication(pub.arxiv_id, pub.member, pub.entries,
+                            pub.references + (reference("2002.00002", "Another"),))
+    other_entry = Publication(pub.arxiv_id, pub.member,
+                              pub.entries[:-1] + (dict(pub.entries[-1], title="Changed"),), pub.references)
+    assert len({pub.label_fingerprint(), other_ref.label_fingerprint(),
+                other_entry.label_fingerprint()}) == 3
+
+
+def test_template_uses_label_fingerprint(tmp_path):
+    pub = publication()
+    write_manual_template(tmp_path / "t.csv", [pub])
+    with (tmp_path / "t.csv").open(encoding="utf-8") as stream:
+        assert {r["input_fingerprint"] for r in csv.DictReader(stream)} == {pub.label_fingerprint()}
+
+
+def test_label_drift_classifies_rows(tmp_path):
+    pub = publication(n=4)
+    rows = sheet_rows(pub)
+    for row in rows:
+        row["input_fingerprint"] = pub.label_fingerprint()
+    rows[1]["groundtruth_arxiv_id"] = "NO_MATCH"
+    path = write_sheet(tmp_path / "labels.csv", rows)
+    assert label_drift([path], corpus_of(_redrawn(pub, ref_authors=["X"])))["counts"] == {"valid": 4}
+    # new crawl: answer reference gone, one entry renamed, one candidate added
+    refs = (reference("2002.00002", "Another"),)
+    entries = pub.entries[:-1] + (dict(pub.entries[-1], citation_key="renamed"),)
+    report = label_drift([path], corpus_of(Publication(pub.arxiv_id, pub.member, entries, refs)))
+    assert report["counts"] == {"answer_gone": 2, "orphan_entry": 1, "review": 1}
+    assert {r["state"] for r in report["rows"]} == {"answer_gone", "orphan_entry", "review"}

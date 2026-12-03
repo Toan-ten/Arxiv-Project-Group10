@@ -62,6 +62,29 @@ class Publication:
                 digest.update(b"\n")
         return digest.hexdigest()
 
+    def label_fingerprint(self) -> str:
+        """Hash of what a manual label decides over: every BibTeX row and the reference IDs.
+
+        Reference metadata (title, authors, dates) comes from Semantic Scholar and drifts
+        between crawls, e.g. author names re-spelled, without changing which arXiv
+        paper a reference is. A label names a reference by ``ref_arxiv_id`` only, so it
+        stays valid while the entries and the set of candidate IDs are unchanged.
+        """
+        digest = hashlib.sha256(b"label-v2\n")
+        for line in sorted(json.dumps(row, sort_keys=True, ensure_ascii=False, default=str)
+                           for row in self.entries):
+            digest.update(line.encode())
+            digest.update(b"\n")
+        digest.update(b"references\n")
+        for ref_id in sorted(self.reference_ids):
+            digest.update(ref_id.encode())
+            digest.update(b"\n")
+        return digest.hexdigest()
+
+    def accepts_stamp(self, stamp: str) -> bool:
+        """True when a sheet stamp matches the current label or full-row fingerprint."""
+        return stamp in (self.label_fingerprint(), self.fingerprint())
+
 
 @dataclass(frozen=True)
 class MemberInputs:

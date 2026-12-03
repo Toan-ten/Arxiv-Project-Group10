@@ -12,7 +12,7 @@ Với mỗi BibTeX entry, người gán xác định reference có arXiv ID **c�
 
 ## Thao tác
 
-Tạo gói bằng `python -m scripts.m3 review --config cfg.json --publications ID... --output review_DIR`, rồi mở `review_DIR/review.html`. Nhập tên người gán, làm từng entry và xuất CSV thường xuyên. Tiến độ lưu trong trình duyệt; dùng “Nạp CSV” khi đổi máy. Tên CSV tải xuống có mã riêng của gói; đặt lại tên theo cấu hình `manual_labels` sau khi lưu. Không sửa `input_fingerprint` để bỏ qua thay đổi dữ liệu.
+Tạo gói bằng `python -m scripts.m3 review --config cfg.json --publications ID... --output review_DIR`, rồi mở `review_DIR/review.html`. Nhập tên người gán, làm từng entry và xuất CSV thường xuyên. Tiến độ lưu trong trình duyệt; dùng “Nạp CSV” khi đổi máy. Tên CSV tải xuống có mã riêng của gói; đặt lại tên theo cấu hình `manual_labels` sau khi lưu. Không sửa `input_fingerprint` để bỏ qua thay đổi dữ liệu; khi dữ liệu mới về, dùng `label-drift` để biết dòng nào cần xem lại (xem [pipeline M3](m3.md)).
 
 Người rà chéo kiểm ít nhất một bài và ghi lại các trường hợp bất đồng cùng quyết định cuối. Hợp nhất các phiếu thành một CSV cho mỗi thành viên, không trùng `(arxiv_id, citation_key)`. CSV phải chứa đủ mọi entry của các bài trong pool thủ công, kể cả entry unresolved.
 

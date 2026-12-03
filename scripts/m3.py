@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     """Dispatch one requested stage helper and return a shell exit status."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    for name in ('pools', 'review', 'check-labels', 'run', 'release'):
+    for name in ('pools', 'review', 'check-labels', 'label-drift', 'run', 'release'):
         sub = commands.add_parser(name)
         sub.add_argument('--config', required=True, type=Path)
         if name in ('pools', 'review', 'release'):
@@ -105,6 +105,11 @@ def main(argv: list[str] | None = None) -> int:
             result = labels.quota_report(manual, corpus)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0 if result['group']['passes'] else 1
+        elif args.command == 'label-drift':
+            report = labels.label_drift(
+                [p for s in config.members.values() for p in s.manual_labels], load_corpus(config))
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 0 if set(report['counts']) <= {'valid'} else 1
         elif args.command == 'run':
             result = run(config, experiment_id=args.experiment_id, mode=args.mode, until=args.until)
         elif args.command == 'analyze':
