@@ -228,3 +228,67 @@ Linux/Colab thực tế từ các Windows/fake-Drive tests.
 Notebook candidate có capability guard yêu cầu `run_logged_command`; TOOLS_SHA cũ sẽ bị
 chặn rõ ràng. Sau review phải commit/pin immutable helper mới rồi mới chạy Colab; chưa
 đổi pin hoặc nhận profile cũ thay cho helper mới trong lượt chuẩn bị này.
+
+## Explicit source cohort selection và dependency preflight
+
+Source dạng string hoặc dictionary chỉ có campaign/profile_dir vẫn chọn mọi completion
+receipt như trước. Không tự bỏ receipt hỏng. Dictionary mới hỗ trợ:
+
+```python
+SOURCE_CAMPAIGNS = [{
+    "campaign": SHARED_OUTPUT_ROOT + "/24120010/checkpoints/native-a51d4b34298313ae225c",
+    # Có thể thêm profile_dir gốc đã xác minh để tránh tìm profile theo hash.
+    "include_cohorts": [*range(1, 18), *range(22, 43)],
+    "exclusion_reasons": {
+        "18": "MISSING_REQUIRED_ATTEMPT: attempts/a87de7e4468347e1af613db73c0f4c73.json"
+    },
+}]
+RUN_START_COHORT = 18
+RUN_END_COHORT = 50
+RUN_CAMPAIGNS = []
+RUN_50_COHORTS = False
+EXPORT_VERIFIED_COHORTS = False
+ALLOW_PARTIAL_EXPORT = True
+```
+
+include_cohorts phải là list integer không rỗng, không trùng, trong range của source;
+mỗi cohort được chọn phải có completion receipt. exclusion_reasons là lời giải thích
+được cấu hình rõ cho cohort không chọn; không phải một audit PASS hoặc chứng minh
+mới về nguyên nhân mất file. Không có fallback tự loại cohort khi audit lỗi.
+
+Chỉ 38 cohort 0001–0017, 0022–0042 của nguồn cũ được audit/reuse. Cohort 0018 cũ
+không được đọc payload để audit, không được xóa/sửa receipt hay tái tạo attempt. Full
+campaign ownership/profile identity và scan links vẫn giữ nguyên. Selection và lý do
+được lưu tại recipe.sources[].source_selection trong Plan/manifest; audit_export tái
+sử dụng selection đã đóng băng, không lấy selection hiện tại từ notebook để thay thế.
+
+Preflight đọc completion/processed JSON như index chưa tin cậy, kiểm đường dẫn được
+bảo vệ và sự tồn tại của input receipt, metrics, attempt, B2 identity, quality cùng
+mọi dependency trong checksum index. Preflight của tất cả nguồn được chọn hoàn tất
+trước audit nội dung/Parquet của cohort đầu tiên. Nó không hash toàn bộ payload,
+không thay checksum/provenance/native audit và không bảo đảm file không đổi về sau;
+full audit vẫn là điều kiện bắt buộc. Không có persistent PASS cache. Source payload
+của cohort không chọn không được audit; scan tên/links của campaign vẫn có thể đi qua
+thư mục đó. Writer lock nguồn chỉ được quan sát và giữ nguyên.
+
+Nếu cả 38 nguồn PASS, Plan subset 0018–0050 phải có đúng pending 0018–0021 và
+0043–0050, tổng 12. Cell 5 hoàn tất subset là 33/33; Report/Consolidate cộng sources
+ngoài subset để đạt coverage 50/50. Các kết quả dở dang của nguồn cũ không tự được
+migrate/reuse; chạy mới có thể parse lại chúng, giữ nguyên bản cũ. Report không parse
+và không tạo Parquet; Consolidate/audit_export kiểm lại ba bảng, dedup/ownership và
+exact native rows. Một cohort được chọn fail sẽ dừng operation.
+
+Trước sử dụng, phải pin TOOLS_SHA tới full immutable commit chứa bản vá này rồi chạy
+Setup. Notebook không tự tải HEAD mới nhất: giữ pin 568bcef... sẽ vẫn chạy helper cũ
+không hiểu selection. Commit local chưa push sẽ chưa dùng được từ GitHub/Colab;
+không thay pin thành SHA chưa tồn tại trên remote rồi coi như release đã phát hành.
+Parser SHA/fingerprint giữ nguyên. Không dùng native profile cũ làm profile của helper
+mới. Profile mới được freeze riêng; original source profiles/receipts giữ provenance.
+
+Configuration -> Setup -> Mount/Profile -> Plan; chỉ khi source audit/12 pending đúng
+mới chủ ý bật RUN_50_COHORTS và Run. Giữ cả hai campaign mới khi phục hồi runtime.
+Sau Run: Report phải đủ 50 cohort, không trùng publication; mới bật
+EXPORT_VERIFIED_COHORTS để Consolidate. ALLOW_PARTIAL_EXPORT=True cần đặt trước
+export để cho phép output có errors/omissions/quarantine với nhãn đúng; không bỏ qua
+integrity errors hoặc cấp dataset_ready=True. Kiểm coverage và validation_report,
+không coi ba file Parquet tồn tại là đủ điều kiện FINAL. Không Group Finalize/HF upload.

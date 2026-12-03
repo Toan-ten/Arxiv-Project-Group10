@@ -27,6 +27,7 @@ audit,b2,runner,archive=flow.audit,flow.b2,flow.runner,flow.archive
 SELF="scripts/m2_multi_export.py"
 WORKFLOW="m2-multi-run-export-v1"
 APPROVED={
+    "568bcef21018eabebf7be113bc6aa674adee28b2":"104ca4bd075254c86f502349d6166a0e1bb2bdd52f543b5ace6b6c18f2debc0c",
     "835f6c17a30748092b876fcbd958ce25d80d930c":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
     "612457dc9e903aecdb5bbcb76d6815edb1091b10":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
     "0b49b63aca646f14de745a4a4c4b57252adf31f7":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
@@ -370,26 +371,101 @@ def checked_cohort(ctx,number,*,progress=None):
     return checked
 
 
+def _selected_cohorts(chosen,ctx,markers,frozen_numbers):
+    """Explicit selection is a provenance choice, never an audit-error fallback."""
+    desc=chosen if isinstance(chosen,dict) else {}
+    start,end=ctx["definition"]["start_cohort"],ctx["definition"]["end_cohort"]
+    selection=None
+    if "include_cohorts" in desc:
+        included=desc["include_cohorts"]
+        if (not isinstance(included,list) or not included
+            or any(type(n) is not int or not start<=n<=end for n in included)
+            or len(set(included))!=len(included)):
+            raise ValueError("include_cohorts must be a nonempty unique integer selection inside the source range")
+        reasons=desc.get("exclusion_reasons",{})
+        if not isinstance(reasons,dict):raise ValueError("Invalid exclusion_reasons mapping")
+        normalized={}
+        for key,reason in reasons.items():
+            if (type(key) not in {str,int} or not str(key).isdigit()
+                or not start<=int(key)<=end or int(key) in included
+                or not isinstance(reason,str) or not reason.strip() or len(reason)>2048
+                or str(int(key)) in normalized):
+                raise ValueError("Invalid exclusion reason: select an omitted source cohort and a nonempty explanation")
+            normalized[str(int(key))]=reason
+        numbers=set(included)
+        selection=dict(include_cohorts=sorted(numbers),exclusion_reasons=dict(sorted(normalized.items())))
+        if frozen_numbers is not None and numbers!=frozen_numbers:
+            raise ValueError("Frozen source selection differs from exported cohorts")
+    else:
+        if "exclusion_reasons" in desc:raise ValueError("exclusion_reasons requires include_cohorts")
+        numbers=set(markers) if frozen_numbers is None else frozen_numbers
+    missing=numbers-set(markers)
+    if missing:raise ValueError(f"Selected completion receipts missing in {ctx['root']}: {sorted(missing)}")
+    return sorted(numbers),selection
+
+
+def preflight_cohort(ctx,number,*,progress=None):
+    """Check indexed dependencies exist before any selected cohort's heavy audit.
+
+    Receipt JSON is only an untrusted index here: paths remain protected, and the
+    normal audit still verifies every checksum, native value and provenance.
+    No attempt is reconstructed and no source or completion marker is written.
+    """
+    root=ctx["root"];seen=set()
+    if progress:progress.mark(f"Cohort {number:04d}: dependency existence preflight")
+    def required(path,within=root):
+        try:
+            path=_source_path(path,within,root)
+            if path not in seen and not path.is_file():raise FileNotFoundError(str(path))
+        except (FileNotFoundError,NotADirectoryError) as exc:
+            raise ValueError(f"Cohort {number:04d}: required dependency missing or not a file: {path}") from exc
+        seen.add(path)
+        return path
+    c=audit.read(required(root/"completed"/f"{number:04d}.json"))
+    required(root/"inputs"/f"{number:04d}.json")
+    required(root/c["metrics"])
+    processed=required(root/c["processed"]);native_root=processed.parent
+    proc=audit.read(processed)
+    required(proc["attempt_path"],native_root)
+    required(native_root/"b2_identity.json",native_root)
+    required(native_root/"quality.json",native_root)
+    if not isinstance(proc["checksums"],dict) or not proc["checksums"]:
+        raise ValueError(f"Cohort {number:04d}: invalid dependency checksum index")
+    for name in proc["checksums"]:required(native_root/name,native_root)
+
+
 def sources(config,selected,*,frozen=None,progress=None):
     if not isinstance(selected,list):raise ValueError("Explicit source campaign list required")
-    result={};receipts=[];seen=set()
+    result={};receipts=[];seen=set();claimed=set();prepared=[]
     for chosen in selected:
         ctx=campaign_context(chosen,config,progress=progress);root=ctx["root"]
         frozen_numbers=None if frozen is None else {int(n) for s in frozen if s["campaign"]==str(root) for n in s["cohorts"]}
         if root in seen:raise ValueError("Duplicate source campaign")
-        seen.add(root);marks={}
+        seen.add(root);markers={}
         for path in sorted((root/"completed").glob("*.json")):
             if not re.fullmatch(r"\d{4}\.json",path.name):raise ValueError("Unexpected completion marker name")
             n=int(path.stem)
-            if frozen_numbers is not None and n not in frozen_numbers:continue
             if not ctx["definition"]["start_cohort"]<=n<=ctx["definition"]["end_cohort"]:
                 raise ValueError("Receipt outside source campaign range")
-            if n in result:raise ValueError(f"Duplicate/conflicting cohort {n:04d}; select non-overlapping campaigns")
-            checked_cohort(ctx,n,progress=progress);marks[str(n)]=audit.sha(path);result[n]=ctx
-        receipts.append(dict(campaign=str(root),definition_sha256=audit.sha(root/"definition.json"),
+            markers[n]=path
+        numbers,selection=_selected_cohorts(chosen,ctx,markers,frozen_numbers)
+        overlap=claimed.intersection(numbers)
+        if overlap:raise ValueError(f"Duplicate/conflicting cohort {min(overlap):04d}; select non-overlapping campaigns")
+        claimed.update(numbers);prepared.append((ctx,markers,numbers,selection))
+    # Fail missing dependencies anywhere in the selection before re-auditing the
+    # first publication/Parquet payload. Unselected cohort payloads are untouched.
+    for ctx,markers,numbers,selection in prepared:
+        for n in numbers:preflight_cohort(ctx,n,progress=progress)
+    for ctx,markers,numbers,selection in prepared:
+        root=ctx["root"];marks={}
+        for n in numbers:
+            checked_cohort(ctx,n,progress=progress);marks[str(n)]=audit.sha(markers[n]);result[n]=ctx
+        receipt=dict(campaign=str(root),definition_sha256=audit.sha(root/"definition.json"),
             profile_dir=ctx["config"]["profile_dir"],profile_sha256=ctx["definition"]["profile_sha256"],
             helper_sha256=ctx["profile"]["helper_sha256"],tools_commit=ctx["profile"]["tools_commit"],
-            workflow=ctx["definition"]["workflow"],cohorts=marks,writer_lock_present=(root/".b2-writer.lock").exists()))
+            workflow=ctx["definition"]["workflow"],cohorts=marks,writer_lock_present=(root/".b2-writer.lock").exists())
+        if selection is not None:receipt["source_selection"]=selection
+        receipts.append(receipt)
     return result,receipts
 
 
@@ -571,7 +647,11 @@ def audit_export(path,config):
         or root.name!=digest(recipe)[:24]):raise ValueError('Invalid consolidated member snapshot identity')
     current=verify(config)
     if recipe['exporter']!=current:raise ValueError('Incompatible exporter identity')
-    selected=[dict(campaign=s['campaign'],profile_dir=s['profile_dir']) for s in recipe['sources']]
+    selected=[]
+    for source in recipe['sources']:
+        desc=dict(campaign=source['campaign'],profile_dir=source['profile_dir'])
+        if 'source_selection' in source:desc.update(source['source_selection'])
+        selected.append(desc)
     cohorts,receipts=sources(config,selected,frozen=recipe["sources"])
     # A running source may have added receipts: this snapshot intentionally freezes its original selection.
     recorded={int(n):s for s in recipe['sources'] for n in s['cohorts']}
@@ -582,6 +662,8 @@ def audit_export(path,config):
         actual=actual_sources[source['campaign']]
         for key in ('definition_sha256','profile_dir','profile_sha256','helper_sha256','tools_commit','workflow'):
             if source[key]!=actual[key]:raise ValueError('Export source provenance differs')
+        if source.get('source_selection')!=actual.get('source_selection'):
+            raise ValueError('Export source selection differs')
         if any(actual['cohorts'].get(n)!=h for n,h in source['cohorts'].items()):raise ValueError('Export source receipt differs')
     if sorted(cohorts)!=manifest['included_cohorts'] or summary['included_cohorts']!=sorted(cohorts):raise ValueError('Export coverage differs')
     counts=Counter();totals=Counter();hashes={n:hashlib.sha256() for n in flow.TABLES};sizes=Counter();omitted=0;unresolved=[];usages=[]
