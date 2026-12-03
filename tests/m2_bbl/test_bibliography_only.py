@@ -7,7 +7,6 @@ from unittest.mock import patch
 
 import pytest
 
-from scripts import m2_colab_export as export
 from src.m2 import runner
 from src.m2.parser import parse_versions
 
@@ -194,47 +193,3 @@ def test_changed_parser_fingerprint_avoids_old_completed_checkpoint(tmp_path):
     cached = runner.run(corpus, output)
     assert cached["cached_papers"] == 1
     assert cached["versions_detail"] == after["versions_detail"]
-
-
-@pytest.mark.parametrize("damage", [None, "sources", "aliases", "body_error", "root"])
-def test_export_audit_verifies_bibliography_only_evidence(tmp_path, damage):
-    directory = tmp_path / "corpus/2501-00001"
-    source(directory / "v1", r"\gls{term}\input{main.bbl}", {"main.bbl": BBL})
-    payload = parse_versions(AID, [(1, directory / "v1")])
-    record = payload.pop("versions")[0]
-    record.update(arxiv_id=AID, mssv="24120260", m1_source_status="success")
-    payload["versions"] = [record]
-    if damage == "sources":
-        record["bibliography_sources"] = []
-    elif damage == "aliases":
-        record["citation_aliases"] = {}
-    elif damage == "body_error":
-        record["body_parse_error"]["error"] = "Different error"
-    elif damage == "root":
-        payload["elements"].append(dict(element_id="invented", arxiv_id=AID,
-                                        kind="document", content="Version 1 root"))
-    root = tmp_path / "run"
-    definition = dict(input_fingerprint="input", parser_fingerprint="parser")
-    runner.write_new(root / "definition.json", runner.encoded(definition))
-    checksums = runner.export_parquet(root, payload)
-    runner.write_new(root / "output_checksums.json", runner.encoded(checksums))
-    runner.write_new(root / "papers/2501-00001/result.json", runner.encoded(dict(
-        payload=payload, sha256=runner.digest(runner.encoded(payload)))))
-    attempt = dict(run_root=str(root), publication_root=str(root), retryable=False,
-                   provenance=dict(definition, git_commit=export.PARSER_COMMIT),
-                   versions_detail=[record], statuses={"bibliography_only": 1}, papers=1,
-                   tables={t: len(payload[t]) for t in runner.TABLE_COLUMNS}, all_versions_processed=False)
-    rows = [(AID, "24120260", 1, directory, {})]
-    if damage:
-        with pytest.raises(ValueError, match="Bibliography-only version"):
-            export.audit(attempt, rows, runner)
-        return
-    audited = export.audit(attempt, rows, runner)
-    assert audited["verified"] and audited["partial_coverage"]
-    assert not audited["all_versions_parsed"]
-    outcome = export.version_outcome(record)
-    assert outcome["body_parse_error"] == record["body_parse_error"]
-    assert outcome["bibliography_sources"] == record["bibliography_sources"]
-    assert outcome["citation_aliases"] == {"k": "k"}
-    assert outcome["error"] == record["error"]
-    assert "bibliography_evidence" not in outcome

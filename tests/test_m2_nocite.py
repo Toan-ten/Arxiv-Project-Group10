@@ -8,7 +8,6 @@ import pytest
 from src.m2.latex import normalize, citation_keys
 from src.m2.parser import parse_versions
 from src.m2 import runner
-from scripts import m2_colab_recovery as recovery
 
 
 @pytest.fixture(autouse=True)

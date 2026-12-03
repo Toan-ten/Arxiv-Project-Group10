@@ -268,7 +268,7 @@ def protected_path(path,root):
     return path.resolve()
 
 
-def execute(corpus,output,manifest_path,*,selected_versions=None,allow_experimental=False):
+def execute(corpus,output,manifest_path,*,selected_versions=None,allow_experimental=False,tolerant=False):
     m=verify(manifest_path,allow_experimental=allow_experimental)
     corpus=Path(corpus).resolve();output_raw=Path(output);output=output_raw.resolve()
     if any(output.is_relative_to(p) or p.is_relative_to(output) for p in [corpus,REPO]):
@@ -283,6 +283,7 @@ def execute(corpus,output,manifest_path,*,selected_versions=None,allow_experimen
     key=dict(workflow="b2-release-qualification-v1",manifest_sha256=audit.sha(manifest_path),
         parser_fingerprint=m["parser_fingerprint"],input_fingerprint=input_hash,corpus=str(corpus),
         selection=[[a,owner,v] for a,owner,v,_,_ in rows],parse_timeout_seconds=300)
+    if tolerant:key["unverified_constructs_policy"]="adr-003-v1"  # ADR-003; own campaign identity.
     root=output/("b2-"+runner.digest(runner.encoded(key))[:20])
     if root.exists() and any(p.is_symlink() for p in [root,*root.rglob("*")]):raise ValueError("Symlink inside B2 campaign")
     root.mkdir(parents=True,exist_ok=True)
@@ -297,13 +298,13 @@ def execute(corpus,output,manifest_path,*,selected_versions=None,allow_experimen
             attempt_path=protected_path(marker["attempt_path"],root)
             attempt=audit.read(attempt_path)
         else:
-            attempt=json.loads(runner.encoded(runner.run(corpus,root/"native",selected_versions=selected_versions)))
+            attempt=json.loads(runner.encoded(runner.run(corpus,root/"native",selected_versions=selected_versions,tolerant=tolerant)))
             attempts=sorted((Path(attempt["run_root"])/"attempts").glob("*.json"))
             attempt_path=next(p for p in attempts if audit.read(p)==attempt)
         run_root=protected_path(attempt["run_root"],root)
         if Path(attempt["publication_root"]).resolve()!=run_root:raise ValueError("Partial/foreign publication cannot be certified")
         definition=audit.read(run_root/"definition.json")
-        if definition!={k:key[k] for k in ("input_fingerprint","parser_fingerprint","selection","parse_timeout_seconds")}:
+        if definition!={k:key[k] for k in ("input_fingerprint","parser_fingerprint","selection","parse_timeout_seconds","unverified_constructs_policy") if k in key}:
             raise ValueError("B2 native definition differs from campaign")
         checked=audit_native(attempt,rows,manifest_path,allow_experimental=allow_experimental)
         payloads=[audit.read(run_root/"papers"/d.name/"result.json")["payload"] for d in sorted({r[3] for r in rows})]

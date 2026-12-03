@@ -1,8 +1,8 @@
 # Development and Testing Dependencies
 -r requirements.txt
+-r requirements-m2.txt
 pytest>=8.0.0
 typeguard>=4.0.0
 
 # Validate the release notebooks in offline tests.
 nbformat>=5.10.0,<6
--r requirements-m2-benchmark.txt

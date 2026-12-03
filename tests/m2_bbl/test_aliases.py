@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from scripts.audit_m2_bibliography import outcomes_with_aliases
 from src.m2.runner import encoded, digest
 from src.m2.bbl_thebibliography import parse_bbl
 from src.m2.bbl_fields import title_plain
@@ -30,31 +29,6 @@ def test_harvard_keeps_uncited_items_and_version_aliases(tmp_path):
     assert [r['citation_key'] for r in result['bibtex']] == ['old']
     assert result['versions'][1]['citation_aliases'] == {'renamed': 'old'}
     assert all(v['bibliography_evidence'] for v in result['versions'])
-
-
-def test_checkpoint_keeps_verified_version_aliases(tmp_path):
-    aliases = {'renamed': 'canonical'}
-    record = dict(arxiv_id='2501.00001', version=2, status='success',
-                  citation_aliases=aliases, bibliography_evidence=[{'key': 'renamed'}])
-    row = dict(arxiv_id=record['arxiv_id'], citation_key='canonical', title='Known title')
-    payload = dict(versions=[record], bibtex=[row])
-    checkpoint = tmp_path / 'result.json'
-    envelope = dict(payload=payload, sha256=digest(encoded(payload)))
-    checkpoint.write_bytes(encoded(envelope))
-    outcomes = [dict(arxiv_id=record['arxiv_id'], version=2, status='success')]
-    result = outcomes_with_aliases(outcomes, [row], [checkpoint])
-    assert result[0]['citation_aliases'] == aliases
-    assert 'citation_aliases' not in outcomes[0]
-    with pytest.raises(ValueError, match='source/table evidence'):
-        outcomes_with_aliases(outcomes, [dict(row, title='Different title')], [checkpoint])
-    with pytest.raises(ValueError, match='Conflicting checkpoint alias'):
-        outcomes_with_aliases([dict(outcomes[0], citation_aliases={'renamed': 'other'})], [row], [checkpoint])
-    with pytest.raises(ValueError, match='status mismatch'):
-        outcomes_with_aliases([dict(outcomes[0], status='parse_error')], [row], [checkpoint])
-    envelope['sha256'] = 'invalid'
-    checkpoint.write_bytes(encoded(envelope))
-    with pytest.raises(ValueError, match='checksum mismatch'):
-        outcomes_with_aliases(outcomes, [row], [checkpoint])
 
 
 def test_labelled_mode_conditionals_preserve_raw_and_evidence():

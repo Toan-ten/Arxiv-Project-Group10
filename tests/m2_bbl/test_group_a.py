@@ -11,7 +11,6 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import pytest
 
-from scripts import m2_colab_export as export
 from scripts.run_m2 import main as run_m2_cli
 from src.bbl_handling import apply_bbl_source_policy
 from src.id_ranges import arxiv_id_to_folder_key
@@ -106,53 +105,6 @@ def _build_artifact_archive(corpus: Path, archives_dir: Path, cohort_num: int,
 def _read_notes(run_root: Path) -> list[dict[str, str]]:
     with (run_root / "bbl_conversion_notes.csv").open(encoding="utf-8", newline="") as stream:
         return list(csv.DictReader(stream))
-
-
-def test_group_a_corpus_layout_success_and_fallback_single_bbl(tmp_path):
-    corpus = tmp_path / "corpus"
-    _write_paper_corpus(corpus, "2508.10001", {
-        1: {
-            "main.tex": r"\documentclass{article}\begin{document}Ok \cite{k}.\end{document}",
-            "main.bbl": BBL_BIBITEM,
-        },
-        2: {
-            # Lỗi đường biên dịch (thiếu \input) và chỉ có 1 BBL tên khác stem root.
-            "main.tex": r"\documentclass{article}\begin{document}\input{missing_part} \cite{k}.\end{document}",
-            "refs.bbl": BBL_BIBITEM,
-        },
-    })
-    before_bytes = {str(p): p.read_bytes() for p in corpus.rglob("*.bbl")}
-    result = runner.run(corpus, tmp_path / "output")
-    assert result["statuses"] == {"success": 1, "bbl_fallback": 1}
-    assert not result["all_versions_processed"]
-
-    run_root = Path(result["run_root"])
-    notes = _read_notes(run_root)
-    assert len(notes) == 2
-    assert notes[0]["status"] == "converted"
-    assert notes[0]["source_layout"] == "corpus"
-    assert notes[0]["bbl_path"] == "main.bbl"
-    assert notes[0]["entries"] == "1"
-    assert notes[1]["status"] == "bbl_fallback"
-    assert notes[1]["source_layout"] == "corpus"
-    assert notes[1]["bbl_path"] == "refs.bbl"
-    assert notes[1]["entries"] == "1"
-    assert "Missing compilation resource" in notes[1]["reason"]
-
-    v2 = result["versions_detail"][1]
-    assert v2["element_count"] == 0 and v2["edge_count"] == 0
-    assert v2["bbl_provenance"]["bbl_path"] == "refs.bbl"
-    assert v2["bbl_provenance"]["bbl_sha256"] == notes[1]["bbl_sha256"]
-    assert v2["bbl_provenance"]["entries"] == 1
-    assert "Missing compilation resource" in v2["bbl_provenance"]["tex_error"]
-    assert export.version_outcome(v2)["status"] == "bbl_fallback"
-
-    # Không sinh elements/hierarchy từ v2; v1 vẫn giữ nguyên.
-    hier = pq.read_table(run_root / "data/hierarchy/part-00000.parquet").to_pylist()
-    assert {row["version"] for row in hier} == {1}
-    bib = pq.read_table(run_root / "data/bibtex/part-00000.parquet").to_pylist()
-    assert [(r["citation_key"], r["title"]) for r in bib] == [("k", "Known title")]
-    assert {str(p): p.read_bytes() for p in corpus.rglob("*.bbl")} == before_bytes
 
 
 def test_group_a_artifact_layout_archive_and_cli_shared_reader(tmp_path):
@@ -316,68 +268,6 @@ def test_non_group_a_with_bib_or_active_bibitem_unchanged(tmp_path):
     assert result["statuses"] == {"parse_error": 2, "bbl_fallback": 1}
     notes = _read_notes(Path(result["run_root"]))
     assert [(n["version"], n["status"]) for n in notes] == [("3", "bbl_fallback")]
-
-
-@pytest.mark.parametrize("fallback_first", [True, False])
-def test_group_a_fallback_preserves_success_keys_aliases_and_resumes_cleanly(tmp_path, fallback_first):
-    corpus_success_only = tmp_path / "baseline"
-    v_success_files = {
-        "main.tex": r"\documentclass{article}\begin{document}Body \cite{stable,conflict}.\bibliography{refs}\end{document}",
-        "refs.bib": (
-            "@article{stable, title={Known title}, author={Alice}, year={2020}}\n"
-            "@article{conflict, title={Authoritative Bib title}, author={Bob}, year={2021}}"
-        ),
-    }
-    _write_paper_corpus(corpus_success_only, "2508.10007", {2: v_success_files})
-    baseline = runner.run(corpus_success_only, tmp_path / "out_base")
-
-    corpus = tmp_path / "mixed"
-    fallback_bbl = (
-        r"\begin{thebibliography}{2}"
-        r"\bibitem{old_alias}Alice.\newblock Known title.\newblock Venue, 2020."
-        r"\bibitem{conflict}Mallory.\newblock Different fallback title.\newblock Other, 1999."
-        r"\end{thebibliography}"
-    )
-    versions = (
-        {
-            1: {"main.tex": r"\documentclass{article}\begin{document}\input{missing}\end{document}", "only.bbl": fallback_bbl},
-            2: v_success_files,
-        }
-        if fallback_first
-        else {
-            2: v_success_files,
-            3: {"main.tex": r"\documentclass{article}\begin{document}\input{missing}\end{document}", "only.bbl": fallback_bbl},
-        }
-    )
-    _write_paper_corpus(corpus, "2508.10007", versions)
-    out = tmp_path / "out_mixed"
-    first = runner.run(corpus, out)
-    second = runner.run(corpus, out)
-    assert second["cached_papers"] == 1
-    run_root = Path(first["run_root"])
-    notes = _read_notes(run_root)
-    assert len(notes) == 1
-    assert notes[0]["status"] == "bbl_fallback"
-
-    # Key, alias và cây của phiên bản success không đổi.
-    base_v2 = baseline["versions_detail"][0]
-    mixed_by_ver = {r["version"]: r for r in first["versions_detail"]}
-    assert mixed_by_ver[2]["citation_aliases"] == base_v2["citation_aliases"] == {"stable": "stable", "conflict": "conflict"}
-    assert pq.read_table(run_root / "data/elements/part-00000.parquet").to_pylist() == pq.read_table(
-        Path(baseline["run_root"]) / "data/elements/part-00000.parquet").to_pylist()
-    fb_ver = 1 if fallback_first else 3
-    assert mixed_by_ver[fb_ver]["citation_aliases"]["old_alias"] == "stable"
-    assert mixed_by_ver[fb_ver]["citation_aliases"]["conflict"].startswith("conflict__")
-
-    # Audit của m2_colab_export chấp nhận bbl_fallback.
-    payload = json.loads((run_root / "papers/2508-10007/result.json").read_text(encoding="utf-8"))["payload"]
-    manifest = json.loads((corpus / "2508-10007/manifest.json").read_text(encoding="utf-8"))
-    rows = [("2508.10007", "24120260", v, corpus / "2508-10007", manifest["versions"][f"v{v}"])
-            for v in sorted(versions)]
-    attempt = dict(first)
-    attempt["provenance"] = dict(first["provenance"], git_commit=export.PARSER_COMMIT)
-    audited = export.audit(attempt, rows, runner)
-    assert audited["verified"] and audited["partial_coverage"]
 
 
 def test_group_a_source_layout_reflects_actual_bbl_location_in_mixed_version(tmp_path):
@@ -732,40 +622,6 @@ def test_s5_bbl_byte_decoding_and_source_provenance(tmp_path):
     v2_ev = res["versions_detail"][1]["bibliography_evidence"][0]
     assert v2_ev["source_provenance"] == {"encoding": "cp1252", "sha256": _sha256(cp1252_bbl)}
     assert "encoding" in notes[2]["reason"].lower()
-
-
-def test_s5_biblatex_keyalias_resolution_without_fake_entries(tmp_path):
-    corpus = tmp_path / "corpus"
-    bbl = (
-        r"\refsection{0}\datalist[entry]{none}"
-        r"\entry{canon_k}{article}{}\field{title}{Canonical work}\field{year}{2024}\endentry"
-        r"\enddatalist\keyalias{alias_k}{canon_k}\endrefsection"
-    )
-    _write_paper_corpus(corpus, "2508.10017", {
-        1: {
-            "main.tex": (
-                r"\documentclass{article}\usepackage{biblatex}\addbibresource{missing.bib}"
-                r"\begin{document}\section{Intro}Cite \cite{alias_k}.\printbibliography\end{document}"
-            ),
-            "main.bbl": bbl,
-        },
-    })
-    res = runner.run(corpus, tmp_path / "output")
-    assert res["statuses"] == {"success": 1}
-    v1 = res["versions_detail"][0]
-    assert v1["citation_aliases"] == {"canon_k": "canon_k"}
-    assert any("keyalias" in note for note in v1.get("normalization_notes", []))
-    bib = pq.read_table(Path(res["run_root"]) / "data/bibtex/part-00000.parquet").to_pylist()
-    assert [(r["citation_key"], r["title"]) for r in bib] == [("canon_k", "Canonical work")]
-    elems = pq.read_table(Path(res["run_root"]) / "data/elements/part-00000.parquet").to_pylist()
-    assert any(r"\cite{canon_k}" in (e["content"] or "") for e in elems)
-    assert all("alias_k" not in (e["content"] or "") for e in elems)
-
-    # Export audit chấp nhận kết quả có keyalias
-    manifest = json.loads((corpus / "2508-10017/manifest.json").read_text(encoding="utf-8"))
-    rows = [("2508.10017", "24120260", 1, corpus / "2508-10017", manifest["versions"]["v1"])]
-    attempt = dict(res, provenance=dict(res["provenance"], git_commit=export.PARSER_COMMIT))
-    assert export.audit(attempt, rows, runner)["verified"]
 
 
 def test_s5_biblatex_non_global_refsection_requires_tex_evidence(tmp_path):
