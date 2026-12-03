@@ -138,3 +138,29 @@ qualify riêng: native helper/audit bytes không đổi, receipts gốc được
 Không Resume campaign cũ bằng profile mới. Để giữ 0101–0123: chọn campaign cũ trong
 SOURCE_CAMPAIGNS; đặt RUN_START_COHORT=124, RUN_END_COHORT=150; Plan → Run/Resume
 chỉ chạy phần mới. Consolidate đọc cả nguồn cũ và mới, không migrate/relabel receipts.
+
+
+## Cohort 0087: empty bibliography placeholder
+
+Đã xác minh checkpoint production `2507.20303v1`, root `arXiv_version.tex`:
+source có `\bibitem{}` trống; native parser giữ alias `"" → ""` và một dòng
+BibTeX `misc` không metadata. Pinned policy nhầm alias rỗng với mapping vắng mặt.
+MultiRun chỉ nhận diện placeholder hoàn toàn trống, có alias **trong chính version**
+và dòng native BibTeX tương ứng. Placeholder được giữ nguyên trong checkpoint/Parquet,
+ghi issue `EMPTY_BIBLIOGRAPHY_PLACEHOLDER`, publication vẫn `UNRESOLVED`.
+Không dựng reference, không chuyển thành metadata đã xác minh hoặc cấp dataset READY.
+Entry có nội dung/metadata, alias thiếu, target sai hoặc thiếu native row vẫn FAIL;
+projected aliases, manual References và conflict policies cũ vẫn được kiểm tra.
+Cả native-only và external-BBL paths dùng adapter riêng; parser/published helpers không đổi.
+
+MSSV 24120035: giữ campaign `native-1530088e0318cd145ed1` trong `SOURCE_CAMPAIGNS`,
+đặt `MEMBER_SLOT=2`, `RUN_START_COHORT=87`, `RUN_END_COHORT=100`.
+Dùng notebook mới, tạo tools profile/campaign subset mới; **không** Resume campaign cũ
+bằng tools SHA mới và không sửa definition/receipts cũ. Plan re-audit 0051–0086 rồi
+Run chỉ xử lý 0087–0100; Consolidate đọc hai campaigns với nguyên provenance.
+Profile production `fbd7df5d...` và native helper bytes đã có trong compatibility registry;
+profile MultiRun `612457dc...` cũng được đối chiếu native helper bytes không đổi.
+Khả năng ghép được kiểm thử bằng fixture original immutable helper; 36 receipts thật
+trên Drive vẫn phải PASS re-audit tại Plan. Không suy từ fixture rằng chúng đã được kiểm tra.
+Native cache 0087 cũ chỉ là attempt chưa certified: không thêm nó vào SOURCE_CAMPAIGNS,
+không tạo completion marker thủ công và không di chuyển/ghi đè nó.

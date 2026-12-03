@@ -22,6 +22,7 @@ audit,b2,runner,archive=flow.audit,flow.b2,flow.runner,flow.archive
 SELF="scripts/m2_multi_export.py"
 WORKFLOW="m2-multi-run-export-v1"
 APPROVED={
+    "612457dc9e903aecdb5bbcb76d6815edb1091b10":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
     "0b49b63aca646f14de745a4a4c4b57252adf31f7":"20cef87af1488d3e052f08fedb306b085f50a5c677ed40bdc9ad5bd23c507bc3",
     "921d0beda7fb772ec1867d040fd497fdb01dd157":"f40c7a26cd5d06ac47aa84e479b5725f8ffc7a0412a6325d591e96e69c51fe8a",
     "ef949d52c3b9a7aa25ec106abb3d8c2a27743d1c":"e34d1c68634a2869c5a4a55607fab442c34478402db5d15620c227f4e04a9523",
@@ -49,6 +50,71 @@ def artifact_bindings(rows,root):
 
 
 flow.artifact_bindings=artifact_bindings
+
+
+
+def bibliography_policy(payloads, *, source_versions=None):
+    """Quarantine source-empty bibitems without rewriting native bibliography.
+
+    The pinned policy confuses an existing empty canonical key with no mapping.
+    Only a completely empty, own-version-backed placeholder can take this path;
+    real entries and all other metadata/provenance guards use the pinned policy.
+    """
+    views=[];issues=[]
+    for payload in payloads:
+        aids={r["arxiv_id"] for name in runner.TABLE_COLUMNS for r in payload[name]}
+        aids.update(r["arxiv_id"] for r in payload["versions"] if "arxiv_id" in r)
+        if len(aids)!=1:raise ValueError("Bibliography policy requires exactly one publication payload")
+        aid=next(iter(aids));records=[]
+        for original in payload["versions"]:
+            rec=dict(original,arxiv_id=original.get("arxiv_id",aid))
+            view=rec
+            if rec["status"] in {"success","bibliography_only","bbl_fallback"}:
+                name="bibliography_scope_evidence" if "bibliography_scope_evidence" in rec else "bibliography_evidence"
+                entries=rec.get(name,[]);kept=[]
+                for entry in entries:
+                    key=entry.get("projected_key",entry["key"])
+                    if key!="":
+                        kept.append(entry);continue
+                    aliases=rec.get("citation_aliases",{})
+                    if key not in aliases or aliases[key]!="":
+                        raise ValueError("Missing own-version canonical bibliography mapping")
+                    fields=("authors","doi","journal","title","url","year")
+                    rows=[r for r in payload["bibtex"] if r["arxiv_id"]==rec["arxiv_id"] and r["citation_key"]==""]
+                    if (entry["key"]!="" or entry.get("raw")!="" or entry.get("fields")
+                        or entry.get("entry_type")!="misc" or any(entry.get(f) is not None for f in fields)
+                        or any(v is not None for v in entry.get("_identity_fields",{}).values())
+                        or any(e.get("rejected_value") is not None for e in entry.get("field_evidence",{}).values())
+                        or len(rows)!=1 or rows[0]["entry_type"]!="misc" or any(rows[0][f] is not None for f in fields)):
+                        raise ValueError("Nonempty or unbacked empty-key bibliography entry requires review")
+                    issues.append(dict(arxiv_id=rec["arxiv_id"],canonical_key="",field="empty_bibliography_entry",
+                        status="UNRESOLVED",reason_code="EMPTY_BIBLIOGRAPHY_PLACEHOLDER",
+                        reason="Source-empty bibitem retained in native output; not a verified scientific reference",
+                        evidence=[dict(version=rec["version"],original_key=entry["key"],projected_key=key,
+                            root_tex=rec.get("root"),source_file=entry.get("source_file"),
+                            provider=entry.get("provider"),raw_sha256=runner.digest(entry["raw"].encode("utf8")))]))
+                if len(kept)!=len(entries):view=dict(rec,**{name:kept})
+            records.append(view)
+        views.append(dict(payload,versions=records))
+    quality=b2.bibliography_policy(views,source_versions=source_versions)
+    if not issues:return quality
+    quality["issues"].extend(issues)
+    quality["issues"].sort(key=lambda i:(i["arxiv_id"],i["canonical_key"],i["field"]))
+    quality["status"]="UNRESOLVED"
+    quality["unresolved_publications"]=sorted({i["arxiv_id"] for i in quality["issues"]})
+    quality["uncertified_success_versions"]=sum(r["status"]=="success" and r["arxiv_id"] in quality["unresolved_publications"]
+        for p in views for r in p["versions"])
+    return quality
+
+
+# A private instance also routes its non-external execute() through the adapter.
+# The published module and its source bytes remain untouched; verify() still
+# checks the exact pinned source/helper inventory before any native execution.
+_policy_spec=importlib.util.spec_from_file_location("m2_multi_release_dependency",b2.__file__)
+_private_release=importlib.util.module_from_spec(_policy_spec)
+_policy_spec.loader.exec_module(_private_release)
+_private_release.bibliography_policy=bibliography_policy
+flow.b2=_private_release
 
 
 def digest(value):return runner.digest(runner.encoded(value))
