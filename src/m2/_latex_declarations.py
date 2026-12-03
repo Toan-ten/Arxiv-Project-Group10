@@ -119,8 +119,14 @@ class DeclarationsMixin:
         if brace < 0:
             raise ParseError("Malformed TeX macro definition")
         body, frame.end = group(frame.text, brace, inline_literals=False)
-        if not frame.text[start:brace].strip():
+        parameters = re.sub(r"\s+", "", frame.text[start:brace])
+        if not parameters:
             self.macros[macro] = (0, None, body)
+        elif (getattr(self, "tolerant", False)
+              and parameters == "".join(f"#{i}" for i in range(1, len(parameters) // 2 + 1))):
+            # ADR-003: undelimited parameters #1..#n read exactly like a
+            # \newcommand with n mandatory arguments; delimited ones stay opaque.
+            self.macros[macro] = (len(parameters) // 2, None, body)
         else:
             self.macros[macro] = (None, None, body)
         self.record_caption_macro(macro, frame.name, self.macros[macro], frame.path, frame.scope_depth)

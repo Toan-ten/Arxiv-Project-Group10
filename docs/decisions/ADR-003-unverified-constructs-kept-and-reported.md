@@ -98,10 +98,24 @@ sentence it satisfies.
    `.bib` above 8 MiB (cap 256 MiB) the parser keeps every `@string`/`@preamble`, each
    cited key, and the crossref parents of kept entries, in file order. With
    `\nocite{*}` every entry is needed, so the size error stands.
-9. **`inputenc` encoding.** `latin9`, `cp1252` and `applemac` are accepted in addition
+9. **`inputenc` encoding.** `latin9`, `cp1252`, `applemac`, `cp1251`, `cp1250`, `latin2`,
+   `koi8-r` and `cp866` are accepted in addition
    to `latin1`/`ansinew`. A declaration seen in an earlier compiled file applies to
    later non-UTF-8 inputs, as `inputenc` does in TeX. The decoding is noted per file.
    Undecodable bytes still refuse.
+10. **`\def` with undelimited parameters.** `\def\eqref#1{(\ref{#1})}`, with parameter
+    text exactly `#1…#n`, reads like `\newcommand` with n mandatory braced arguments, as
+    TeX does. Delimited parameters (`#1.`) and unbraced arguments still refuse.
+11. **Definitions inside a selected literal branch.** A conditional is not a TeX group,
+    so `\def`/`\let`/`\newcommand`/`\newif` in the branch selected by a literal or
+    `\newif` condition executes normally. Their bodies are skipped while balancing
+    `\if…\fi` (TeX does not expand them while defining). The unselected branch keeps
+    TeX's token-level balancing. An undecided condition still refuses.
+12. **`\IfFileExists{literal}{yes}{no}`.** The yes branch is taken when the file is in
+    the version's own source. The no branch is taken when the file is absent and has a
+    paper-only extension (`.tex`, `.bib`, `.bbl`, images, data), which no TeX
+    distribution supplies. `.sty`/`.cls`, names without extension and dynamic names
+    still refuse.
 
 ## Reporting
 

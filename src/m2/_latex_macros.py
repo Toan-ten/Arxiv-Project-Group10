@@ -235,7 +235,41 @@ def literal_proof_redefinition(argc, default, before, after, macros):
     return "#" not in residual
 
 
-def constant_branch(text, pos, name, *, truth=None, known=(), declarations=False, operand_end=None, projection=None):
+def _skip_active_definition(text, token, end):
+    """Return the end of a literal \\def-family, \\let or \\newif declaration (ADR-003)."""
+    cursor = skip_space(text, end)
+    if token in {"newcommand", "renewcommand", "providecommand", "DeclareRobustCommand"}:
+        cursor += int(text[cursor:cursor + 1] == "*")
+        cursor = skip_space(text, cursor)
+        if text[cursor:cursor + 1] == "{":
+            _, cursor = group(text, cursor)
+        else:
+            _, cursor = command(text, cursor)
+        cursor = options(text, options(text, cursor))
+        _, cursor = group(text, skip_space(text, cursor))
+        return cursor
+    if text[cursor:cursor + 1] != "\\":
+        raise ParseError("Declarations inside literal conditional require scoped TeX semantics")
+    _, cursor = command(text, cursor)
+    if token == "newif":
+        return cursor
+    if token == "let":
+        cursor = skip_space(text, cursor)
+        cursor += int(text[cursor:cursor + 1] == "=")
+        cursor = skip_space(text, cursor)
+        if text[cursor:cursor + 1] == "\\":
+            _, cursor = command(text, cursor)
+            return cursor
+        return cursor + 1
+    brace = text.find("{", cursor)
+    if brace < 0 or re.search(r"[\\{}]", text[cursor:brace]):
+        raise ParseError("Declarations inside literal conditional require scoped TeX semantics")
+    _, cursor = group(text, brace)
+    return cursor
+
+
+def constant_branch(text, pos, name, *, truth=None, known=(), declarations=False, operand_end=None, projection=None,
+                    tolerant=False):
     """Select literal TeX true/false only; unknown predicates stay unsupported.
 
     No macro expansion or filesystem probing occurs while finding the boundary.
@@ -275,6 +309,12 @@ def constant_branch(text, pos, name, *, truth=None, known=(), declarations=False
             # participate in TeX's skipped-branch balancing.
             if inactive:
                 cursor = end
+                continue
+            if tolerant and decision is not None:
+                # ADR-003: a conditional is not a TeX group, so a definition in the
+                # SELECTED branch executes normally once spliced back. Skip its body
+                # (never expanded by TeX while defining) when balancing \if/\fi.
+                cursor = _skip_active_definition(text, token, end)
                 continue
             raise ParseError("Declarations inside literal conditional require scoped TeX semantics")
         if token == "verb":

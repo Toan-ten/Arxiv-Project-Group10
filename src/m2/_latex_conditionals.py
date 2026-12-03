@@ -4,11 +4,16 @@ from __future__ import annotations
 import re
 from ._latex_errors import ParseError
 from ._latex_macros import constant_branch, preamble_rendering_projection
-from ._latex_scanner import command, skip_space, splice_tokens
+from ._latex_errors import MissingResourceError
+from ._latex_scanner import command, group, skip_space, splice_tokens
 
 
 class ConditionalsMixin:
     """Ordered expansion behavior; mutable state belongs to Gatherer/frame."""
+
+    def _branch(self, *args, **kwargs):
+        # ADR-003: tolerant mode lets a selected branch carry TeX definitions.
+        return constant_branch(*args, tolerant=getattr(self, "tolerant", False), **kwargs)
 
     def _expand_newif(self, frame):
         if frame.name in self.macros:
@@ -24,7 +29,7 @@ class ConditionalsMixin:
     def _expand_boolean(self, frame):
         if frame.name in self.macros:
             raise ParseError("Locally redefined newif predicate: " + frame.name)
-        selected, after = constant_branch(frame.text, frame.pos, frame.name, truth=self.booleans[frame.name], known=self.booleans, declarations=True)
+        selected, after = self._branch(frame.text, frame.pos, frame.name, truth=self.booleans[frame.name], known=self.booleans, declarations=True)
         self.math_aliases_used.add("Source newif selected: " + frame.name + "=" + str(self.booleans[frame.name]).lower())
         frame.text = splice_tokens(frame.text, frame.pos, selected, after)
         return 'continue'
@@ -38,7 +43,7 @@ class ConditionalsMixin:
         chars = frame.text[start:start + 2]
         if not re.fullmatch(r"[A-Za-z0-9{} ]{2}", chars):
             raise ParseError("Unsupported conditional/dynamic compilation command: if")
-        selected, after = constant_branch(frame.text, frame.pos, frame.name, truth=chars[0] == chars[1], known=self.booleans, operand_end=start + 2)
+        selected, after = self._branch(frame.text, frame.pos, frame.name, truth=chars[0] == chars[1], known=self.booleans, operand_end=start + 2)
         self.math_aliases_used.add("Literal TeX character comparison from source: " + repr(chars))
         frame.text = splice_tokens(frame.text, frame.pos, selected, after)
         return 'continue'
@@ -49,7 +54,7 @@ class ConditionalsMixin:
         target, cursor = command(frame.text, skip_space(frame.text,frame.end))
         if not self.condition_symbols.get(target):
             raise ParseError("Unsupported conditional/dynamic compilation command: ifdefined")
-        selected, after = constant_branch(frame.text,frame.pos,frame.name,truth=True,known=self.booleans,
+        selected, after = self._branch(frame.text,frame.pos,frame.name,truth=True,known=self.booleans,
                                           declarations=True,operand_end=cursor)
         self.math_aliases_used.add("ifdefined verified by prior top-level source declaration: " + target)
         frame.text = splice_tokens(frame.text,frame.pos,selected,after)
@@ -95,7 +100,7 @@ class ConditionalsMixin:
                 raise ParseError("Unterminated expandable ifnum operand")
             cursor = after  # explicit nonexpandable number terminator
         truth = {"<":left<right,"=":left==right,">":left>right}[relation]
-        selected,after = constant_branch(frame.text,frame.pos,frame.name,truth=truth,known=self.booleans,operand_end=cursor)
+        selected,after = self._branch(frame.text,frame.pos,frame.name,truth=truth,known=self.booleans,operand_end=cursor)
         self.math_aliases_used.add("ifnum verified literal/source integers: " + str(left)+relation+str(right))
         frame.text = splice_tokens(frame.text,frame.pos,selected,after)
         return 'continue'
@@ -107,7 +112,7 @@ class ConditionalsMixin:
             raise ParseError("Locally redefined preamble rendering command")
         _,cursor = command(frame.text,skip_space(frame.text,frame.end))
         _,cursor = command(frame.text,skip_space(frame.text,cursor))
-        selected,after = constant_branch(frame.text,frame.pos,frame.name,known=self.booleans,operand_end=cursor,
+        selected,after = self._branch(frame.text,frame.pos,frame.name,known=self.booleans,operand_end=cursor,
                                          projection=preamble_rendering_projection)
         self.math_aliases_used.add("Engine-independent equivalent preamble package branches: ifx")
         frame.text = splice_tokens(frame.text,frame.pos,selected,after)
@@ -118,7 +123,7 @@ class ConditionalsMixin:
             raise ParseError("Locally redefined engine predicate requires TeX semantics: " + frame.name)
         if not self.document_started and self.macros.keys() & {"usepackage", "DeclareGraphicsExtensions"}:
             raise ParseError("Locally redefined preamble rendering command")
-        selected, after = constant_branch(frame.text, frame.pos, frame.name, known=self.booleans,
+        selected, after = self._branch(frame.text, frame.pos, frame.name, known=self.booleans,
                                           projection=None if self.document_started else preamble_rendering_projection)
         self.math_aliases_used.add("Engine-independent identical/projected preamble branches: " + frame.name)
         frame.text = splice_tokens(frame.text, frame.pos, selected, after)
@@ -135,7 +140,7 @@ class ConditionalsMixin:
         if frame.name == "ifCLASSINFOpdf" and self.macros.keys() & {"usepackage", "DeclareGraphicsExtensions"}:
             raise ParseError("Locally redefined preamble rendering command")
         truth = None if frame.name == "ifCLASSINFOpdf" else option in self.class_options
-        selected, after = constant_branch(frame.text, frame.pos, frame.name, truth=truth, known={
+        selected, after = self._branch(frame.text, frame.pos, frame.name, truth=truth, known={
             "ifCLASSOPTIONcompsoc", "ifCLASSOPTIONcaptionsoff", "ifCLASSINFOpdf"},
             projection=preamble_rendering_projection if frame.name == "ifCLASSINFOpdf" and not self.document_started else None)
         self.math_aliases_used.add("IEEE conditional from literal class options/equal branches: " + frame.name)
@@ -145,7 +150,38 @@ class ConditionalsMixin:
     def _expand_literal_condition(self, frame):
         if frame.name in self.macros:
             raise ParseError("Locally redefined literal conditional: " + frame.name)
-        selected, after = constant_branch(frame.text, frame.pos, frame.name, known=self.booleans)
+        selected, after = self._branch(frame.text, frame.pos, frame.name, known=self.booleans)
         self.math_aliases_used.add("Literal conditional selected from source: " + frame.name)
         frame.text = splice_tokens(frame.text, frame.pos, selected, after)
+        return 'continue'
+
+    # Extensions a TeX distribution never supplies for a paper: absent from the
+    # arXiv source means absent at compile time (ADR-003).
+    SOURCE_ONLY_EXTENSIONS = {".tex", ".bib", ".bbl", ".png", ".jpg", ".jpeg", ".pdf", ".eps",
+                              ".ps", ".svg", ".tikz", ".pgf", ".csv", ".dat", ".txt", ".gif"}
+
+    def _expand_if_file_exists(self, frame):
+        """ADR-003: \\IfFileExists{literal}{yes}{no} decided from the version's own files.
+
+        Present in the source → yes. Absent with a paper-only extension → no.
+        Anything a TeX distribution could provide (.sty, .cls, no extension, …)
+        or a dynamic name still refuses.
+        """
+        refused = ParseError("Unsupported conditional/dynamic compilation command: IfFileExists")
+        name, cursor = group(frame.text, skip_space(frame.text, frame.end))
+        yes, cursor = group(frame.text, skip_space(frame.text, cursor))
+        no, cursor = group(frame.text, skip_space(frame.text, cursor))
+        name = name.strip()
+        if not name or re.search(r"[\\#{}$]", name):
+            raise refused
+        try:
+            self.resolve(name, frame.path, "")
+            present = True
+        except MissingResourceError:
+            suffix = ("." + name.rsplit(".", 1)[1].lower()) if "." in name.rsplit("/", 1)[-1] else ""
+            if suffix not in self.SOURCE_ONLY_EXTENSIONS:
+                raise refused
+            present = False
+        self.math_aliases_used.add(f"IfFileExists decided from version files: {name}={str(present).lower()}")
+        frame.text = splice_tokens(frame.text, frame.pos, yes if present else no, cursor)
         return 'continue'

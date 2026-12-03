@@ -193,6 +193,9 @@ class ExpansionMixin:
                 raise ParseError("Locally changed IEEE class condition requires scoped TeX semantics: " + frame.name)
             elif frame.name in {"ifCLASSOPTIONcompsoc", "ifCLASSOPTIONcaptionsoff", "ifCLASSINFOpdf"}:
                 action = self._expand_ieee_condition(frame)
+            elif (frame.name == "IfFileExists" and getattr(self, "tolerant", False)
+                  and frame.name not in self.macros):
+                action = self._expand_if_file_exists(frame)
             elif frame.name in {"iftrue", "iffalse"}:
                 action = self._expand_literal_condition(frame)
             elif frame.name in {"input", "include", "subfile"}:

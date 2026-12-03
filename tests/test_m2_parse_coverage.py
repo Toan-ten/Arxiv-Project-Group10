@@ -391,6 +391,50 @@ class UnverifiedConstructTests(ParseCoverageCase):
         self.assertEqual(result["versions"][0]["status"], "success", result["versions"][0].get("error"))
         self.assertIn("\u0433\u043e\u0434", self.content(result))
 
+    def sentences(self, result):
+        return [n["content"] for n in result["elements"] if n["kind"] == "sentence"]
+
+    def test_undelimited_def_parameters_expand_like_newcommand(self):
+        pre = r"\def\eqrefx#1{(\ref{#1})}\def\pair#1#2{(#1, #2)}"
+        result = self.parse({"main.tex": tex(r"See \eqrefx{eq:a} and \pair{x}{y}.", pre)}, tolerant=True)
+        self.assertEqual(self.sentences(result), [r"See (\ref{eq:a}) and (x, y)."])
+        for pre, body in ((r"\def\dlm#1.{[#1]}", r"See \dlm 3."), (r"\def\eqrefx#1{(#1)}", r"See \eqrefx eq.")):
+            with self.subTest(pre=pre):
+                self.temp.cleanup()
+                self.temp = tempfile.TemporaryDirectory()
+                self.addCleanup(self.temp.cleanup)
+                record = self.parse({"main.tex": tex(body, pre)}, tolerant=True)["versions"][0]
+                self.assertNotEqual(record["status"], "success")
+
+    def test_definition_inside_selected_literal_branch(self):
+        for pre, expected in ((r"\iftrue\def\model{GPT}\else\def\model{BERT}\fi", "Use GPT now."),
+                              (r"\iffalse\def\model{GPT}\else\def\model{BERT}\fi", "Use BERT now."),
+                              (r"\newif\ifdraft\ifdraft\def\model{A}\else\let\model\relax\def\model{\textbf{B}}\fi",
+                               "Use B now.")):
+            with self.subTest(pre=pre):
+                self.temp.cleanup()
+                self.temp = tempfile.TemporaryDirectory()
+                self.addCleanup(self.temp.cleanup)
+                result = self.parse({"main.tex": tex(r"Use \model{} now.", pre)}, tolerant=True)
+                self.assertEqual(self.sentences(result), [expected], result["versions"][0].get("error"))
+        self.temp.cleanup()
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        strict = self.parse({"main.tex": tex(r"Use \model{} now.", r"\iftrue\def\model{GPT}\fi")})
+        self.assertIn("Declarations inside literal conditional", strict["versions"][0]["error"])
+
+    def test_if_file_exists_decided_from_version_files(self):
+        body = (r"\IfFileExists{fig/a.pdf}{Have alpha.}{No alpha.} \IfFileExists{fig/b.pdf}{Have beta.}{No beta.}")
+        result = self.parse({"main.tex": tex(body), "fig/a.pdf": "%PDF"}, tolerant=True)
+        self.assertEqual(self.sentences(result), ["Have alpha.", "No beta."])
+        for body in (r"\IfFileExists{mystyle.sty}{A.}{B.}", r"\IfFileExists{\jobname.bbl}{A.}{B.}"):
+            with self.subTest(body=body):
+                self.temp.cleanup()
+                self.temp = tempfile.TemporaryDirectory()
+                self.addCleanup(self.temp.cleanup)
+                record = self.parse({"main.tex": tex(body)}, tolerant=True)["versions"][0]
+                self.assertNotEqual(record["status"], "success")
+
     def test_code_named_environment_refuses(self):
         record = self.parse({"main.tex": tex(r"\begin{python}x = 1\end{python}")}, tolerant=True)["versions"][0]
         self.assertNotEqual(record["status"], "success")
