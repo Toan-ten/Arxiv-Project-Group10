@@ -357,9 +357,8 @@ class EnvironmentContent:
         elif env == "empheq" and "empheq" in self.gatherer.packages:
             self._environment_empheq(frame, env, optional_title, raw)
         elif env in MATH_ENVS:
-            if env.rstrip("*") in {"align", "alignat", "eqnarray"}:
-                raw = r"\begin{aligned}" + raw + r"\end{aligned}"
-            self.add("block_formula", r"\begin{equation}" + raw.strip() + r"\end{equation}", frame.current())
+            self.add("block_formula", r"\begin{equation}" + _equation_body(env, raw).strip()
+                     + r"\end{equation}", frame.current())
         elif (env in {"deluxetable", "deluxetable*"}
               and (self.gatherer.document_class or "").startswith("aastex")):
             if env in self.gatherer.local_environments:
@@ -893,3 +892,45 @@ class EnvironmentContent:
             self.parse(raw, frame.current(), frame.depth + 1)
         finally:
             self.credits_depth -= 1
+
+
+_ALIGNAT_COLUMNS = re.compile(r"\s*\{\s*(\d+)\s*\}")
+_SHOVE = re.compile(r"\\shove(?:left|right)(?![A-Za-z@])\s*")
+
+
+def _unwrap_shove(raw):
+    """Drop multline's \\shoveleft/\\shoveright, keeping each braced argument."""
+    out, cursor = [], 0
+    for match in _SHOVE.finditer(raw):
+        if match.start() < cursor:
+            continue
+        if match.end() >= len(raw) or raw[match.end()] != "{":
+            raise ParseError("Unbraced multline shove argument")
+        body, end = group(raw, match.end())
+        out.append(raw[cursor:match.start()] + body)
+        cursor = end
+    return "".join(out) + raw[cursor:]
+
+
+def _equation_body(env, raw):
+    """Body of the unified ``equation`` envelope for an amsmath display environment.
+
+    ``equation`` holds one line, so multi-line displays get the matching inner
+    environment: align/eqnarray -> aligned, alignat{n} -> alignedat{n}, and
+    gather/multline with a line break -> gathered (multline's shove commands
+    only position a line).
+    """
+    name = env.rstrip("*")
+    if name in {"align", "eqnarray"}:
+        return r"\begin{aligned}" + raw + r"\end{aligned}"
+    if name == "alignat":
+        columns = _ALIGNAT_COLUMNS.match(raw)
+        if columns is None:
+            raise ParseError("alignat without a literal column count")
+        return (r"\begin{alignedat}{" + columns[1] + "}" + raw[columns.end():]
+                + r"\end{alignedat}")
+    if name in {"gather", "multline"} and "\\\\" in raw:
+        if name == "multline":
+            raw = _unwrap_shove(raw)
+        return r"\begin{gathered}" + raw.strip() + r"\end{gathered}"
+    return raw

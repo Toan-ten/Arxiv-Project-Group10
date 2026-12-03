@@ -459,6 +459,38 @@ class UnverifiedConstructTests(ParseCoverageCase):
                 self.assertNotEqual(record["status"], "success")
 
 
+class MultiLineDisplayMathTests(ParseCoverageCase):
+    """Every block formula is one compilable ``equation`` envelope (parsing.md, Math Normalization)."""
+
+    def formulas(self, body):
+        result = self.parse({"main.tex": tex("Lead text here.\n" + body, "\\usepackage{amsmath}\n")})
+        self.assertEqual(result["versions"][0]["status"], "success", result["versions"][0].get("error"))
+        return [e["content"] for e in result["elements"] if e["kind"] == "block_formula"]
+
+    def test_alignat_keeps_column_count_on_alignedat(self):
+        self.assertEqual(self.formulas(r"\begin{alignat}{2} a &= b &\quad c &= d \\ e &= f \end{alignat}"),
+                         [r"\begin{equation}\begin{alignedat}{2} a &= b &\quad c &= d \\ e &= f \end{alignedat}\end{equation}"])
+        self.assertEqual(self.formulas(r"\begin{alignat*}{1} a &= b \end{alignat*}"),
+                         [r"\begin{equation}\begin{alignedat}{1} a &= b \end{alignedat}\end{equation}"])
+
+    def test_alignat_without_literal_count_refuses(self):
+        result = self.parse({"main.tex": tex(r"Lead text. \begin{alignat}{\n} a &= b \end{alignat}",
+                                             "\\usepackage{amsmath}\n")})
+        self.assertIn("alignat without a literal column count", result["versions"][0]["error"])
+
+    def test_multiline_gather_and_multline_get_gathered(self):
+        self.assertEqual(self.formulas(r"\begin{gather} p = q \\ r = s \end{gather}"),
+                         [r"\begin{equation}\begin{gathered}p = q \\ r = s\end{gathered}\end{equation}"])
+        self.assertEqual(self.formulas(r"\begin{multline*} a + b \\ \shoveleft{= c + {d}} \\ = e \end{multline*}"),
+                         [r"\begin{equation}\begin{gathered}a + b \\ = c + {d} \\ = e\end{gathered}\end{equation}"])
+
+    def test_single_line_displays_are_unchanged(self):
+        self.assertEqual(self.formulas(r"\begin{gather} p = q \end{gather} \begin{multline} a = b \end{multline}"),
+                         [r"\begin{equation}p = q\end{equation}", r"\begin{equation}a = b\end{equation}"])
+        self.assertEqual(self.formulas(r"\begin{align} a &= b \\ c &= d \end{align}"),
+                         [r"\begin{equation}\begin{aligned}a &= b \\ c &= d \end{aligned}\end{equation}"])
+
+
 def test_m1_artifact_jobname_selects_root(m2_external_bbl):
     import hashlib
     import json
