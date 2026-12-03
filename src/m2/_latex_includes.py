@@ -17,7 +17,8 @@ from ._latex_scanner import (
 
 # inputenc option -> Python codec (ADR-003 adds latin9, cp1252, applemac).
 INPUTENC_CODECS = {"latin1": "latin-1", "ansinew": "cp1252", "cp1252": "cp1252",
-                   "latin9": "iso-8859-15", "applemac": "mac_roman"}
+                   "latin9": "iso-8859-15", "applemac": "mac_roman", "cp1251": "cp1251",
+                   "cp1250": "cp1250", "latin2": "iso-8859-2", "koi8-r": "koi8_r", "cp866": "cp866"}
 
 # Files distributed with TeX Live/MiKTeX that papers \input but arXiv omits.
 TEX_DISTRIBUTION_INPUTS = {
@@ -72,7 +73,7 @@ class SourceIncludesMixin:
             return strip_comments(text) if comments else text
         comments_removed = False
         tolerant = getattr(self, "tolerant", False)
-        options = "latin1|ansinew|latin9|cp1252|applemac" if tolerant else "latin1|ansinew"
+        options = "|".join(map(re.escape, INPUTENC_CODECS)) if tolerant else "latin1|ansinew"
         pattern = (r"\\(?:usepackage|RequirePackage)\s*\[\s*(" + options
                    + r")\s*\]\s*\{\s*inputenc\s*\}")
         try:

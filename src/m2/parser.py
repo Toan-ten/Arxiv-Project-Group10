@@ -1591,6 +1591,14 @@ class Tree(LayoutCommands, InlineContent, EnvironmentContent, FormattedLeaves, H
             self.unverified["dropped:" + name] += 1
             self.warnings.append("ADR-003 layout command dropped: \\" + name)
             return
+        if name == "PARstart":
+            # IEEE drop cap: \PARstart{C}{ombinatorial} prints "Combinatorial".
+            first, cursor = group(text, skip_space(text, end))
+            rest, cursor = group(text, skip_space(text, cursor))
+            frame.buffer.append(first + rest)
+            frame.end = cursor
+            self.unverified["projected:PARstart"] += 1
+            return
         end += int(text[end:end + 1] == "*")
         for _ in range(4):
             after = skip_space(text, end)

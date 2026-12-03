@@ -372,6 +372,29 @@ class UnverifiedConstructTests(ParseCoverageCase):
         strict = self.parse({"main.tex": tex("Intro sentence. " + algo, pre)})["versions"][0]
         self.assertNotEqual(strict["status"], "success")
 
+    def test_sample_layout_commands_dropped_and_parstart_projected(self):
+        body = (r"\needspace{3\baselineskip}\LinesNotNumbered\IEEEtriggeratref{9}\starttwocolumn"
+                r"\setcounterref{lemma}{lem:a}\PARstart{C}{ombinatorial} problems matter.")
+        result = self.parse({"main.tex": tex(body)}, tolerant=True)
+        record = result["versions"][0]
+        self.assertEqual(record["status"], "success", record.get("error"))
+        self.assertEqual([n["content"] for n in result["elements"] if n["kind"] == "sentence"],
+                         ["Combinatorial problems matter."])
+        self.assertEqual(record["unverified_constructs"]["projected:PARstart"], 1)
+
+    def test_declared_cp1251_inputenc_decodes(self):
+        version = Path(self.temp.name) / AID.replace(".", "-") / "v1"
+        version.mkdir(parents=True)
+        source = tex("Text with \u0433\u043e\u0434 inside.", r"\usepackage[cp1251]{inputenc}")
+        (version / "main.tex").write_bytes(source.encode("cp1251"))
+        result = parse_versions(AID, [(1, version)], tolerant=True)
+        self.assertEqual(result["versions"][0]["status"], "success", result["versions"][0].get("error"))
+        self.assertIn("\u0433\u043e\u0434", self.content(result))
+
+    def test_code_named_environment_refuses(self):
+        record = self.parse({"main.tex": tex(r"\begin{python}x = 1\end{python}")}, tolerant=True)["versions"][0]
+        self.assertNotEqual(record["status"], "success")
+
     def test_code_math_and_local_environments_still_refuse(self):
         cases = ((r"\begin{Verbatim}x = 1\end{Verbatim}", ""),
                  (r"\begin{numcases}{x=}1\end{numcases}", ""),

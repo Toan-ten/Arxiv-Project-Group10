@@ -139,11 +139,17 @@ UNVERIFIED_LAYOUT_DROP = {
     "pagecolor": "m", "enlargethispage": "sm", "listoffigures": "", "listoftables": "",
     "tableofcontents": "", "balance": "", "sloppy": "", "fussy": "", "raggedbottom": "",
     "flushbottom": "", "allowdisplaybreaks": "o", "captionsetup": "om",
+    # Seen in the 04/12 sample: page breaking, line numbering, IEEE reference
+    # triggers, journal header/footer slots and counter-from-label assignments.
+    "needspace": "m", "Needspace": "sm", "LinesNotNumbered": "", "LinesNumbered": "",
+    "IEEEtriggeratref": "m", "IEEEtriggercmd": "m", "starttwocolumn": "", "dochead": "m",
+    "pageonefooter": "m", "setcounterref": "mm", "addtocounterref": "mm", "nopagebreak": "o",
+    "cleardoublepage": "",
 }
 # Environment names that hold code, display mathematics or tables. A code or
 # math body cannot be parsed as prose; a table-like body becomes one figure leaf
 # ("Tables also considered a type of Figure", parsing.md).
-UNVERIFIED_ENV_REFUSED_RE = r"(?i)(verbatim|listing|minted|code|lstlisting|equation|align|gather|multline|eqn|cases|math|array|matrix|prooftree|algorithm|algorithmic|comment|bibliograph|references|thebib)"
+UNVERIFIED_ENV_REFUSED_RE = r"(?i)(verbatim|listing|minted|code|lstlisting|equation|align|gather|multline|eqn|cases|math|array|matrix|prooftree|algorithm|algorithmic|comment|bibliograph|references|thebib|python|pycon|bash|shell|console|julia|matlab|rcode|sql|json|yaml)"
 UNVERIFIED_ENV_TABLE_RE = r"(?i)(tab|longtable|tblr|tabu|picture|overpic|fig|wrap|floatrow)"
 UNVERIFIED_SPAN_LIMIT = 2000
 
