@@ -19,21 +19,99 @@ def test_unknown_member_rejected():
     with pytest.raises(ValueError, match='STUDENT_ID'):simple.member_range('00000000')
 
 
-@pytest.mark.parametrize('directory',['archives','01_archives'])
-def test_configuration_autodiscovers_50_and_defaults_two_workers(tmp_path,directory):
-    root=tmp_path/'MyDrive/M1-pipeline-optimization-full/24120232'/directory
+def metadata_archives(root, student):
     root.mkdir(parents=True)
-    for n in range(101,151):
-        for suffix in ('.tar.gz','.manifest.json','.tar.gz.sha256'):
-            (root/f'cohort_{n:04d}_corpus{suffix}').touch()
-    cfg=simple.configure('24120232',tmp_path,tmp_path/'scratch')
-    assert cfg['workers']==2 and cfg['start_cohort']==101 and cfg['end_cohort']==150
-    assert cfg['input_roots']==[str(root.resolve())]
+    start,end=simple.member_range(student)
+    for n in range(start,end+1):
+        owner,ids=m.archive.expected_ids(n);stem=f'cohort_{n:04d}_corpus'
+        data=(stem+student).encode();(root/(stem+'.tar.gz')).write_bytes(data)
+        digest=m.filehash(root/(stem+'.tar.gz'))
+        (root/(stem+'.manifest.json')).write_bytes(m.encoded(dict(cohort_number=n,archive_filename=stem+'.tar.gz',archive_sha256=digest,expected_ids=ids,expected_count=100,included_ids=[],included_count=0,omitted_count=100)))
+        (root/(stem+'.tar.gz.sha256')).write_text(digest+'  '+stem+'.tar.gz',encoding='utf-8')
+    return root
+
+
+def test_manual_configuration_selects_exact_root_even_when_copy_exists(tmp_path,monkeypatch):
+    monkeypatch.setattr(simple,'discover_inputs',Mock(side_effect=AssertionError('No discovery allowed')))
+    root=metadata_archives(tmp_path/'archives','24120232')
+    other=metadata_archives(tmp_path/'archives (2)','24120232')
+    output=tmp_path/'existing shared output';output.mkdir()
+    cfg=simple.configure('24120232',str(root),str(output),scratch=str(tmp_path/'scratch'))
+    assert cfg['workers']==2 and (cfg['start_cohort'],cfg['end_cohort'])==(101,150)
+    assert cfg['input_roots']==[str(root)] and cfg['output_root']==str(output)
     assert cfg['runtime_sha']==simple.RUNTIME_SHA and not cfg['local_development']
-    assert 'Candidate_Output' in cfg['output_root']
+    assert not list(output.iterdir()), 'Only the temporary permission probe may be removed'
     (root/'cohort_0101_corpus.manifest.json').unlink()
     with pytest.raises(ValueError,match='cohort_0101_corpus.manifest.json'):
-        simple.configure('24120232',tmp_path,tmp_path/'scratch')
+        simple.configure('24120232',str(root),str(output),scratch=str(tmp_path/'scratch'))
+    assert other.is_dir()
+
+
+def test_manual_configuration_wrong_input_never_falls_back(tmp_path):
+    metadata_archives(tmp_path/'archives (2)','24120010')
+    output=tmp_path/'shared';output.mkdir()
+    with pytest.raises(ValueError,match='INPUT_ROOT'):
+        simple.configure('24120010',str(tmp_path/'archives'),str(output))
+
+
+@pytest.mark.parametrize('bad',['archive','sidecar','ownership'])
+def test_manual_input_checksum_and_ownership_guards(tmp_path,bad):
+    root=metadata_archives(tmp_path/'archives','24120010');output=tmp_path/'shared';output.mkdir()
+    if bad=='archive':(root/'cohort_0001_corpus.tar.gz').write_bytes(b'corrupt source')
+    elif bad=='sidecar':(root/'cohort_0001_corpus.tar.gz.sha256').write_text('0'*64+'  cohort_0001_corpus.tar.gz',encoding='utf-8')
+    else:
+        p=root/'cohort_0001_corpus.manifest.json';value=m.read(p);value['expected_ids']=m.archive.expected_ids(51)[1];p.write_bytes(m.encoded(value))
+    with pytest.raises(ValueError):simple.configure('24120010',str(root),str(output))
+
+
+@pytest.mark.parametrize('relation',['same','output_inside','input_inside'])
+def test_manual_input_output_overlap_rejected(tmp_path,relation):
+    root=metadata_archives(tmp_path/'archives','24120010')
+    if relation=='same':output=root
+    elif relation=='output_inside':output=root/'shared';output.mkdir()
+    else:output=root.parent
+    with pytest.raises(ValueError,match='overlap'):
+        simple.configure('24120010',str(root),str(output))
+
+
+def test_shared_output_missing_or_unwritable_is_rejected(tmp_path,monkeypatch):
+    root=metadata_archives(tmp_path/'archives','24120010');output=tmp_path/'shared'
+    with pytest.raises(ValueError,match='OUTPUT_ROOT'):simple.configure('24120010',str(root),str(output))
+    output.mkdir()
+    def denied(*args,**kwargs):raise PermissionError('test denied')
+    monkeypatch.setattr(simple.tempfile,'TemporaryDirectory',denied)
+    with pytest.raises(ValueError,match='OUTPUT_ROOT.*read/write'):
+        simple.configure('24120010',str(root),str(output))
+
+
+def test_two_members_share_output_but_have_disjoint_campaigns(tmp_path):
+    output=tmp_path/'shared';output.mkdir();contexts=[]
+    for student in ('24120010','24120035'):
+        root=metadata_archives(tmp_path/student/'archives',student)
+        config=simple.configure(student,str(root),str(output),scratch=str(tmp_path/'scratch'))
+        ctx=m.context(dict(config,local_development=True));contexts.append(ctx)
+        assert ctx['campaign'].parent==output/student
+    with m.writer(contexts[0]), m.writer(contexts[1]):
+        assert all((ctx['campaign']/'.coverage-first-writer.lock').is_file() for ctx in contexts)
+        assert all((ctx['campaign']/'definition.json').is_file() for ctx in contexts)
+    assert contexts[0]['campaign']!=contexts[1]['campaign']
+    assert (contexts[0]['campaign']/'definition.json').is_file()
+
+
+def test_manual_path_alias_same_bytes_retains_identity_changed_data_does_not(tmp_path):
+    import shutil
+    root=metadata_archives(tmp_path/'archives','24120010');alias=tmp_path/'archives (2)';shutil.copytree(root,alias)
+    output=tmp_path/'shared';output.mkdir()
+    def context(path):
+        cfg=simple.configure('24120010',str(path),str(output),scratch=str(tmp_path/'scratch'))
+        return m.context(dict(cfg,local_development=True))
+    original=context(root);same=context(alias)
+    assert original['identity']==same['identity'] and original['campaign']==same['campaign']
+    p=alias/'cohort_0001_corpus.tar.gz';p.write_bytes(b'different declared source')
+    digest=m.filehash(p);sidecar=alias/'cohort_0001_corpus.manifest.json';value=m.read(sidecar);value['archive_sha256']=digest;sidecar.write_bytes(m.encoded(value))
+    (alias/'cohort_0001_corpus.tar.gz.sha256').write_text(digest+'  '+p.name,encoding='utf-8')
+    changed=context(alias)
+    assert changed['identity']!=original['identity'] and changed['campaign']!=original['campaign']
 
 
 def test_duplicate_input_cohorts_rejected(tmp_path):
@@ -69,6 +147,7 @@ def test_fresh_report_and_finalize_three_tables_no_reparse(cfg,monkeypatch):
     assert report['versions']==4 and report['statuses']==result['statuses']
     assert report['bibliography_records']>0 and report['peak_observed_process_tree_rss_bytes']>0
     out=simple.finalize(cfg);root=Path(out['output']);manifest=m.read(root/'manifest.json')
+    assert root.is_relative_to(Path(cfg['output_root'])/cfg['student_id'])
     assert out['dataset_ready'] is False and m.cf.verify_export(root)['rows']==result['rows']
     assert manifest['statuses']=={'strict_success':2,'partial_success':2}
     import zipfile
@@ -173,6 +252,10 @@ def test_notebook_five_cells_pinned_runtime_and_safe_stop():
     assert 'invoke("resume")' in code and 'invoke("finalize")' in code
     assert 'RUN_' not in code and 'local_development=True' not in code
     assert 'pyarrow==26.0.1' in code and 'psutil==7.2.2' in code
+    config=ast.parse(cells[0].source)
+    assert [node.targets[0].id for node in config.body if isinstance(node,ast.Assign)]==['STUDENT_ID','INPUT_ROOT','OUTPUT_ROOT']
+    assert '--input-root' in code and '--output-root' in code
+    assert 'ACTIVE_CONFIG' in code
     assert 'input(' not in code and 'unlink(' not in code
     assert 'print(line, end="", flush=True)' in code
 

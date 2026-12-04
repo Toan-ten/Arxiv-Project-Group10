@@ -1,7 +1,7 @@
 # M2 Coverage-first: notebook 5 cells
 
 Open `notebooks/m2/M2_CoverageFirst_Simple_Colab.ipynb` on Google Colab.
-Only edit STUDENT_ID; choose CPU/None. Run cells from top to bottom.
+Only edit STUDENT_ID, INPUT_ROOT and OUTPUT_ROOT; choose CPU/None. Run cells from top to bottom.
 The Run cell processes the assigned 50 cohorts without another confirmation.
 
 | MSSV | Cohorts |
@@ -23,10 +23,12 @@ The Run cell processes the assigned 50 cohorts without another confirmation.
 
 ## Five cells
 
-1. Configuration: select member ID.
+1. Configuration: select member ID, exact input directory and shared output root.
 2. Mount + Setup: mount Drive, install pyarrow 26.0.1 / psutil 7.2.2, verify
-   immutable checkouts and fingerprint, discover inputs and verify sidecar
-   headers. This does not parse or create a Drive campaign.
+   immutable checkouts and fingerprint, check exactly the chosen input directory,
+   all 50 manifests/ownership/sidecars and full archive SHA-256. A unique temporary
+   directory/file verifies shared-output read/write permissions, then only that
+   probe is removed. This does not parse or create a Drive campaign.
 3. Run / Auto Resume: two publication workers; source extraction and parsing
    in /content. Only the coordinator publishes Drive evidence. Each completed
    publication gets a checksum-verified checkpoint immediately. Cohort receipts
@@ -37,16 +39,35 @@ The Run cell processes the assigned 50 cohorts without another confirmation.
    stream publication row groups unchanged into three member Parquet files.
    Keep all raw/opaque and audit evidence in raw_and_audit.zip. Do not parse.
 
-Input preference: `/content/drive/MyDrive/M1-pipeline-optimization-full/<MSSV>/archives`
-(or `01_archives`). Also supports `M2_ALL_ARCHIVES/<MSSV>` and a bounded
-metadata-only search of MyDrive (depth 4, at most 300 directories). Folder
-shortcuts are followed with canonical-path cycle prevention. Add the shared M1
-folder as a MyDrive shortcut if discovery cannot find it. Duplicate selected
-cohorts or incomplete corpus/BBL triplets are errors; input is never created.
-Every cohort needs `cohort_NNNN_corpus.tar.gz`, `.manifest.json`,
-`.tar.gz.sha256`; optional BBL triplet is validated by the frozen engine.
+Configuration cell has exactly three values:
 
-Output: `/content/drive/MyDrive/M2_CoverageFirst_Candidate_Output/<MSSV>/coverage-first-<identity>/`.
+```python
+STUDENT_ID = "24120232"
+INPUT_ROOT = "/content/drive/MyDrive/M1-pipeline-optimization-full/24120232/archives"
+OUTPUT_ROOT = "/content/drive/MyDrive/M2_Group10_Output_Final"
+```
+
+The input and output directories must already exist and must not be equal or
+nested, including OS-resolvable aliases. No alternative input is searched;
+`archives (2)` is never substituted. Each selected cohort needs its three files
+directly inside INPUT_ROOT: `cohort_NNNN_corpus.tar.gz`, `.manifest.json`,
+`.tar.gz.sha256`. Optional BBL triplets retain all frozen-engine checks.
+All selected archive bytes are hashed during Setup; this can take time on Drive,
+with displayed progress and heartbeat. Engine input/audit checks remain intact.
+
+All four members may choose the same shared OUTPUT_ROOT. Output is only
+`<OUTPUT_ROOT>/<MSSV>/coverage-first-<identity>/`; member directories are created
+by the existing coordinator. Each campaign has its own checkpoints and writer
+lock. No fallback to the old default output root. Different shortcut paths on
+individual accounts do not prove or disprove shared Google Drive folder-ID
+equality: confirm the intended shared folder in Drive and its permissions.
+The code checks resolved paths/samefile where the OS can identify aliases; it
+makes no cross-account folder-ID claim. Runtime/source/checksum identity, not
+input path spelling, controls reuse. The same bytes at an alias retain identity;
+changed declared bytes create a different campaign. Moving to an actually
+different OUTPUT_ROOT does not migrate old checkpoints. Existing data is kept.
+Changing any of the three cell-1 values requires rerunning Setup.
+
 Scratch: `/content/m2-coverage-first-scratch/<campaign>/`.
 Final member snapshot: `<campaign>/member-export-<hash>/`, including elements,
 hierarchy, bibtex Parquet; version_results JSON/CSV; benchmark_summary.json;
@@ -63,7 +84,7 @@ that partial data meets every final-course requirement.
 
 ## Interruptions and locks
 
-Reconnect and rerun cells 1-3 with the same ID/runtime/config. Verified
+Reconnect and rerun cells 1-3 with the same three values/runtime/config. Verified
 publication checkpoints are not parsed again, and verified cohort receipts
 are re-audited before skip. A failed cohort has no completion receipt.
 Never run two writers for the same campaign. The notebook never deletes or

@@ -100,11 +100,64 @@ def discover_inputs(drive, student, start, end):
     return sorted({str(p) for p in found.values()})
 
 
-def configure(student, drive="/content/drive", scratch="/content/m2-coverage-first-scratch"):
+def configure(student, input_root, output_root, scratch="/content/m2-coverage-first-scratch"):
+    """Use only the explicitly selected roots; never discover an alternative.
+
+    Validate all 50 manifests/ownership/sidecars and archive hashes before any
+    parse. The frozen engine retains its own source checks and all audit gates.
+    The shared root must already exist; only a unique temporary permission probe
+    is written here. Member/campaign directories are created by the engine.
+    """
+    m = engine()
     start, end = member_range(student)
+    paths = {}
+    for label, value in [('INPUT_ROOT', input_root), ('OUTPUT_ROOT', output_root)]:
+        if not isinstance(value, str) or not value.strip() or not Path(value).is_absolute():
+            raise ValueError(label + ' must be an explicit absolute directory path')
+        path = Path(value)
+        if not path.is_dir():
+            raise ValueError(label + ' must be an existing directory: ' + str(path))
+        paths[label] = path
+    source, output = paths['INPUT_ROOT'], paths['OUTPUT_ROOT']
+    resolved_source, resolved_output = source.resolve(strict=True), output.resolve(strict=True)
+    overlap = resolved_source.is_relative_to(resolved_output) or resolved_output.is_relative_to(resolved_source)
+    # OS-resolvable symlinks/aliases are checked too. Drive folder-ID equality
+    # across different FUSE mounts/accounts is not inferred from path strings.
+    for first, second in [(source, output), (output, source)]:
+        for parent in [second, *second.parents]:
+            try: overlap = overlap or first.samefile(parent)
+            except OSError: pass
+    if overlap:
+        raise ValueError('INPUT_ROOT and OUTPUT_ROOT overlap: ' + str(source) + ' ; ' + str(output))
+    m.progress('Explicit selected paths; no input discovery/fallback', student_id=student,
+               input_root=str(source), output_root=str(output), start_cohort=start, end_cohort=end, workers=2)
+    try:
+        with tempfile.TemporaryDirectory(prefix='.m2-write-probe-', dir=output) as tmp:
+            probe = Path(tmp) / 'probe'
+            token = uuid.uuid4().bytes
+            probe.write_bytes(token)
+            if probe.read_bytes() != token:
+                raise OSError('Write/read-back differs')
+    except OSError as error:
+        raise ValueError('OUTPUT_ROOT needs read/write directory permission: ' + str(output)) from error
+    missing = [str(source / (f'cohort_{n:04d}_corpus' + suffix))
+               for n in range(start, end + 1) for suffix in ('.tar.gz', '.manifest.json', '.tar.gz.sha256')
+               if not (source / (f'cohort_{n:04d}_corpus' + suffix)).is_file()]
+    if missing:
+        raise ValueError('Missing selected M1 triplet files: ' + ', '.join(missing))
+    items = {}
+    for n in range(start, end + 1):
+        items[n] = m.inspect_triplet(source, n)
+        stem = f'cohort_{n:04d}_bbl_artifacts'
+        if any((source / (stem + suffix)).exists() for suffix in ('.tar.gz', '.manifest.json', '.tar.gz.sha256')):
+            m.inspect_triplet(source, n, 'bbl_artifacts')
+    for n, item in items.items():
+        path = source / item['archive']
+        m.progress('Verify selected M1 archive SHA-256', cohort=n, path=str(path))
+        if m.filehash(path) != item['sha256']:
+            raise ValueError('Selected INPUT_ROOT archive checksum differs: ' + str(path))
     return dict(student_id=student, start_cohort=start, end_cohort=end, workers=2,
-                input_roots=discover_inputs(drive, student, start, end),
-                output_root=str(Path(drive) / "MyDrive/M2_CoverageFirst_Candidate_Output"),
+                input_roots=[str(source)], output_root=str(output),
                 scratch_root=str(scratch), runtime_sha=RUNTIME_SHA,
                 parse_timeout_seconds=300, local_development=False, resume_lock_token="")
 
@@ -277,10 +330,12 @@ def main():
     cli.add_argument('--config', type=Path, required=True)
     cli.add_argument('--action', choices=['configure', 'resume', 'report', 'finalize'], required=True)
     cli.add_argument('--student')
+    cli.add_argument('--input-root')
+    cli.add_argument('--output-root')
     args = cli.parse_args()
     m = engine()
     if args.action == 'configure':
-        config = configure(args.student)
+        config = configure(args.student, args.input_root, args.output_root)
         args.config.write_bytes(m.encoded(config))
         m.operate(config, 'plan')
     else:
