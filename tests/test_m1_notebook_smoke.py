@@ -11,6 +11,7 @@ gian chạy thực tế chỉ vài giây (mục tiêu < 60 giây).
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib
 import importlib.util
@@ -336,19 +337,21 @@ def test_m1_notebook_executes_all_cells_offline_in_order(tmp_path: Path, monkeyp
             pa.array([1])
             sys.modules["pandas"] = _make_pyarrow_pandas_stub()
 
-        with (
-            patch.object(socket, "create_connection", forbidden_network),
-            patch.object(socket.socket, "connect", forbidden_network),
-            patch.object(socket.socket, "connect_ex", forbidden_network),
-            patch.object(socket, "getaddrinfo", forbidden_network),
-            patch.object(subprocess, "run", fake_subprocess_run),
-            patch.object(subprocess, "check_output", fake_check_output),
-            patch.object(subprocess, "Popen", forbidden_network),
-            patch.object(platform, "platform", lambda: "smoke-linux"),
-            patch.object(time, "monotonic", lambda: elapsed[0]),
-            patch.object(time, "perf_counter", lambda: elapsed[0]),
-            patch.object(time, "sleep", fake_sleep),
-        ):
+        with contextlib.ExitStack() as smoke_patches:
+            for context in (
+                patch.object(socket, "create_connection", forbidden_network),
+                patch.object(socket.socket, "connect", forbidden_network),
+                patch.object(socket.socket, "connect_ex", forbidden_network),
+                patch.object(socket, "getaddrinfo", forbidden_network),
+                patch.object(subprocess, "run", fake_subprocess_run),
+                patch.object(subprocess, "check_output", fake_check_output),
+                patch.object(subprocess, "Popen", forbidden_network),
+                patch.object(platform, "platform", lambda: "smoke-linux"),
+                patch.object(time, "monotonic", lambda: elapsed[0]),
+                patch.object(time, "perf_counter", lambda: elapsed[0]),
+                patch.object(time, "sleep", fake_sleep),
+            ):
+                smoke_patches.enter_context(context)
             ns: dict[str, object] = {"display": displayed.append}
 
             # Ô 1: Cấu hình Colab, kiểm SHA ghim, nạp M1Config và SELECTION.
@@ -382,32 +385,34 @@ def test_m1_notebook_executes_all_cells_offline_in_order(tmp_path: Path, monkeyp
 
                 return _wrapped
 
-            with (
-                patch.object(arxiv_client, "_opener", SimpleNamespace(open=_build_fake_arxiv_opener())),
-                patch.object(arxiv_client, "_next_request_at", 0.0),
-                patch.object(s2_client, "_opener", SimpleNamespace(open=_build_fake_s2_opener())),
-                patch.object(s2_client, "DEFAULT_LIMITER", s2_client.RateLimiter()),
-                patch.object(
-                    workflow,
-                    "run_m1_arxiv_member",
-                    _wrap_phase("arxiv", workflow.run_m1_arxiv_member),
-                ),
-                patch.object(
-                    workflow,
-                    "run_m1_s2_member",
-                    _wrap_phase("s2", workflow.run_m1_s2_member),
-                ),
-                patch.object(
-                    workflow,
-                    "run_m1_validation_member",
-                    _wrap_phase("validation", workflow.run_m1_validation_member),
-                ),
-                patch.object(
-                    workflow,
-                    "run_m1_normalization_member",
-                    _wrap_phase("normalization", workflow.run_m1_normalization_member),
-                ),
-            ):
+            with contextlib.ExitStack() as phase_patches:
+                for context in (
+                    patch.object(arxiv_client, "_opener", SimpleNamespace(open=_build_fake_arxiv_opener())),
+                    patch.object(arxiv_client, "_next_request_at", 0.0),
+                    patch.object(s2_client, "_opener", SimpleNamespace(open=_build_fake_s2_opener())),
+                    patch.object(s2_client, "DEFAULT_LIMITER", s2_client.RateLimiter()),
+                    patch.object(
+                        workflow,
+                        "run_m1_arxiv_member",
+                        _wrap_phase("arxiv", workflow.run_m1_arxiv_member),
+                    ),
+                    patch.object(
+                        workflow,
+                        "run_m1_s2_member",
+                        _wrap_phase("s2", workflow.run_m1_s2_member),
+                    ),
+                    patch.object(
+                        workflow,
+                        "run_m1_validation_member",
+                        _wrap_phase("validation", workflow.run_m1_validation_member),
+                    ),
+                    patch.object(
+                        workflow,
+                        "run_m1_normalization_member",
+                        _wrap_phase("normalization", workflow.run_m1_normalization_member),
+                    ),
+                ):
+                    phase_patches.enter_context(context)
                 # Ô 2 → Ô 3 → Ô 4 chạy đúng thứ tự trong cùng namespace.
                 for idx, cell_source in enumerate(code_cells[1:], start=2):
                     exec(compile(cell_source, f"cell-{idx}-m1", "exec"), ns)
