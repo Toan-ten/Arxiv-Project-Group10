@@ -89,3 +89,22 @@ KERNEL_COUNTER_MARKERS = {
     "theparagraph", "thesubparagraph", "thepage", "theequation", "thefigure",
     "thetable", "thefootnote", "theenumi", "theenumii", "theenumiii", "theenumiv",
 }
+
+
+# Lệnh chuẩn đã gặp trong caption thật (corpus 24120260), giữ nguyên token trong lá
+# figure/table: ký hiệu kernel/textcomp/amssymb/gensymb, khai báo font, ngắt/khoảng cách.
+# Không thêm lệnh đổi nội dung (\uppercase, \romannumeral) hay chưa rõ nguồn (\cf, \eref).
+CAPTION_SOURCE_TOKENS = {
+    "checkmark", "dag", "degree", "lq", "o", "/", "textmu", "textdegree", "textbullet",
+    "textless", "textquotesingle", "textdagger", "textnumero",
+    "ttfamily", "normalfont", "sl", "boldmath", "selectfont",
+    "break", "allowbreak", "smallskip", "quad", "noindent", "raggedright",
+}
+# Số đối số bắt buộc (sau đối số tùy chọn) của lệnh ký hiệu/kích thước trong caption.
+CAPTION_NOTATION_ARITY = {
+    "ce": 1,                                    # mhchem
+    "num": 1, "si": 1, "SI": 2, "qty": 2,       # siunitx
+    "ion": 2,                                   # aastex
+    "cellcolor": 1, "rule": 2, "includegraphics": 1, "fontsize": 2, "larger": 0,
+    "vphantom": 1, "phantom": 1, "smash": 1, "tablefootnote": 1,
+}

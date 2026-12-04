@@ -195,6 +195,10 @@ class ExpansionMixin:
                 action = self._expand_ieee_condition(frame)
             elif frame.name in {"iftrue", "iffalse"}:
                 action = self._expand_literal_condition(frame)
+            elif frame.name in {"import", "subimport"} and "import" in self.packages and frame.name not in self.macros:
+                action = self._expand_import(frame)
+            elif frame.name == "IfFileExists" and frame.name not in self.macros:
+                action = self._expand_existing_file_condition(frame)
             elif frame.name in {"input", "include", "subfile"}:
                 action = self._expand_source_input(frame)
             elif frame.name == "includeonly":

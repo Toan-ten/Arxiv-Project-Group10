@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from ._latex_errors import ParseError
 from ._latex_macros import constant_branch, preamble_rendering_projection
-from ._latex_scanner import command, skip_space, splice_tokens
+from ._latex_scanner import command, group, skip_space, splice_tokens
 
 
 class ConditionalsMixin:
@@ -148,4 +148,21 @@ class ConditionalsMixin:
         selected, after = constant_branch(frame.text, frame.pos, frame.name, known=self.booleans)
         self.math_aliases_used.add("Literal conditional selected from source: " + frame.name)
         frame.text = splice_tokens(frame.text, frame.pos, selected, after)
+        return 'continue'
+
+
+    def _expand_existing_file_condition(self, frame):
+        """Only a literal existing same-version file proves the selected branch.
+
+        Missing images/packages can have been filtered by M1; absence is never
+        interpreted as false. No distribution availability is guessed.
+        """
+        name, end = group(frame.text, frame.end)
+        yes, end = group(frame.text, end)
+        no, end = group(frame.text, end)
+        if re.search(r"[\\#{}$]", name):
+            raise ParseError("Dynamic IfFileExists filename is unsupported")
+        resource = self.resolve(name, frame.path, "")
+        self.math_aliases_used.add("Existing same-version IfFileExists resource: " + self.source_label(resource))
+        frame.text = splice_tokens(frame.text, frame.pos, yes, end)
         return 'continue'

@@ -16,6 +16,11 @@ from ._latex_scanner import (
 )
 
 
+INPUTENC_CODECS = {"latin1": "latin-1", "ansinew": "cp1252", "cp1252": "cp1252",
+    "latin9": "iso-8859-15", "applemac": "mac_roman", "cp1251": "cp1251",
+    "cp1250": "cp1250", "latin2": "iso-8859-2", "koi8-r": "koi8_r", "cp866": "cp866"}
+
+
 def safe_path(root, relative, parent=None):
     if not isinstance(relative, str) or not relative or "\x00" in relative:
         raise ParseError("Invalid source path")
@@ -60,15 +65,33 @@ class SourceIncludesMixin:
             self.encoding[self.source_label(path)] = encoding
             return strip_comments(text) if comments else text
         comments_removed = False
+        options = "|".join(map(re.escape, INPUTENC_CODECS))
+        pattern = (r"\\(?:usepackage|RequirePackage)\s*\[\s*(" + options
+                   + r")\s*\]\s*\{\s*inputenc\s*\}")
         try:
             text = raw.decode("utf-8-sig")
             encoding = "utf-8"
+            if path.suffix.lower() != ".bib":
+                # ADR-003: inputenc applies to every later input, as in TeX.
+                declared = re.search(pattern, mask_literals(strip_comments(text)))
+                if declared:
+                    self.declared_input_encoding = INPUTENC_CODECS[declared[1]]
         except UnicodeDecodeError:
             lexical = mask_literals(strip_comments(raw.decode("latin-1")))
-            declared = re.search(r"\\(?:usepackage|RequirePackage)\s*\[\s*(?:latin1|ansinew)\s*\]\s*\{\s*inputenc\s*\}", lexical)
+            declared = re.search(pattern, lexical)
+            inherited = getattr(self, "declared_input_encoding", None)
             if declared:
-                encoding = "cp1252" if "ansinew" in declared[0] else "latin-1"
+                encoding = INPUTENC_CODECS[declared[1]]
                 text = raw.decode(encoding)
+                self.declared_input_encoding = encoding
+            elif inherited:
+                encoding = inherited
+                try:
+                    text = raw.decode(encoding)
+                except UnicodeDecodeError as exc:
+                    raise ParseError(f"Unknown source encoding: {path.name}") from exc
+                self.math_aliases_used.add("Source decoded with root inputenc " + encoding + ": "
+                                           + self.source_label(path))
             elif comments:
                 # Latin-1 is only a reversible byte-to-character mapping for
                 # lexing comments. Decode ALL remaining bytes strictly as UTF-8;
@@ -95,6 +118,13 @@ class SourceIncludesMixin:
         # Prefer an exact file at each search location, then try the TeX/Bib
         # suffix without removing or replacing any part of the requested name.
         names = [name] if name.lower().endswith(suffix.lower()) else [name, name + suffix]
+        if getattr(self, "import_dirs", None):
+            # Trong tệp import, TeX thử cwd trước còn import.sty thêm thư mục import
+            # vào input@path: hai tệp khác nhau cùng tên thì không xác định được.
+            found = {path.resolve() for base in (current.parent, self.root) for candidate in names
+                     if (path := safe_path(self.root, candidate, base)).is_file()}
+            if len(found) > 1:
+                raise ParseError(f"Ambiguous input inside imported file: {name}")
         for base in (current.parent, self.root):
             for candidate in names:
                 path = safe_path(self.root, candidate, base)
@@ -257,3 +287,36 @@ class SourceIncludesMixin:
                                                body_mode=mode) + "\n")
                 if self.document_ended:
                     return 'break'  # An explicit terminator in an input ends TeX globally.
+
+
+    def _expand_import(self, frame):
+        """\\import{dir}{file} và \\subimport{dir}{file} của gói import, chỉ với đường dẫn literal.
+
+        \\import tính dir từ thư mục biên dịch; \\subimport tính từ thư mục import
+        hiện hành (đỉnh ngăn xếp), không theo thư mục vật lý của tệp nạp bằng \\input.
+        Bản sao (*) tìm thêm TEXINPUTS nên bị từ chối. Không đoán tệp ngoài dir.
+        """
+        if frame.text[frame.end:frame.end + 1] == "*":
+            raise ParseError("Starred import searches TEXINPUTS: " + frame.name)
+        directory, end = group(frame.text, skip_space(frame.text, frame.end))
+        target, frame.end = literal_input_filename(frame.text, end)
+        directory = directory.strip()
+        if re.search(r"[\\#{}$^~]", directory):
+            raise ParseError("Dynamic import directory is unsupported")
+        compile_dir = self.document_root.parent if self.document_root else self.root
+        base = compile_dir if frame.name == "import" or not self.import_dirs else self.import_dirs[-1]
+        folder = safe_path(self.root, directory, base) if directory not in {"", "./", "."} else base
+        target = target.strip()
+        names = [target] if target.lower().endswith(".tex") else [target, target + ".tex"]
+        resource = next((path for path in (safe_path(self.root, name, folder) for name in names)
+                         if path.is_file()), None)
+        if resource is None:
+            raise MissingResourceError(f"Missing compilation resource: {names[-1]}")
+        self.import_dirs.append(folder)
+        try:
+            frame.out.append("\n" + self.expand(resource, (*frame.stack, frame.path), frame.scope_depth) + "\n")
+        finally:
+            self.import_dirs.pop()
+        if self.document_ended:
+            return 'break'
+        return None

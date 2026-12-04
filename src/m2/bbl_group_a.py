@@ -78,6 +78,37 @@ def _collect_bbl_key_aliases(entries: list[dict]) -> dict[str, str]:
     return alias_map
 
 
+
+
+def _bibtex_case_key_aliases(citations, entries, gatherer) -> dict[str, str]:
+    """Nối \\cite{Foo} với @entry{foo} theo cách BibTeX cổ điển tra khóa .bib.
+
+    BibTeX so khóa không phân biệt hoa/thường (chỉ cảnh báo case mismatch);
+    biber, \\bibitem và .bbl đã render thì phân biệt nên không áp dụng. Chỉ nối
+    khi đúng một khóa .bib khớp sau casefold; nhiều ứng viên vẫn để thiếu.
+    """
+    if "biblatex" in getattr(gatherer, "packages", set()) or getattr(gatherer, "multibib_suffixes", None):
+        return {}
+    known = {entry["key"] for entry in entries} | set(getattr(gatherer, "bbl_key_aliases", {}))
+    folded = {}
+    for entry in entries:
+        folded.setdefault(entry["key"].casefold(), []).append(entry)
+    aliases = {}
+    for key in citations:
+        if key == "*" or key in known:
+            continue
+        candidates = folded.get(key.casefold(), [])
+        if len({entry["key"] for entry in candidates}) == 1 and all(
+                entry["provider"] == "bibtex" for entry in candidates):
+            aliases[key] = candidates[0]["key"]
+    return aliases
+
+
+def _register_bibtex_case_aliases(citations, entries, gatherer) -> None:
+    aliases = _bibtex_case_key_aliases(citations, entries, gatherer)
+    gatherer.bbl_key_aliases.update(aliases)
+    gatherer.bibtex_case_aliases = {**getattr(gatherer, "bibtex_case_aliases", {}), **aliases}
+
 def _read_bbl_entries(path, gatherer, *, use_projection=True, allow_missing_global=False,
                       allow_conflicting_refsections=False, aid=""):
     """Đọc tệp .bbl qua cùng một đường parse_bbl của nhánh nền."""
@@ -442,6 +473,7 @@ def prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None, 
                     citation_validator(gatherer, tree.nodes)
                 expanded_citations = {key for node in tree.nodes for key in citation_keys(node["content"])}
                 used = expanded_citations - {"*"}
+                _register_bibtex_case_aliases(used, [*entries, *gatherer.bibliography_candidates], gatherer)
                 bbl_key_aliases = getattr(gatherer, "bbl_key_aliases", {})
                 used_targets = {bbl_key_aliases.get(key, key) for key in used}
                 if gatherer.missing_bib_resources and not gatherer.bbl_files:

@@ -364,6 +364,8 @@ def bibliography(gatherer, body):
             if (previous["entry_type"], previous["fields"]) != (entry["entry_type"], entry["fields"]):
                 raise ParseError("Conflicting multibib key requires source-scoped mapping: " + entry["key"])
     gatherer.bbl_key_aliases = _collect_bbl_key_aliases(entries)
+    from .bbl_group_a import _register_bibtex_case_aliases
+    _register_bibtex_case_aliases(citations, entries, gatherer)
     cited_targets = {gatherer.bbl_key_aliases.get(key, key) for key in citations}
     controls = {entry["key"] for entry in entries if entry["entry_type"].lower()=="ieeetranbstctl"}
     gatherer.bst_control_keys = controls

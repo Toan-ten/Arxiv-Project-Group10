@@ -729,3 +729,38 @@ class RootDiscoveryMixin:
         self.root_roles = roles
         self.root_probes = probes
         return roots, roles, probes, copies
+
+
+    def _root_from_recorded_jobname(self, mains, roots):
+        """ADR-002: chọn root khi đúng một candidate trùng jobname của .bbl ghi cho chính version.
+
+        Tên .bbl là \\jobname của lần biên dịch thật; LaTeX đọc nó ở thư mục biên dịch,
+        nên .bbl phải cùng thư mục với root. Không xét kích thước, tên tệp hay nội dung.
+        Bằng chứng BBL lỗi toàn vẹn, không khớp hoặc khớp nhiều candidate: giữ lỗi cũ.
+        """
+        evidence = {}
+        for path in sorted(self.root.rglob("*.bbl")):
+            if path.is_file() and not path.is_symlink():
+                label = path.relative_to(self.root).as_posix()
+                evidence.setdefault(label, "version_source")
+        recorded = self.recorded_bbl()
+        for path in recorded:
+            evidence.setdefault(self._recorded_bbl[path]["bbl_path"], "m1_bbl_artifact")
+        jobnames = {}
+        for label, source in evidence.items():
+            parent, _, name = label.rpartition("/")
+            if name.lower().endswith(".bbl"):
+                jobnames.setdefault((parent, name[:-4]), []).append(dict(bbl_path=label, source=source))
+        def key(path):
+            relative = path.relative_to(self.root).as_posix()
+            parent, _, name = relative.rpartition("/")
+            return parent, name[:-4] if name.lower().endswith(".tex") else name
+        matches = [path for path in mains if key(path) in jobnames]
+        if len(matches) != 1:
+            return None
+        chosen = matches[0]
+        return dict(policy="recorded_bbl_jobname", decision="ADR-002",
+                    selected=chosen.relative_to(self.root).as_posix(),
+                    jobname_evidence=jobnames[key(chosen)],
+                    excluded_documents=[path.relative_to(self.root).as_posix()
+                                        for path in sorted(roots) if path != chosen])

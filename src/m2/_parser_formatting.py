@@ -5,6 +5,7 @@ from ._parser_layout import color_frame_projection
 from ._parser_layout import literal_case_projection
 from ._parser_layout import roman_numeral
 from ._parser_state import ParseFrame
+from ._parser_specs import CAPTION_NOTATION_ARITY, CAPTION_SOURCE_TOKENS
 from ._parser_specs import FONT_SIZE_ENVS
 from ._parser_specs import FORMATTING
 from ._parser_specs import KEEP_COMMANDS
@@ -403,8 +404,15 @@ class FormattedLeaves:
                     elif name in {"%", "&", "_", "#", "$", "{", "}", "\\", " ", ",", ";", "!",
                                   "centering", "small", "footnotesize", "normalsize",
                                   "bfseries", "itshape", "rm", "em", "bf", "it", "tt", "sf", "LaTeX", "TeX",
-                                  "ldots", "dots", "textendash", "textemdash", "textpercent"}:
+                                  "ldots", "dots", "textendash", "textemdash", "textpercent"} | CAPTION_SOURCE_TOKENS:
                         out.append(raw[pos:end])
+                    elif name in CAPTION_NOTATION_ARITY:
+                        end = opaque_arguments(raw, end, CAPTION_NOTATION_ARITY[name])
+                        out.append(raw[pos:end])
+                    elif name == "text":
+                        start = skip_space(raw, end)
+                        value, end = group(raw, start)
+                        out.append(raw[pos:start] + "{" + prose(value, depth + 1) + "}")
                     else:
                         raise ParseError("Unverified caption command: " + name)
                 else:

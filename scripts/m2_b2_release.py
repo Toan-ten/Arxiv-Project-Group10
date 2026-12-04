@@ -75,7 +75,7 @@ def verify(manifest_path, *, allow_experimental=False):
     return m
 
 
-def manual_bibliography_evidence(payload, record, source_versions=None):
+def manual_bibliography_evidence(payload, record, source_versions=None, artifact_root=None):
     """Flag proved reference-list shapes still present in the content tree.
 
     This is a quarantine gate, not a bibliography reader or a completeness proof.
@@ -115,7 +115,7 @@ def manual_bibliography_evidence(payload, record, source_versions=None):
     if not evidence and not record.get("bibliography_evidence") and source_versions is not None:
         from src.m2.latex import Gatherer, command, group, skip_space, normalize, mask_literals, mask_root_inline_verbatim
         source=source_versions[(record["arxiv_id"],record["version"])]
-        gatherer=Gatherer(source,arxiv_id=record["arxiv_id"],version=record["version"])
+        gatherer=Gatherer(source,arxiv_id=record["arxiv_id"],version=record["version"],artifact_root=artifact_root)
         root,body=gatherer.gather()
         if root!=record["root"]:raise ValueError("Quality source root differs from native record")
         probe=mask_root_inline_verbatim(mask_literals(body));pos=0
@@ -137,7 +137,7 @@ def manual_bibliography_evidence(payload, record, source_versions=None):
     return evidence
 
 
-def bibliography_policy(payloads, *, source_versions=None):
+def bibliography_policy(payloads, *, source_versions=None, artifact_root=None):
     """Preserve all observed values, never select a winner for competing metadata.
 
     Shared canonical identity is not evidence that a year/venue/type is correct.
@@ -165,7 +165,7 @@ def bibliography_policy(payloads, *, source_versions=None):
                     reason_code="SUPPLEMENT_BIBLIOGRAPHY_IDENTITY_CONFLICT",
                     reason="Independent bibliography scopes cannot select a metadata winner",
                     evidence=rec["supplement_bibliography_unresolved"]))
-            manual=manual_bibliography_evidence(payload,rec,source_versions) if rec["status"] == "success" else None
+            manual=manual_bibliography_evidence(payload,rec,source_versions,artifact_root) if rec["status"] == "success" else None
             if manual:
                 unresolved.add(aid)
                 issues.append(dict(arxiv_id=aid,canonical_key="",field="manual_bibliography",status="UNRESOLVED",
