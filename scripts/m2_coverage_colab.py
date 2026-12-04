@@ -35,7 +35,7 @@ from scripts.m2_best_effort import recover_body, sha
 
 PARSER_SHA='7c1482b5006eadf09f37575dc276cb92336ebc8e'
 PARSER_FP='94b3cdd49f7d6a482f0fa0d406d2ad65fb135a7ccfd9221a70bb220f465ffa46'
-WORKFLOW='coverage-first-live-v1'
+WORKFLOW='coverage-first-failsoft-v1'
 REPO=Path(__file__).resolve().parents[1]
 
 
@@ -188,7 +188,79 @@ def recover_source(path,aid,version,artifact_root,evidence):
     return value,root,g.visited
 
 
+def fatal_failure(error):
+    """Storage, integrity, worker-pool or resource failures must stop the run."""
+    from src.m2.latex import BblIntegrityError
+    if isinstance(error, TimeoutError):
+        return False
+    if isinstance(error, (OSError, MemoryError, BblIntegrityError)):
+        return True
+    if type(error).__name__ in {'BrokenProcessPool', 'BrokenExecutor'}:
+        return True
+    text = str(error).lower()
+    return any(token in text for token in ('checksum', 'sha256', 'sha-256', 'hash mismatch',
+        'hash/provenance', 'source fingerprint', 'publication input changed', 'source manifest mismatch',
+        'unsafe archive', 'outside input', 'writer ownership', 'writer claim', 'storage corrupt'))
+
+
+class FailSoftExecutor:
+    """Use the native per-version failure path, preserving successful siblings."""
+    def __init__(self, seconds):
+        self.delegate = VersionExecutor(seconds)
+        self.spent = self.delegate.spent
+
+    def __call__(self, version, function, arguments):
+        try:
+            value = self.delegate(version, function, arguments)
+            if function.__name__ == '_render_version' and not value[1]:
+                raise ParseError('Rendered version has no hierarchy output')
+            return value
+        except Exception as error:
+            if fatal_failure(error) or isinstance(error, (ParseError, TimeoutError)):
+                raise
+            raise ParseError(type(error).__name__ + ': ' + str(error)) from error
+
+
+def failed_publication(job, error):
+    """Honest failure-only payload; never certify rejected body/BibTeX rows."""
+    path = Path(job['path']); manifest = read(path / 'manifest.json'); aid = manifest['arxiv_id']
+    source = runner.source_fingerprint(path)[0]
+    if source != job.get('source_fingerprint', source):
+        raise ValueError('Publication input changed during failed worker')
+    message = type(error).__name__ + ': ' + str(error)
+    records = [dict(arxiv_id=aid, mssv=manifest['mssv'], version=int(name[1:]),
+        status='parse_error', error=message, error_origin='publication_worker',
+        root=None, included_files=[], element_count=0, edge_count=0,
+        bibliography_count=0, m1_source_status=item.get('status'))
+        for name, item in sorted(manifest['versions'].items(), key=lambda p:int(p[0][1:]))]
+    rows = [(aid, manifest['mssv'], rec['version'], path, manifest['versions'][f"v{rec['version']}"]) for rec in records]
+    payload = dict(elements=[], hierarchy=[], bibtex=[], versions=records, bibliography_conflicts=[])
+    payload, proof = coverage.audit_publication(payload, rows)
+    quality = release.bibliography_policy([payload])
+    value = dict(identity=job['identity'], aid=aid,
+        strict=dict(payload=payload, audit=proof, quality=quality,
+                    parser_fingerprint=PARSER_FP, source_fingerprint=source),
+        recovery=dict(key=aid, source_fingerprint=source,
+            records=[dict(version=r['version'], recovery_error=message) for r in records], recoveries={}),
+        failure=dict(scope='publication', type=type(error).__name__, error=str(error)),
+        phases={}, seconds=0, environment=dict(python=platform.python_version(), platform=platform.platform()))
+    cf.adapt_publication(value['strict'], value['recovery'])
+    progress('Publication rejected; versions counted failed; continue', arxiv_id=aid, versions=len(records), error=message)
+    return value
+
+
 def publication_worker(job):
+    try:
+        result = _publication_worker(job)
+        cf.adapt_publication(result['strict'], result['recovery'])
+        return result
+    except Exception as error:
+        if fatal_failure(error):
+            raise
+        return failed_publication(job, error)
+
+
+def _publication_worker(job):
     path=Path(job['path']);start=time.perf_counter();manifest=read(path/'manifest.json');aid=manifest['arxiv_id']
     before=runner.source_fingerprint(path)[0];rows=[];records=[];ready=[]
     from src.m2.artifacts import verified_bbl_artifacts
@@ -204,7 +276,7 @@ def publication_worker(job):
         records.append(rec)
     phases={};native_started=time.perf_counter()
     phases['input_audit']=(start,native_started)
-    executor=VersionExecutor(job['seconds'])
+    executor=FailSoftExecutor(job['seconds'])
     payload=json.loads(encoded(runner.parse_versions(aid,ready,version_executor=executor,bbl_fallback=True,artifact_root=job['artifact_root'])))
     native_ended=time.perf_counter();phases['native_parse']=(native_started,native_ended)
     parsed={r['version']:r for r in payload.pop('versions')}
@@ -223,8 +295,9 @@ def publication_worker(job):
             result,root,visited=call_with_timeout(recover_source,(path/f'v{v}',aid,v,job['artifact_root'],{k:rec.get(k) for k in ('bibliography_evidence','citation_aliases','bibliography_sources')}),remaining)
             result['provenance']=dict(root=root,included_files=visited,source_fingerprint=before,strict_payload_sha256=proof['json_sha256'],strict_parser_fingerprint=PARSER_FP)
             recovered[str(v)]=result
-        except (ParseError,OSError,UnicodeError,TimeoutError) as exc:
-            outcomes[-1]['recovery_error']=str(exc)
+        except Exception as exc:
+            if fatal_failure(exc):raise
+            outcomes[-1]['recovery_error']=type(exc).__name__+': '+str(exc)
     recovery=dict(key=aid,source_fingerprint=before,records=outcomes,recoveries=recovered)
     if runner.source_fingerprint(path)[0]!=before:raise ValueError('Publication input changed')
     phases['recovery_parse']=(recovery_started,time.perf_counter())
@@ -341,7 +414,7 @@ def _run_cohort(ctx,n,smoke=False):
         if target.exists():
             local=local_checkpoints/target.name;shutil.copyfile(target,local)
             checkpoint(local,fingerprint,aid,bindings[aid]);cached[aid]=local
-        else:pending.append(dict(path=str(p),artifact_root=str(artifact_root) if artifact_root else None,seconds=ctx['identity']['parse_timeout_seconds'],identity=fingerprint))
+        else:pending.append(dict(path=str(p),artifact_root=str(artifact_root) if artifact_root else None,seconds=ctx['identity']['parse_timeout_seconds'],identity=fingerprint,source_fingerprint=bindings[aid]))
     progress('Parse cohort on local CPU',cohort=n,publications=len(papers),cached=len(cached),pending=len(pending),workers=ctx['config']['workers'])
     timings['checkpoint_reaudit_seconds']=time.perf_counter()-phase;phase=time.perf_counter()
     durable_seconds=0.0;intervals=defaultdict(list)
@@ -356,21 +429,31 @@ def _run_cohort(ctx,n,smoke=False):
         durable_seconds+=time.perf_counter()-uploading
         progress('Publication checkpoint verified',cohort=n,arxiv_id=aid,done=len(cached),total=len(papers))
     if ctx['config']['workers']==1:
-        for job in pending:save(publication_worker(job))
+        for job in pending:
+            try:value=publication_worker(job)
+            except Exception as error:
+                if fatal_failure(error):raise
+                value=failed_publication(job,error)
+            save(value)
     else:
         # Bound queued results too: slow durable publication cannot accumulate
         # a whole cohort of full parse trees in the coordinator's futures.
         import multiprocessing
         with ProcessPoolExecutor(max_workers=ctx['config']['workers'],mp_context=multiprocessing.get_context('spawn')) as pool:
-            jobs=iter(pending);active=set()
+            jobs=iter(pending);active={}
             for _ in range(ctx['config']['workers']):
                 job=next(jobs,None)
-                if job is not None:active.add(pool.submit(publication_worker,job))
+                if job is not None:active[pool.submit(publication_worker,job)]=job
             while active:
-                done,active=wait(active,return_when=FIRST_COMPLETED)
+                done,_=wait(active,return_when=FIRST_COMPLETED)
                 for future in done:
-                    save(future.result());job=next(jobs,None)
-                    if job is not None:active.add(pool.submit(publication_worker,job))
+                    job=active.pop(future)
+                    try:value=future.result()
+                    except Exception as error:
+                        if fatal_failure(error):raise
+                        value=failed_publication(job,error)
+                    save(value);job=next(jobs,None)
+                    if job is not None:active[pool.submit(publication_worker,job)]=job
     timings['parsing_active_wall_seconds']=active_seconds(intervals['native_parse']+intervals['recovery_parse'])
     timings['worker_audit_active_wall_seconds']=active_seconds(intervals['input_audit']+intervals['native_audit'])
     timings['parsing_audit_checkpoint_wall_seconds']=time.perf_counter()-phase
