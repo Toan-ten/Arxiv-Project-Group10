@@ -133,6 +133,16 @@ Notebook nhập các API từ `src.m1_workflow`. Module này xuất lại các �
 
 Xem [hướng dẫn vận hành Colab](docs/guides/colab.md), [quy trình M1](docs/operations/m1_production.md), [kiến trúc các pha M1](docs/architecture/repository-structure.md) và [hướng dẫn M2 lấy BBL artifact từ Hugging Face](docs/guides/m2_bbl_from_hf.md).
 
+## Xử lý M2
+
+M2 đọc mã nguồn từ kho M1, xác định đường biên dịch, dựng cấu trúc nội dung và hợp nhất tài liệu tham khảo theo bài. Cài `requirements-m2.txt` rồi chạy `python -m scripts.run_m2 --corpus <thu-muc-M1> --output <thu-muc-ket-qua>`; xem [hướng dẫn M2](docs/m2.md) để biết điều kiện đầu vào và trạng thái xử lý.
+
+Để kiểm tra và chuyển các archive `.bbl` riêng, chạy `python -m scripts.run_m2_bbl` với `--input` và `--output`. Công cụ này dùng cùng bộ đọc tài liệu tham khảo với M2, ghi BibTeX theo tệp và chỉ hợp nhất khi nguồn của từng phiên bản xác định. Cú pháp đầy đủ và cách đọc bằng chứng nằm trong [hướng dẫn chuyển BBL](docs/m2_bbl_pipeline.md).
+
 ## Đóng góp và giấy phép
 
 Quy trình phát triển nằm trong [`CONTRIBUTING.md`](CONTRIBUTING.md). Kho mã được phân phối theo [Giấy phép MIT](LICENSE).
+
+## M3: so khớp tham chiếu có giám sát
+
+M3 gộp dữ liệu các thành viên, chia tập theo bài và huấn luyện một mô hình chung, rồi tách predictions về từng dải ID. Xem [hướng dẫn M3](docs/m3.md) để tạo pool, gán nhãn, chạy pipeline, phân tích đặc trưng và đóng gói sáu bảng cho từng thành viên. Lệnh: `python -m scripts.m3 --help`. Lượt chạy dev chưa đủ quota nhãn thủ công được ghi là tạm thời; kết quả cuối phải qua kiểm nhãn và kiểm dữ liệu.
