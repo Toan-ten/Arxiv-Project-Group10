@@ -29,7 +29,7 @@ def test_exact_pre_refactor_payload(tmp_path, index):
 
 def test_public_api_and_pickled_worker_entry_points():
     assert str(inspect.signature(parser.Tree)) == '(aid, version, gatherer, aliases)'
-    assert str(inspect.signature(parser.parse_versions)) == '(aid, sources, *, version_executor=None, bbl_fallback=False, artifact_root=None, tolerant=False)'
+    assert str(inspect.signature(parser.parse_versions)) == '(aid, sources, *, version_executor=None, bbl_fallback=False, artifact_root=None, tolerant=False, no_tex_bbl_sources=())'
     for function in (parser.parse_versions, parser._render_version, parser._prepare_version):
         assert function.__module__ == 'src.m2.parser'
         assert pickle.loads(pickle.dumps(function)) is function

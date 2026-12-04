@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
 import re
 
 import unicodedata
@@ -13,7 +14,7 @@ from .latex import FORMATTING_BINDINGS, formatting_snapshot, restore_formatting,
 from .latex import Gatherer, ParseError, grouped_natbib_keys, literal_length_target, algorithm_declaration, citation_keys, command, environment, group, mask_literals, mask_root_inline_verbatim, normalize, options, listing_options, resolve_listing_options, box_options, sentences, skip_space, splice_tokens, strip_math_padding, literal_proof_redefinition, literal_abstract_redefinition, literal_abstract_alias_projection
 from .bbl_thebibliography import parse_bbl, parse_bibitems
 from .bbl_group_a import (prepare_version, _read_bbl_entries, _collect_bbl_key_aliases,
-                          _register_bibtex_case_aliases, _tex_refsection_evidence)
+                          _register_bibtex_case_aliases, _tex_refsection_evidence, no_tex_bbl_entries)
 
 
 from ._parser_specs import (
@@ -1693,12 +1694,17 @@ def _render_version(aid, version, gatherer, body, aliases, tolerant=False):
 
 
 def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, artifact_root=None,
-                   tolerant=False):
+                   tolerant=False, no_tex_bbl_sources=()):
     """Keep cross-version bibliography union; optionally bound each version's work.
 
     ``tolerant`` enables ADR-003: uninterpreted prose commands/environments are kept
     verbatim (or dropped when layout-only) and counted in ``unverified_constructs``
     instead of refusing the version. The default keeps the strict contract.
+
+    ``no_tex_bbl_sources`` lists ``(version, path)`` of M1 ``no_tex_source``
+    versions whose directory holds only a checksum-verified ``.bbl``. They stay
+    ``empty_no_tex`` (no elements/hierarchy); a readable BBL adds bibliography
+    rows after TeX versions, so it never changes keys chosen by parsed sources.
     """
     prepared, records, good, recovered = {}, [], {}, {}
     def execute(version, function, arguments):
@@ -1719,6 +1725,27 @@ def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, a
         if valid or record["status"] in {"bibliography_only", "bbl_fallback"}:
             prepared[version] = (gatherer, body, entries, record)
             (good if valid else recovered)[version] = entries
+    for version, path in sorted(no_tex_bbl_sources, key=lambda item: item[0]):
+        record = dict(version=version, status="empty_no_tex", root=None, included_files=[],
+                      bibliography_status=None, error=None)
+        try:
+            entries, note = no_tex_bbl_entries(aid, version, path)
+        except (ParseError, OSError, UnicodeError) as exc:
+            bbls = sorted(p for p in Path(path).rglob("*.bbl") if p.is_file())
+            record["bbl_conversion_note"] = dict(
+                arxiv_id=aid, version=version,
+                bbl_path="; ".join(p.relative_to(path).as_posix() for p in bbls),
+                bbl_sha256="; ".join(hashlib.sha256(p.read_bytes()).hexdigest() for p in bbls),
+                source_layout="corpus_no_tex", status="not_converted", entries=0, reason=str(exc))
+        else:
+            record.update(bibliography_status="bbl", bibliography_files=[note["bbl_path"]],
+                          bibliography_evidence=entries, bbl_conversion_note=note,
+                          bibliography_sources=[dict(kind=".bbl", paths=[note["bbl_path"]])],
+                          bbl_provenance=dict(bbl_path=note["bbl_path"], bbl_sha256=note["bbl_sha256"],
+                                              entries=len(entries), source_layout=note["source_layout"]))
+            prepared[version] = (None, None, entries, record)
+            recovered[version] = entries
+        records.append(record)
     # Success đi trước để bibliography được cứu không đổi key/alias đã có.
     while True:
         recovered = {r["version"]: recovered[r["version"]] for r in records if r["version"] in recovered}
@@ -1801,9 +1828,10 @@ def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, a
         for item in record.get("bibliography_source_aliases", []):
             item["canonical_key"] = aliases[version][item["projected_key"]]
         record.update(element_count=0, edge_count=0, bibliography_count=len(entries),
-                      citation_aliases=aliases[version],
-                      body_parse_error=dict(status="parse_error", error=record["error"],
-                                            error_origin=record["error_origin"]))
+                      citation_aliases=aliases[version])
+        if record["status"] != "empty_no_tex":
+            record["body_parse_error"] = dict(status="parse_error", error=record["error"],
+                                              error_origin=record["error_origin"])
     payload = dict(elements=list(elements.values()), hierarchy=hierarchy, bibtex=rows,
                    versions=records, bibliography_conflicts=conflicts)
     if merges:  # ADR-004 sidecar; absent when no relaxed merge happened.

@@ -159,7 +159,8 @@ def bibliography_policy(payloads, *, source_versions=None, artifact_root=None):
         records=sorted((dict(r,arxiv_id=r.get("arxiv_id",aid)) for r in payload["versions"]),
                        key=lambda r:(r["arxiv_id"],r["version"]))
         for rec in records:
-            if rec["status"] not in {"success", "bibliography_only", "bbl_fallback"}:continue
+            no_tex_bibliography=rec["status"]=="empty_no_tex" and bool(rec.get("bibliography_evidence"))
+            if rec["status"] not in {"success", "bibliography_only", "bbl_fallback"} and not no_tex_bibliography:continue
             if rec["status"] == "success":
                 success+=1
                 success_by_publication[rec["arxiv_id"]]+=1

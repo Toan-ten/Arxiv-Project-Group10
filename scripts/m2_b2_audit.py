@@ -201,6 +201,15 @@ def audit_publication(payload, rows):
         if rec["status"] != "success":
             if edges:
                 raise ValueError("Unsuccessful version has hierarchy output")
+            if rec["status"] == "empty_no_tex" and rec.get("bibliography_evidence"):
+                # No-TeX version read from its own .bbl: bibliography rows only.
+                own = {entry["key"] for entry in rec["bibliography_evidence"]}
+                aliases = rec.get("citation_aliases", {})
+                note = rec.get("bbl_conversion_note", {})
+                if (rec.get("element_count") != 0 or rec.get("edge_count") != 0
+                        or note.get("status") != "converted_no_tex"
+                        or set(aliases) != own or not set(aliases.values()) <= bib):
+                    raise ValueError("No-TeX bibliography lacks own-version canonical evidence")
             if rec["status"] in {"bibliography_only", "bbl_fallback"}:
                 body_error = rec.get("body_parse_error", {})
                 if (rec.get("element_count") != 0 or rec.get("edge_count") != 0

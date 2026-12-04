@@ -597,6 +597,41 @@ def prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None, 
     return gatherer, body, entries, record, False
 
 
+def no_tex_bbl_entries(aid, version, path):
+    """Đọc bibliography của phiên bản M1 ``no_tex_source`` chỉ còn đúng một ``.bbl``.
+
+    Đề M2 giữ phiên bản không có TeX là bản ghi rỗng (không element, không
+    hierarchy). Q&A M2 câu 2 cho phép đưa BBL đọc được vào bảng ``bibtex`` để
+    không mất nguồn tham khảo. Không có thân bài nên không có ``\\cite`` để lọc:
+    BBL do BibTeX/biber sinh ra vốn chỉ chứa mục đã được trích dẫn khi biên
+    dịch, vì vậy mọi mục (trừ mục điều khiển IEEEtran) đều được giữ.
+    Trả ``(entries, note)``; lỗi đọc là ``ParseError`` để caller ghi
+    ``not_converted`` mà không dừng cả lượt chạy.
+    """
+    root = Path(path)
+    files = sorted(p for p in root.rglob("*") if p.is_file())
+    if len(files) != 1 or files[0].suffix.lower() != ".bbl":
+        raise ParseError("No-TeX bibliography needs exactly one .bbl in the version directory")
+    bbl = files[0]
+    raw = bbl.read_bytes()
+    label = bbl.relative_to(root).as_posix()
+    sha = hashlib.sha256(raw).hexdigest()
+    rendered = _read_bbl_entries(bbl, None, use_projection=False, aid=aid)
+    entries = []
+    for entry in rendered:
+        if entry["entry_type"].lower() == "ieeetranbstctl":
+            continue
+        entry["source_file"] = label
+        entry.setdefault("source_provenance", {"sha256": sha})
+        entries.append(entry)
+    if not entries:
+        raise ParseError("No bibliography entries in no-TeX .bbl")
+    note = dict(arxiv_id=aid, version=version, bbl_path=label, bbl_sha256=sha,
+                source_layout="corpus_no_tex", status="converted_no_tex",
+                entries=len(entries), reason="M1 no_tex_source; bibliography read from the version's .bbl")
+    return entries, note
+
+
 def bibliography(gatherer, body):
     entries = []
     gatherer.inline_bibliography = False

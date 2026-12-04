@@ -225,6 +225,9 @@ def artifact_bindings(rows,root):
     from src.m2.artifacts import verified_bbl_artifacts
     bindings={}
     for aid,owner,version,paper,record in rows:
+        # A no-TeX version has no compilation path to bind an external BBL to; its
+        # retained corpus .bbl is checksum-verified and read by the runner instead.
+        if record.get("status")=="no_tex_source":continue
         policy=record.get("bbl_policy")
         if policy is None:continue  # Absent/null is no external evidence, not an invalid publication.
         if not isinstance(policy,dict):raise ValueError(f"Malformed bbl_policy for {aid}v{version}: expected object or null")

@@ -70,6 +70,15 @@ def audit_attempt(attempt, rows, runner, *, expected_parser_commit):
             if record["status"] != "success":
                 if edges:
                     raise ValueError("Unsuccessful version has hierarchy output")
+                if record["status"] == "empty_no_tex" and record.get("bibliography_evidence"):
+                    # No-TeX version read from its own .bbl: bibliography rows only.
+                    own = {entry["key"] for entry in record["bibliography_evidence"]}
+                    aliases = record.get("citation_aliases", {})
+                    note = record.get("bbl_conversion_note", {})
+                    if (record.get("element_count") != 0 or record.get("edge_count") != 0
+                            or note.get("status") != "converted_no_tex"
+                            or set(aliases) != own or not set(aliases.values()) <= bib):
+                        raise ValueError("No-TeX bibliography lacks own-version canonical evidence")
                 if record["status"] in {"bibliography_only", "bbl_fallback"}:
                     body_error = record.get("body_parse_error", {})
                     if (record.get("element_count") != 0 or record.get("edge_count") != 0

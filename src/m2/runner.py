@@ -167,6 +167,30 @@ def selection(corpus, paper=None, version=None, limit_versions=None, selected_ve
     return selected
 
 
+def no_tex_bbl_source(directory, version, record):
+    """Thư mục BBL đã kiểm checksum của phiên bản M1 ``no_tex_source``, hoặc ``None``.
+
+    Chỉ nhận khi M1 ghi đúng các tệp ``.bbl`` trong ``files``/``file_checksums``
+    và đĩa khớp từng byte; sai lệch là lỗi đầu vào, không bỏ qua im lặng.
+    """
+    root = directory / f"v{version}"
+    files, checksums = record.get("files"), record.get("file_checksums")
+    if not files:
+        return None
+    if (not root.is_dir() or not isinstance(files, list) or not isinstance(checksums, dict)
+            or set(files) != set(checksums)
+            or not all(isinstance(name, str) and name.lower().endswith(".bbl") for name in files)):
+        raise ParseError("M1 no_tex_source has inconsistent retained-file evidence")
+    actual = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+    if actual != set(files):
+        raise ParseError("M1 files differ from manifest")
+    for name in files:
+        path = safe_path(root, name)
+        if not path.is_file() or digest(path.read_bytes()) != checksums[name]:
+            raise ParseError(f"M1 source checksum mismatch: {name}")
+    return root
+
+
 def inspect_source(directory, version, record):
     root = directory / f"v{version}"
     status = record.get("status")
@@ -353,7 +377,7 @@ def run(corpus, output, *, paper=None, version=None, limit_versions=None, select
                         raise ParseError(f"Corrupt M2 paper checkpoint: {aid}")
                     cached += 1
                 else:
-                    ready, records = [], []
+                    ready, no_tex_bbl, records = [], [], []
                     for _, owner, ver, directory, source_record in selected:
                         record = dict(arxiv_id=aid, mssv=owner, version=ver,
                                       m1_source_status=source_record.get("status"), status=None, error=None)
@@ -361,6 +385,10 @@ def run(corpus, output, *, paper=None, version=None, limit_versions=None, select
                             record["status"] = inspect_source(directory, ver, source_record)
                             if record["status"] == "ready":
                                 ready.append((ver, directory / f"v{ver}"))
+                            elif record["status"] == "empty_no_tex":
+                                bbl_root = no_tex_bbl_source(directory, ver, source_record)
+                                if bbl_root is not None:
+                                    no_tex_bbl.append((ver, bbl_root))
                         except (ParseError, OSError) as exc:
                             record.update(status="input_error", error=str(exc))
                             group_a = inspect_group_a(directory / f"v{ver}", aid, ver, artifact_root=staged_artifact_root)
@@ -378,6 +406,7 @@ def run(corpus, output, *, paper=None, version=None, limit_versions=None, select
                         bbl_fallback=True,
                         artifact_root=staged_artifact_root,
                         tolerant=tolerant,
+                        no_tex_bbl_sources=no_tex_bbl,
                     )
                     by_version = {r["version"]: r for r in result.pop("versions")}
                     for rec in records:
