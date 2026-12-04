@@ -35,7 +35,7 @@ from scripts.m2_best_effort import recover_body, sha
 
 PARSER_SHA='7c1482b5006eadf09f37575dc276cb92336ebc8e'
 PARSER_FP='94b3cdd49f7d6a482f0fa0d406d2ad65fb135a7ccfd9221a70bb220f465ffa46'
-WORKFLOW='coverage-first-failsoft-v1'
+WORKFLOW='coverage-first-failsoft-v2'
 REPO=Path(__file__).resolve().parents[1]
 
 
@@ -188,19 +188,35 @@ def recover_source(path,aid,version,artifact_root,evidence):
     return value,root,g.visited
 
 
-def fatal_failure(error):
-    """Storage, integrity, worker-pool or resource failures must stop the run."""
+def fatal_failure(error, *, stage='publication'):
+    """Only publication content/reads are soft; persistence is always strict.
+
+    Native/recovery/audit/future-result boundaries pass through here. Checkpoint
+    reads, source checksum validation, export, writer claims and output writes
+    remain OUTSIDE those catch blocks and propagate every error unchanged.
+    """
+    import errno
     from src.m2.latex import BblIntegrityError
+    if stage != 'publication':
+        return True
     if isinstance(error, TimeoutError):
         return False
-    if isinstance(error, (OSError, MemoryError, BblIntegrityError)):
+    if isinstance(error, (MemoryError, BblIntegrityError)):
         return True
     if type(error).__name__ in {'BrokenProcessPool', 'BrokenExecutor'}:
+        return True
+    # Do not mistake malformed/missing source paths (EISDIR/ENOTDIR/ENOENT),
+    # permission-to-read problems, or other content-local OSError for a failed
+    # output device. Actual storage/resource exhaustion must still stop.
+    if isinstance(error, OSError) and error.errno in {
+            errno.ENOSPC, errno.ENOMEM, errno.EMFILE, errno.ENFILE, errno.EIO,
+            getattr(errno, 'EDQUOT', -1), getattr(errno, 'ESTALE', -2)}:
         return True
     text = str(error).lower()
     return any(token in text for token in ('checksum', 'sha256', 'sha-256', 'hash mismatch',
         'hash/provenance', 'source fingerprint', 'publication input changed', 'source manifest mismatch',
-        'unsafe archive', 'outside input', 'writer ownership', 'writer claim', 'storage corrupt'))
+        'unsafe archive', 'outside input', 'writer ownership', 'writer claim', 'storage corrupt',
+        'disk full', 'no space left on device', 'out of memory'))
 
 
 class FailSoftExecutor:
@@ -223,10 +239,14 @@ class FailSoftExecutor:
 
 def failed_publication(job, error):
     """Honest failure-only payload; never certify rejected body/BibTeX rows."""
-    path = Path(job['path']); manifest = read(path / 'manifest.json'); aid = manifest['arxiv_id']
-    source = runner.source_fingerprint(path)[0]
-    if source != job.get('source_fingerprint', source):
-        raise ValueError('Publication input changed during failed worker')
+    path = Path(job['path'])
+    # Coordinator supplies validated identity/inventory and the pre-parse source
+    # fingerprint. A source-read failure must not be repeated to record failure.
+    manifest = job.get('failure_inventory')
+    if manifest is None:manifest = read(path / 'manifest.json')
+    aid = manifest['arxiv_id']
+    source = job.get('source_fingerprint')
+    if source is None:source = runner.source_fingerprint(path)[0]
     message = type(error).__name__ + ': ' + str(error)
     records = [dict(arxiv_id=aid, mssv=manifest['mssv'], version=int(name[1:]),
         status='parse_error', error=message, error_origin='publication_worker',
@@ -236,7 +256,8 @@ def failed_publication(job, error):
     rows = [(aid, manifest['mssv'], rec['version'], path, manifest['versions'][f"v{rec['version']}"]) for rec in records]
     payload = dict(elements=[], hierarchy=[], bibtex=[], versions=records, bibliography_conflicts=[])
     payload, proof = coverage.audit_publication(payload, rows)
-    quality = release.bibliography_policy([payload])
+    quality = dict(status='UNRESOLVED', dataset_ready=False,
+        issues=[dict(arxiv_id=aid, reason='publication_processing_failed', error=message)])
     value = dict(identity=job['identity'], aid=aid,
         strict=dict(payload=payload, audit=proof, quality=quality,
                     parser_fingerprint=PARSER_FP, source_fingerprint=source),
@@ -415,7 +436,7 @@ def _run_cohort(ctx,n,smoke=False):
         if target.exists():
             local=local_checkpoints/target.name;shutil.copyfile(target,local)
             checkpoint(local,fingerprint,aid,bindings[aid]);cached[aid]=local
-        else:pending.append(dict(path=str(p),artifact_root=str(artifact_root) if artifact_root else None,seconds=ctx['identity']['parse_timeout_seconds'],identity=fingerprint,source_fingerprint=bindings[aid]))
+        else:pending.append(dict(path=str(p),artifact_root=str(artifact_root) if artifact_root else None,seconds=ctx['identity']['parse_timeout_seconds'],identity=fingerprint,source_fingerprint=bindings[aid],failure_inventory=read(p/'manifest.json')))
     progress('Parse cohort on local CPU',cohort=n,publications=len(papers),cached=len(cached),pending=len(pending),workers=ctx['config']['workers'])
     timings['checkpoint_reaudit_seconds']=time.perf_counter()-phase;phase=time.perf_counter()
     durable_seconds=0.0;intervals=defaultdict(list)
