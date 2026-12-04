@@ -408,12 +408,27 @@ def _distribution_rows(mssv: str, distributions: dict[str, Counter]) -> list[dic
     return rows
 
 
+def _drop_ids(data: dict, drop: set[str]) -> None:
+    """Loại các ID đã khai báo khỏi mọi nguồn của một thành viên trước khi đếm."""
+    data["tables"] = {name: [row for row in rows if row.get("arxiv_id") not in drop]
+                      for name, rows in data["tables"].items()}
+    data["integrity"] = {aid: row for aid, row in data["integrity"].items() if aid not in drop}
+    data["coverage"] = {aid: row for aid, row in data["coverage"].items() if aid not in drop}
+    report = dict(data["report"])
+    report["papers"] = {aid: row for aid, row in report.get("papers", {}).items() if aid not in drop}
+    data["report"] = report
+    if data.get("s2_item_counts") is not None:
+        data["s2_item_counts"] = {aid: n for aid, n in data["s2_item_counts"].items() if aid not in drop}
+
+
 def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | None = None,
-                     runtimes: FinalRuntimes | None = None) -> tuple[dict, list[dict]]:
+                     runtimes: FinalRuntimes | None = None,
+                     excluded: dict[str, dict[str, str]] | None = None) -> tuple[dict, list[dict]]:
     """Đối chiếu từng thành viên rồi tính lại chỉ số nhóm từ số đếm hợp lệ.
 
     Official của mỗi thành viên phải đúng runtime khai báo trong
     ``config/m1_final_runtimes.json``; working dùng runtime truyền tường minh.
+    ``excluded`` loại các ID có lý do khai báo khỏi mẫu số của thành viên.
     """
     runtimes = runtimes or load_final_runtimes()
     assigned = defaultdict(set)
@@ -423,6 +438,7 @@ def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | 
     missing, invalid, provisional = [], [], []
     provisional_counts, provisional_dist = Counter(), defaultdict(Counter)
     working_members = working_members or {}
+    excluded = excluded or {}
     if set(working_members) - set(assigned):
         raise ValueError("Thành viên working ngoài phân công")
     for mssv, ids in sorted(assigned.items()):
@@ -431,11 +447,18 @@ def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | 
         info = {k: v for k, v in data.items()
                 if k not in {"report", "tables", "integrity", "coverage", "s2_item_counts"}}
         info["assigned_positions"] = len(ids)
+        drop = excluded.get(mssv, {})
+        if set(drop) - ids:
+            raise ValueError("ID loại trừ nằm ngoài phân công của thành viên")
         info.update(counts=None, metrics=None)
         info.update(is_official=data["status"] == "VALID", provisional=data["status"] == "PROVISIONAL")
         if data["status"] in {"VALID", "PROVISIONAL"}:
+            if drop:
+                _drop_ids(data, set(drop))
+                info.update(excluded_ids=dict(sorted(drop.items())),
+                            evaluated_positions=len(ids) - len(drop))
             counts, distributions = _collect(data)
-            info.update(counts=dict(counts), metrics=_metrics(counts, len(ids)))
+            info.update(counts=dict(counts), metrics=_metrics(counts, len(ids) - len(drop)))
             if data["status"] == "PROVISIONAL":
                 provisional.append(mssv)
                 info["unavailable_metrics"] = {}
@@ -565,6 +588,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--working-member", nargs=3, action="append", default=[],
                         metavar=("MSSV", "DIRECTORY", "RUNTIME"),
                         help="Đọc working + validation tạm, runtime SHA đầy đủ, giữ provenance và issues")
+    parser.add_argument("--exclude-id", nargs=3, action="append", default=[],
+                        metavar=("MSSV", "ARXIV_ID", "REASON"),
+                        help="Loại một ID khỏi thống kê (ghi rõ lý do trong kết quả)")
     args = parser.parse_args(argv)
     if not args.root.is_dir():
         parser.error("--root phải là thư mục dữ liệu đã có")
@@ -580,7 +606,12 @@ def main(argv: list[str] | None = None) -> int:
         if not working.is_dir() or args.out_dir.resolve().is_relative_to(working):
             parser.error("Working directory không tồn tại hoặc đầu ra nằm trong dữ liệu nguồn")
         working_members[mssv] = (working, runtime)
-    summary, distributions = build_statistics(args.root, working_members)
+    excluded: dict[str, dict[str, str]] = {}
+    for mssv, aid, reason in args.exclude_id:
+        if not reason.strip() or aid in excluded.get(mssv, {}):
+            parser.error("--exclude-id cần lý do và không trùng")
+        excluded.setdefault(mssv, {})[aid] = reason
+    summary, distributions = build_statistics(args.root, working_members, excluded=excluded)
     write_outputs(summary, distributions, args.out_dir)
     print(json.dumps({"status": summary["status"], "missing_members": summary["missing_members"],
                       "invalid_members": summary["invalid_members"], "out_dir": str(args.out_dir)}))

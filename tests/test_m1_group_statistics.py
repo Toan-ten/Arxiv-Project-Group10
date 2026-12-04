@@ -499,3 +499,28 @@ def test_invalid_s2_checkpoint_rejects_member(campaign, defect):
     summary, _ = stats.build_statistics(root)
     assert summary["members"]["24120010"]["status"] == "INVALID"
     assert "24120010" in summary["invalid_members"]
+
+
+def test_excluded_ids_removed_from_counts_and_denominator(working_campaign):
+    root, wr, _, runtime = working_campaign
+    base, _ = stats.build_statistics(root, {'24120010': (wr, runtime)})
+    member = base['members']['24120010']
+    papers = member['counts']['papers']
+    assigned = member['assigned_positions']
+    rp = next((wr / '06_validation').rglob('*.json'))
+    victim = sorted(stats._json(rp)['papers'])[0]
+    summary, rows = stats.build_statistics(
+        root, {'24120010': (wr, runtime)}, excluded={'24120010': {victim: 'lý do thử'}})
+    member = summary['members']['24120010']
+    assert member['excluded_ids'] == {victim: 'lý do thử'}
+    assert member['assigned_positions'] == assigned
+    assert member['evaluated_positions'] == assigned - 1
+    assert member['metrics']['crawl_success_assigned']['denominator'] == assigned - 1
+    assert member['counts']['papers'] in {papers, papers - 1}
+
+
+def test_excluded_id_outside_assignment_rejected(working_campaign):
+    root, wr, _, runtime = working_campaign
+    with pytest.raises(ValueError):
+        stats.build_statistics(root, {'24120010': (wr, runtime)},
+                               excluded={'24120010': {'9999.99999': 'x'}})
