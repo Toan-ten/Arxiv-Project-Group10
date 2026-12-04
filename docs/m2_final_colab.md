@@ -33,7 +33,7 @@ PARSER_SHA, PARSER_FINGERPRINT và TOOLS_SHA ghim trong cell cấu hình. Helper
 hằng số parser riêng: `freeze` nhận `--parser-sha/--parser-fingerprint` từ notebook và
 từ chối khi chúng khác commit/fingerprint của runtime thật. Vì helper không ghim cứng parser,
 một commit đã push có thể làm cả PARSER_SHA lẫn TOOLS_SHA. Bản phát hành hiện tại ghim cả
-hai vào `92776a2` (fingerprint `067a3a28…`). TOOLS_SHA trống thì Setup dừng. Pipeline chỉ có một profile (`sequential-v3`):
+hai vào `6dd5019` (fingerprint `067a3a28…`). TOOLS_SHA trống thì Setup dừng. Pipeline chỉ có một profile (`sequential-v3`):
 parser chạy tolerant (ADR-003, ADR-005, ADR-006), không có tùy chọn strict cho thành viên.
 Setup clone parser/tools riêng, verify Git blobs và actual SHA-256, CPU-only, dependencies.
 Profile riêng từng MSSV. Không trộn helpers/checkpoints/fingerprints cũ.
