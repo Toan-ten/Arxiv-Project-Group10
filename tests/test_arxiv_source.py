@@ -1,6 +1,7 @@
 import gzip
 import io
 import json
+import shutil
 import socket
 import ssl
 import stat
@@ -16,9 +17,9 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError, URLError
 
-from src import arxiv_client as client
-from src import arxiv_source as source
-from src.bbl_handling import validate_bbl_source_policy
+from src.m1.arxiv import client
+from src.m1.arxiv import source
+from src.m1.archive.bbl import validate_bbl_source_policy
 
 
 MSSV = "24120232"
@@ -210,6 +211,28 @@ class SourceExtractionTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.assert_rejected(body, "invalid_response")
 
+    def test_gzipped_html_submission_is_no_tex_source(self):
+        # Bài nộp HTML thật trên arXiv (vd 2507.18567v1, mục lục EPTCS 423) được phục vụ nén gzip.
+        body = gzip.compress(b"<!DOCTYPE HTML PUBLIC>\n<html><head><title>EPTCS 423</title>")
+        result = self.extract(body)
+        self.assertEqual(result["status"], "no_tex_source")
+        self.assertEqual(result["files"], [])
+        self.assertEqual(result["removed_files"], 1)
+        self.assertFalse(self.destination.exists())
+
+    def test_tar_whose_first_member_starts_with_pk_is_not_zip(self):
+        # Thật: 2502.11434v1 là tar.gz, tệp đầu tên ``PKS0605-085.bbl`` nên tar bắt đầu bằng ``PK``.
+        body = tar_bytes([("PKS0605-085.bbl", b"\\bibitem{a} A."), ("main.tex", TEX)])
+        self.assertTrue(gzip.decompress(body).startswith(b"PK"))
+        result = self.extract(body)
+        self.assertEqual(result["status"], "success")
+        self.assertIn("main.tex", result["files"])
+
+    def test_gzipped_xml_or_error_is_still_rejected(self):
+        for body in (b"<?xml version='1.0'?><error/>", b"<error>missing</error>"):
+            with self.subTest(body=body):
+                self.assert_rejected(gzip.compress(body), "invalid_response")
+
     def test_unknown_and_legacy_compression_require_verification(self):
         for body in (b"Unknown format", b"\x1f\x9dlegacy-compress", b"\x7fELFbinary"):
             with self.subTest(body=body):
@@ -255,12 +278,48 @@ class SourceExtractionTests(unittest.TestCase):
     def test_dangerous_paths_are_rejected_for_tar_and_zip(self):
         names = ["../outside.tex", "sub/../../outside.tex", "/outside.tex", "//server/a.tex",
                  "C:/outside.tex", "C:outside.tex", "sub\\outside.tex", "file.tex:stream",
-                 "NUL.tex", "COM1/file.tex", "CONIN$.tex", "COM1 .tex",
                  "sub./file.tex", "sub /file.tex", "bad\n.tex"]
         for builder in (tar_bytes, zip_bytes):
             for name in names:
                 with self.subTest(builder=builder.__name__, name=name):
                     self.assert_rejected(builder([("main.tex", TEX), (name, TEX)]), "unsafe_archive")
+
+    def test_windows_reserved_stems_are_ordinary_posix_names(self):
+        # Gặp thật: 2501.06756 (``con.tex``), 2501.04303v2 (``sec/con.tex``).
+        names = ["con.tex", "sec/con.tex", "NUL.tex", "COM1/file.tex", "aux.bib"]
+        for builder in (tar_bytes, zip_bytes):
+            with self.subTest(builder=builder.__name__):
+                result = self.extract(builder([("main.tex", TEX)] + [(name, TEX) for name in names]))
+                self.assertEqual(result["status"], "success", result)
+                self.assertEqual(sorted(result["files"]), sorted(["main.tex", *names]))
+                shutil.rmtree(self.destination)
+
+    def test_unsafe_names_of_filtered_files_do_not_fail_the_version(self):
+        # Gặp thật: 2501.07057v2 có tệp hình ``fig.`` (dấu chấm cuối) bị lọc.
+        for builder in (tar_bytes, zip_bytes):
+            with self.subTest(builder=builder.__name__):
+                result = self.extract(builder([("main.tex", TEX), ("fig.", b"png"), ("img /a.png", b"x")]))
+                self.assertEqual(result["status"], "success", result)
+                self.assertEqual(result["files"], ["main.tex"])
+                shutil.rmtree(self.destination)
+
+    def test_traversal_in_filtered_files_is_still_rejected(self):
+        for builder in (tar_bytes, zip_bytes):
+            with self.subTest(builder=builder.__name__):
+                self.assert_rejected(builder([("main.tex", TEX), ("../x.png", b"x")]), "unsafe_archive")
+
+    def test_single_file_plain_tex_is_recognized_by_its_ending(self):
+        # Gặp thật: 2501.04189v1 (kết thúc ``\\end``), 2501.06045v1 (``\\bye``, >64 KiB).
+        preamble = b"%a Plain TeX file\n\\def\\L{{\\cal L}}\n" + b"% filler\n" * 9000
+        for ending in (b"\n\\end\n\n", b"\n\\bye\n", b"\n  \\bye % done\n"):
+            with self.subTest(ending=ending):
+                result = self.extract(gzip.compress(preamble + b"Body text." + ending))
+                self.assertEqual(result["status"], "success", result)
+                self.assertEqual(result["files"], ["main.tex"])
+                shutil.rmtree(self.destination)
+
+    def test_text_ending_with_environment_end_is_not_plain_tex(self):
+        self.assert_rejected(gzip.compress(b"notes\n\\end{itemize}\n"), "unsupported_source")
 
     def test_tar_symlinks_hardlinks_and_devices_are_refused(self):
         for kind in (tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.FIFOTYPE,
@@ -613,7 +672,8 @@ class SourceDownloadTests(unittest.TestCase):
         self.assertEqual(self.opener.open.call_count, 2)
 
     def test_range_continuation_records_http_metrics_and_request_log(self):
-        from src import arxiv_client, http_metrics
+        from src.m1.arxiv import client as arxiv_client
+        from src.m1.runtime import http_metrics
         full_body = tar_bytes([("main.tex", TEX)])
         split_at = len(full_body) // 2
         part1 = FakeResponse(full_body[:split_at], content_type="application/gzip", length=len(full_body))
@@ -665,7 +725,7 @@ class SourceDownloadTests(unittest.TestCase):
         self.assertEqual(self.opener.open.call_count, 4)
 
     def test_range_request_wait_budget_exhaustion(self):
-        from src import arxiv_client
+        from src.m1.arxiv import client as arxiv_client
         full_body = tar_bytes([("main.tex", TEX)])
         split_at = len(full_body) // 2
         part1 = FakeResponse(full_body[:split_at], content_type="application/gzip", length=len(full_body))
@@ -742,6 +802,14 @@ class SourceDownloadTests(unittest.TestCase):
                 self.assertEqual(result["status"], status)
                 self.assertEqual(result["attempts"], 1)
                 self.assertFalse(self.destination.exists())
+
+    def test_http_200_gzipped_html_submission_is_no_tex_source(self):
+        body = gzip.compress(b"<!DOCTYPE HTML PUBLIC>\n<html><head><title>EPTCS</title>")
+        self.outcomes = [FakeResponse(body, content_type="application/gzip")]
+        result = self.download()
+        self.assertEqual(result["status"], "no_tex_source")
+        self.assertIsNone(result["error"])
+        self.assertFalse(self.destination.exists())
 
     def test_archive_detection_uses_bytes_instead_of_mime_or_suffix(self):
         self.outcomes = [FakeResponse(tar_bytes([("main.tex", TEX)]), content_type="application/octet-stream")]

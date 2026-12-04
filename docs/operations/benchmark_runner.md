@@ -1,6 +1,6 @@
 # Bộ đo hiệu năng và các chỉ số v2
 
-Module `src.benchmark_runner` nối bộ điều phối lô với `benchmark_pipeline()` của
+Module `src.m1.runtime.measured_run` nối bộ điều phối lô với `benchmark_pipeline()` của
 lớp đo nền. Adapter không đổi engine đo, contract v2, HTTP, cách chọn
 pilot, checkpoint/resume hoặc hai callback tiến độ của Pipeline.
 
@@ -11,7 +11,7 @@ run_benchmark(
     pairs, corpus_root, *, batch_id, max_ids, log_root, report_root,
     experiment_id=None, resume=False, versions=None, timeout=30.0,
     max_attempts=1, user_agent=arxiv_client.USER_AGENT, sample_interval=0.1,
-    disk_interval=30.0, disk_roots=None, s2_config=None, revision_history=None,
+    disk_interval=30.0, disk_roots=None, revision_history=None,
 )
 aggregate_batch(corpus_root, *, batch_id, log_root, bbl_artifact_root=None)
 ```
@@ -23,11 +23,11 @@ source để kiểm tra checksum, không khôi phục hay sửa checkpoint.
 Ví dụ **chỉ đọc kết quả đã có**, không chạy lại pilot:
 
 ```python
-from src.benchmark_runner import aggregate_batch
+from src.m1.runtime.measured_run import aggregate_batch
 
 audit = aggregate_batch(
     "data/pilot/corpus", batch_id="pilot-3-v1", log_root="logs/batches",
-    bbl_artifact_root="data/pilot/reports/derived_bibliography/bbl-exception-v1",
+    bbl_artifact_root="data/pilot/02_bbl_artifacts/bbl-exception-v1",
 )
 print(audit["status"], audit["issues"], audit["data_coverage"])
 ```
@@ -68,7 +68,7 @@ Mỗi paper được đọc bằng các API Storage. Adapter đối chiếu meta
 và manifest qua `_sync()` trên bản sao trong RAM, không gọi `resume()` hoặc commit.
 Lần nộp có trạng thái kết thúc được kiểm bằng `should_skip_version()`, gồm danh sách tệp, SHA-256,
 bytes, trạng thái TeX và chỉ mục/bằng chứng `.bbl` ngoài corpus. Truyền
-`bbl_artifact_root` trỏ tới `reports/derived_bibliography/bbl-exception-v1` khi
+`bbl_artifact_root` trỏ tới `02_bbl_artifacts/bbl-exception-v1` khi
 đọc corpus có chính sách `.bbl`. Nếu thiếu root cho checkpoint cần artifact,
 paper được ghi `checkpoint_status=unverified`, tăng
 `unverified_checkpoints`, và tạo issue `bbl_artifact_root_unconfigured`; nó không
@@ -100,16 +100,9 @@ chỉ tập đã được xác nhận đầy đủ mới có thể là 0.
 
 `run_benchmark()` chuyển cùng `bbl_artifact_dir` mà Batch dùng sang lần
 `aggregate_batch()` tự động. Khi gọi aggregation riêng, truyền
-`bbl_artifact_root` rõ ràng. `scripts/generate_m1_report.py` nhận cùng đường dẫn
-qua `--bbl-artifact-root`; nếu corpus có checkpoint chính sách `.bbl` mà thiếu
-root hoặc artifact không hợp lệ, script dừng trước khi xuất báo cáo.
-
-```bash
-python3 scripts/generate_m1_report.py \
-  --corpus data/corpus \
-  --bbl-artifact-root data/reports/derived_bibliography/bbl-exception-v1 \
-  --output reports/m1_summary.md
-```
+`bbl_artifact_root` rõ ràng. Thống kê và benchmark nhóm dùng
+[`m1_group_statistics.py`](../../scripts/m1_group_statistics.py) và
+[`m1_group_benchmark.py`](m1_group_benchmark.md).
 
 ## Lược đồ báo cáo và xuất xứ dữ liệu
 
@@ -273,12 +266,9 @@ Fixtures dùng corpus/logs TEMP, fake HTTP/Pipeline và mock engine đo; có ca 
 foundation thật trên fixture nhỏ để kiểm tra semantics và lược bỏ exception.
 Đây là kiểm thử phần mềm, không phải số liệu benchmark crawler thực tế.
 
-## Đo giai đoạn S2
+## Phạm vi đo
 
-`run_benchmark(..., s2_config={...})` truyền cấu hình qua Batch/Pipeline và lưu cấu hình không có khóa trong báo cáo/định nghĩa lượt chạy. Lớp đo mức thấp hỗ trợ lượt arXiv-only để thử nghiệm; quy trình M1 Colab luôn bật S2. Xem [hướng dẫn tích hợp S2](../guides/s2_integration.md).
-Wall time/resource sampling bao gồm S2; Discovery timing vẫn chỉ thuộc arXiv.
-History nhận diện stage s2_metadata/s2_references, nhưng không suy HTTP counts
-từ attempts hoặc số items. References chưa complete vẫn có count unknown.
+`run_benchmark` chỉ đo pha arXiv (discovery, source, lịch sử phiên bản). Semantic Scholar chạy ở pha S2 riêng và có observation riêng trong `03_sessions/`; xem [hướng dẫn tích hợp S2](../guides/s2_integration.md). Định nghĩa batch cũ có khóa `s2`/`s2_config` (khi pha arXiv còn gọi S2) không được tiếp tục: tạo `batch_id` mới.
 
 ## Số liệu HTTP bổ sung, tương thích báo cáo cũ
 

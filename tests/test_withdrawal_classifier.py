@@ -12,11 +12,7 @@ import json
 from pathlib import Path
 import unittest
 
-from src.withdrawal_classifier import (
-    classify_version_outcome,
-    is_retryable_source_status,
-    is_terminal_source_status,
-)
+from src.m1.validation.withdrawal_classifier import classify_version_outcome
 
 
 class TestWithdrawalClassifier(unittest.TestCase):
@@ -36,8 +32,6 @@ class TestWithdrawalClassifier(unittest.TestCase):
         )
         self.assertEqual(res["classification"], "success")
         self.assertTrue(res["is_terminal"])
-        self.assertTrue(is_terminal_source_status("success"))
-        self.assertFalse(is_retryable_source_status("success"))
 
     def test_classify_200_pdf_only_returns_no_tex_source_never_withdrawn(self):
         """Rule 1: HTTP 200 with application/pdf and no TeX archive is no_tex_source, NOT withdrawn."""
@@ -63,7 +57,6 @@ class TestWithdrawalClassifier(unittest.TestCase):
         )
         self.assertEqual(res["classification"], "rate_limited")
         self.assertFalse(res["is_terminal"])
-        self.assertTrue(is_retryable_source_status("rate_limited"))
         self.assertNotEqual(res["classification"], "no_tex_source")
         self.assertNotEqual(res["classification"], "withdrawn_version")
 
@@ -72,7 +65,6 @@ class TestWithdrawalClassifier(unittest.TestCase):
         res_503 = classify_version_outcome("2501.02642", "v1", http_status=503)
         self.assertEqual(res_503["classification"], "transient_error")
         self.assertFalse(res_503["is_terminal"])
-        self.assertTrue(is_retryable_source_status("transient_error"))
 
         res_timeout = classify_version_outcome(
             "2501.02642", "v1", error_message="Connection timed out during read"

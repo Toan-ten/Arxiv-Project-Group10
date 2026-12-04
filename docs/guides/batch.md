@@ -1,6 +1,6 @@
 # Điều phối lô trong thư viện
 
-`src.batch` là API thư viện xử lý tuần tự một danh sách ID và lưu nhật ký bền vững. Quy trình M1 của thành viên dùng notebook với ba pha `run_m1_arxiv_member()`, `run_m1_s2_member()` và `run_m1_audit_member()`. `run_m1_member()` gọi cùng các pha và dùng `batch_m1` cho S2. Những tham số của API thư viện dưới đây không tạo thêm chế độ vận hành M1.
+`src.m1.runtime.batch` là API thư viện xử lý tuần tự danh sách ID và lưu nhật ký bền vững. Quy trình M1 của thành viên dùng notebook để gọi `run_m1_arxiv_member()`, `run_m1_s2_member()`, `run_m1_validation_member()` và `run_m1_normalization_member()`. `run_m1_member()` lần lượt gọi các pha trên cùng phạm vi và dùng `batch_m1` cho S2. Các tham số của API thư viện dưới đây không tạo thêm chế độ vận hành M1.
 
 ## Giao diện gọi và dữ liệu đầu vào
 
@@ -9,7 +9,7 @@ run_batch(
     pairs, corpus_root, *,
     batch_id, max_ids, log_root, resume=False,
     versions=None, timeout=30.0, max_attempts=1,
-    user_agent=arxiv_client.USER_AGENT, s2_config=None, revision_history=None,
+    user_agent=arxiv_client.USER_AGENT, revision_history=None,
 )
 ```
 
@@ -18,16 +18,13 @@ kể cả phần vượt giới hạn, được kiểm tra ownership, định d�
 HTTP hoặc ghi output. Chỉ N ID đầu được chọn khi `max_ids=N`; không bổ sung ID
 thay thế cho not_found. Giới hạn này là số ID, không phải request budget tổng quát.
 
-`pilot_pairs(entries)` chuyển danh sách `PilotEntry` thành các cặp đầu vào,
-giữ nguyên thứ tự. Hàm này hỗ trợ kiểm thử tập con, không thay đổi dải ID được giao.
-
 `versions`, timeout và attempts được chuyển vào Pipeline. Bộ giới hạn tốc độ
 dùng chung, số lượt thử hữu hạn, lựa chọn lần nộp và chính sách 403/429 được áp dụng.
 Batch Runner dùng mặc định `max_attempts=1`; lời gọi Pipeline trực tiếp có cấu hình riêng.
 
-Lớp điều phối mức thấp cho phép `s2_config=None` để kiểm thử arXiv-only; dictionary bật S2 và được lưu trong run definition. Notebook M1 hiện chạy arXiv và S2 trong hai pha độc lập; thiếu metadata hoặc references thì chưa đạt M1.
-Khi đổi cấu hình hoặc bật S2 trong API thư viện, cần tạo `batch_id` riêng. Nhật ký
-arXiv-only vẫn đọc được. Xem [hướng dẫn S2](s2_integration.md).
+Batch chỉ chạy pha arXiv; Semantic Scholar chạy ở pha S2 độc lập. Khi đổi cấu hình
+cần tạo `batch_id` riêng. Định nghĩa cũ có khóa `s2`/`s2_config` không được tiếp tục.
+Xem [hướng dẫn S2](s2_integration.md).
 
 ## Nhật ký bền vững
 
@@ -181,3 +178,16 @@ paper wall time và bộ đếm HTTP chung bao gồm cả request/pacing/retry h
 Không có hệ thống logging mới. Lỗi 403/429 tại history ghi stopped; lỗi timeout
 thông thường giữ partial, cho phép resume sau khi được duyệt. Đừng tự lặp batch
 sau policy stop. Xem [Pipeline](pipeline.md) về số request và cache.
+
+## Đường gọi production và API thư viện
+
+`FastProductionRunner.run_cohort` gọi `measured_run.run_benchmark`; hàm này
+chuẩn bị intent, đo tài nguyên quanh `open_attempt` và `run_selected`, rồi chốt
+báo cáo. Context manager `batch.open_attempt` ghi intent attempt trước HTTP,
+cập nhật sau mỗi ranh giới bài và chốt trạng thái khi thoát. `run_batch` chỉ
+ghép cùng context manager với `run_selected` cho lượt chạy không đo và trả bản
+ghi attempt. Production không gọi lồng `run_benchmark` rồi `run_batch`.
+
+Định nghĩa batch, thứ tự ghi, lịch sử attempt bất biến, kiểm cooldown và quy tắc
+resume giữ nguyên. Lock writer của pha thành viên nằm ở `run_m1_arxiv_member`;
+API batch riêng vẫn yêu cầu một writer như mô tả ở trên.

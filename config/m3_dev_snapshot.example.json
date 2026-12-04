@@ -1,0 +1,40 @@
+{
+  "snapshot": "m3-dev-2026-11-30",
+  "pools": "pools/pools_m3-v2.json",
+  "output": "runs_dev",
+  "seed": 20261202,
+  "members": {
+    "24120010": {
+      "papers": "snapshot/members/24120010/data/papers",
+      "references": "snapshot/members/24120010/data/references",
+      "elements": "snapshot/members/24120010/data/elements",
+      "hierarchy": "snapshot/members/24120010/data/hierarchy",
+      "bibtex": "snapshot/members/24120010/data/bibtex",
+      "manual_labels": "labels/labels_24120010.csv"
+    },
+    "24120035": {
+      "papers": "snapshot/members/24120035/data/papers",
+      "references": "snapshot/members/24120035/data/references",
+      "elements": "snapshot/members/24120035/data/elements",
+      "hierarchy": "snapshot/members/24120035/data/hierarchy",
+      "bibtex": "snapshot/members/24120035/data/bibtex",
+      "manual_labels": "labels/labels_24120035.csv"
+    },
+    "24120232": {
+      "papers": "snapshot/members/24120232/data/papers",
+      "references": "snapshot/members/24120232/data/references",
+      "elements": "snapshot/members/24120232/data/elements",
+      "hierarchy": "snapshot/members/24120232/data/hierarchy",
+      "bibtex": "snapshot/members/24120232/data/bibtex",
+      "manual_labels": "labels/labels_24120232.csv"
+    },
+    "24120260": {
+      "papers": "snapshot/members/24120260/data/papers",
+      "references": "snapshot/members/24120260/data/references",
+      "elements": "snapshot/members/24120260/data/elements",
+      "hierarchy": "snapshot/members/24120260/data/hierarchy",
+      "bibtex": "snapshot/members/24120260/data/bibtex",
+      "manual_labels": "labels/labels_24120260.csv"
+    }
+  }
+}

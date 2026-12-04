@@ -28,13 +28,13 @@ Payload được ghi theo từng khối vào file tạm, có giới hạn kích 
 `extract_source(source_path, destination)` chỉ xử lý file có sẵn, không gọi mạng:
 
 ```python
-from src.arxiv_source import extract_source
+from src.m1.arxiv.source import extract_source
 
 result = extract_source("sources/sample.tar.gz", "corpus/2502.09992/v1")
 print(result)
 ```
 
-- Nhận diện bằng nội dung: tar, tar.gz, ZIP, TeX đơn hoặc TeX đơn nén gzip.
+- Nhận diện bằng nội dung: tar, tar.gz, ZIP, TeX đơn hoặc TeX đơn nén gzip. ZIP nhận theo chữ ký đầy đủ `PK\x03\x04`/`PK\x05\x06`/`PK\x07\x08`, không theo hai byte `PK` (tar có tệp đầu tên `PK...` cũng bắt đầu bằng `PK`).
 - Giải nén an toàn file thường `.tex`/`.bib`/`.bbl` vào thư mục tạm; trước khi
   lưu kết quả, áp dụng chính sách BBL bên dưới. File `.tex`/`.bib` gốc
   giữ nguyên bytes và đường dẫn tương đối; không sửa lệnh LaTeX hoặc lấy ảnh/PDF
@@ -45,7 +45,7 @@ print(result)
   device, đường dẫn trùng hoặc xung đột chữ hoa/thường. Không dùng `extractall()`.
 - Xử lý trong thư mục tạm rồi chuyển các file đã kiểm tra sang đích.
   Thư mục đích phải chưa tồn tại; không ghi đè dữ liệu cũ.
-- Giới hạn kỹ thuật: payload 100 MiB, dữ liệu giải nén 200 MiB, 10.000 entries.
+- Giới hạn kỹ thuật: payload 100 MiB, dữ liệu giải nén 1 GiB (`source-extract-v2`), 10.000 entries.
   Đây là giới hạn bảo vệ do chương trình đặt ra.
 
 ## Trạng thái
@@ -53,11 +53,11 @@ print(result)
 | `status` | Ý nghĩa |
 | --- | --- |
 | `success` | Tải/xử lý hoàn tất, có ít nhất một file TeX |
-| `no_tex_source` | Archive hợp lệ không có `.tex`, hoặc nhận diện PDF/PostScript |
+| `no_tex_source` | Archive hợp lệ không có `.tex`, nhận diện PDF/PostScript, hoặc bài nộp HTML nén gzip |
 | `archive_error` | Archive hỏng, bị cắt hoặc sai checksum/kích thước |
 | `unsafe_archive` | Có đường dẫn, link hoặc loại file nguy hiểm |
 | `unsupported_source` | Chưa nhận diện/hỗ trợ định dạng; chưa kết luận không có TeX |
-| `invalid_response` | Payload rỗng, HTML/XML hoặc header/kích thước phản hồi bất thường |
+| `invalid_response` | Payload rỗng, HTML/XML không nén (trang lỗi) hoặc header/kích thước phản hồi bất thường |
 | `size_limit` | Vượt giới hạn kích thước hoặc số entries |
 | `output_exists` | Đích đã tồn tại; không ghi đè, không gửi request tải |
 | `storage_error` | Lỗi đọc/ghi file local |
@@ -65,7 +65,7 @@ print(result)
 ## Chính sách BBL trong quy trình tải mã nguồn
 
 `download_source()` nhận `bbl_artifact_dir`; pipeline M1 cấu hình
-`reports/derived_bibliography/bbl-exception-v1`, nằm ngoài corpus. Khi archive
+`02_bbl_artifacts/bbl-exception-v1`, nằm ngoài corpus. Khi archive
 không chứa `.bbl`, không cần thư mục artifact. Khi có `.bbl`, thiếu cấu hình hoặc
 không ghi được artifact sẽ chặn việc lưu lần nộp và trả `storage_error`.
 

@@ -1,5 +1,4 @@
 """Automatic revision history: real integration, fake HTTP and TEMP only."""
-import copy
 import json
 from pathlib import Path
 import unittest
@@ -7,8 +6,13 @@ from unittest.mock import patch
 
 import test_pipeline as fx
 from test_arxiv_history import entry, DATES
-from test_s2_integration import S2IntegrationTests as _Fixtures
-from src import arxiv_history, batch, benchmark, benchmark_runner, pipeline, storage
+from test_arxiv_source import TEX as ARCHIVE_TEX, tar_bytes
+from pipeline_fixture import PipelineFixture as _Fixtures
+from src.m1.runtime import batch
+from src.m1.runtime import benchmark
+from src.m1.runtime import measured_run as benchmark_runner
+from src.m1.runtime import paper_pipeline as pipeline
+from src.m1.storage import corpus as storage
 
 PAIR, OTHER, THIRD = fx.PAIR, fx.OTHER, fx.THIRD
 
@@ -17,15 +21,12 @@ class HistoryIntegrationTests(unittest.TestCase):
     setUp = _Fixtures.setUp
     sleep = _Fixtures.sleep
     open_response = _Fixtures.open_response
-    s2_open = _Fixtures.s2_open
     close_remaining = _Fixtures.close_remaining
     store = _Fixtures.store
     manifest = _Fixtures.manifest
     paper_path = _Fixtures.paper_path
     snapshot = _Fixtures.snapshot
     seed = _Fixtures.seed
-    s2_success = _Fixtures.s2_success
-    config = _Fixtures.config
 
     def run_pipeline(self, pairs=None, **options):
         settings = dict(timeout=15, max_attempts=1, run_id='history-offline')
@@ -172,98 +173,83 @@ class HistoryIntegrationTests(unittest.TestCase):
                 self.run_pipeline([pair], versions=('v99',) if kind=='unknown_selection' else None)
                 self.assertEqual(len(self.requests)-count, 1)
 
-    def test_history_precedes_s2_and_can_complete_all_contract_stages(self):
+    def test_invalid_history_cache_blocks_paper_without_requery(self):
         self.success()
-        self.s2_success()
-        def before_metadata(request, timeout):
-            self.assert_dates()
-            return self.s2_open(request, timeout)
-        self.transport.open.side_effect = before_metadata
-        result = self.run_pipeline(s2_config=self.config())['papers'][0]
-        self.assertEqual(result['paper_status'], 'complete')
-        self.assertEqual(result['metadata_status'], 'complete')
-        self.assertEqual(result['references_status'], 'complete')
-        self.assertEqual(len(self.s2_requests), 2)
-
-    def test_existing_s2_snapshots_and_sources_preserved_while_dates_are_enriched(self):
-        self.success(history=False)
-        self.s2_success()
-        self.run_pipeline(s2_config=self.config(), revision_history=False)
-        store = self.store()
-        before_s2 = copy.deepcopy(store.read_metadata(*PAIR)['provenance']['semantic_scholar'])
-        references, count = self.checkpoint('references.json'), len(self.s2_requests)
-        sources = {p:p.read_bytes() for p in self.paper_path().rglob('*.tex')}
-        self.outcomes = self.history_responses()
-        result = self.run_pipeline(s2_config=self.config())['papers'][0]
-        self.assert_dates()
-        self.assertEqual(result['metadata_status'], 'complete')
-        self.assertEqual(result['paper_status'], 'complete')
-        self.assertEqual(store.read_metadata(*PAIR)['provenance']['semantic_scholar'], before_s2)
-        self.assertEqual(self.checkpoint('references.json'), references)
-        self.assertEqual(len(self.s2_requests), count)
-        self.assertEqual(result['s2_metadata']['action'], 'cached')
-        self.assertEqual(result['s2_references']['action'], 'cached')
-        self.assertTrue(all(p.read_bytes()==body for p,body in sources.items()))
-
-    def test_history_failure_preserves_verified_s2_provenance_and_complete_references(self):
-        self.success(history=False)
-        self.s2_success()
-        self.run_pipeline(s2_config=self.config(), revision_history=False)
-        metadata, references = self.checkpoint(), self.checkpoint('references.json')
-        self.outcomes = [TimeoutError('fixture history timeout')]
-        count = len(self.s2_requests)
-        result = self.run_pipeline(s2_config=self.config())['papers'][0]
-        self.assertEqual(self.checkpoint(), metadata)
-        self.assertEqual(self.checkpoint('references.json'), references)
-        self.assertEqual(len(self.s2_requests), count)
-        self.assertEqual(result['metadata_status'], 'partial')
-        self.assertNotEqual(result['paper_status'], 'complete')
-
-    def test_invalid_history_cache_blocks_paper_without_s2_or_requery(self):
-        self.success()
-        self.s2_success()
-        self.run_pipeline(s2_config=self.config())
+        self.run_pipeline()
         path=self.paper_path()/'metadata.json'
         value=json.loads(path.read_text())
         value['provenance']['version_history']['snapshot'][0]['date']=DATES[1]
         path.write_text(json.dumps(value),encoding='utf-8')
-        before,count=path.read_bytes(),(len(self.requests),len(self.s2_requests))
-        result=self.run_pipeline(s2_config=self.config())['papers'][0]
+        before,count=path.read_bytes(),len(self.requests)
+        result=self.run_pipeline()['papers'][0]
         self.assertEqual(result['revision_history']['action'],'blocked')
         self.assertIn('revision_history',result['blocked'])
         self.assertEqual(path.read_bytes(),before)
-        self.assertEqual((len(self.requests),len(self.s2_requests)),count)
+        self.assertEqual(len(self.requests),count)
 
-    def test_damaged_source_prevents_history_and_s2_requests(self):
+    def test_accepted_permanent_source_failure_does_not_block_history(self):
+        # 2508.08121/2508.11805 (24120010, 02-03/12/2026): v1/v2 unsafe_archive
+        # vĩnh viễn (Q&A 23.2 chấp nhận là ngoại lệ) nhưng version_history vẫn
+        # bị khoá "blocked" vì chỉ cần một version bị chặn là đủ chặn toàn bài,
+        # nên metadata_status không bao giờ thành complete dù chạy lại bao
+        # nhiêu lần. Một version bị chặn với lỗi đã được chính sách chấp nhận
+        # không còn chặn việc lấy lịch sử phiên bản: discovery đã resolved là
+        # đủ.
+        bad_archive = tar_bytes([("main.tex", ARCHIVE_TEX), ("../outside.tex", ARCHIVE_TEX)])
+        self.outcomes = [fx.xml_response(PAIR[1], 2), fx.Response(bad_archive), fx.Response(bad_archive)]
+        self.outcomes.extend(self.history_responses(PAIR, 2))
+        result = self.run_pipeline()['papers'][0]
+        self.assertEqual(result['source']['v1']['status'], 'unsafe_archive')
+        self.assertEqual(result['source']['v2']['status'], 'unsafe_archive')
+        self.assertEqual(result['blocked'], {'v1': 'unsafe_archive', 'v2': 'unsafe_archive'})
+        self.assertEqual(result['revision_history']['action'], 'queried')
+        self.assertEqual(result['revision_history']['status'], 'complete')
+        metadata = self.store().read_metadata(*PAIR)
+        self.assertEqual(metadata['revised_dates'], DATES[1:2])
+        self.assertTrue(all(v['date_status'] == 'verified' for v in metadata['versions']))
+        self.assertNotIn('version_history', metadata['missing_fields'])
+        self.assertIsNotNone(metadata['provenance']['version_history'])
+
+    def test_source_block_still_prevents_history_when_not_an_accepted_exception(self):
+        # Ngược lại: lỗi cần audit (không nằm trong PERMANENT_SOURCE_FAILURES,
+        # ví dụ validation_failed) vẫn tiếp tục chặn version_history như cũ.
+        self.success()
+        self.run_pipeline()
+        with patch.object(storage.CorpusStorage, '_verify_source',
+                          side_effect=storage.IntegrityError('fixture checksum mismatch')):
+            result = self.run_pipeline()['papers'][0]
+        self.assertEqual(result['blocked']['v1'], 'validation_failed')
+        self.assertEqual(result['revision_history']['action'], 'blocked')
+
+    def test_damaged_source_prevents_history_requests(self):
         self.success()
         self.run_pipeline()
         (self.paper_path()/'v2/main.tex').write_bytes(b'broken fixture')
-        count=len(self.requests),len(self.s2_requests)
-        result=self.run_pipeline(s2_config=self.config())['papers'][0]
+        count=len(self.requests)
+        result=self.run_pipeline()['papers'][0]
         self.assertEqual(result['revision_history']['action'],'blocked')
-        self.assertEqual((len(self.requests),len(self.s2_requests)),count)
+        self.assertEqual(len(self.requests),count)
         self.assertEqual((self.paper_path()/'v2/main.tex').read_bytes(),b'broken fixture')
 
-    def test_history_save_failure_stops_before_s2_and_next_paper(self):
+    def test_history_save_failure_stops_before_next_paper(self):
         self.success()
         with patch.object(storage.CorpusStorage,'save_metadata',side_effect=OSError('fixture disk failure')):
             with self.assertRaises(pipeline.PipelineStopped) as raised:
-                self.run_pipeline([PAIR,OTHER],s2_config=self.config())
+                self.run_pipeline([PAIR,OTHER])
         self.assertEqual(len(raised.exception.summary['papers']),1)
         self.assertEqual(raised.exception.summary['papers'][0]['revision_history']['status'],'failed')
-        self.assertEqual(len(self.s2_requests),0)
         self.assertEqual(len(self.requests),7)
         self.assertIsNone(self.store().read_metadata(*PAIR)['revised_dates'])
         for version in ('v1','v2','v3'):
             self.assertTrue(self.store().should_skip_version(*PAIR,version))
 
-    def test_history_403_429_stop_before_s2_or_next_paper(self):
+    def test_history_403_429_stop_before_next_paper(self):
         for code,pair in ((403,PAIR),(429,OTHER)):
             with self.subTest(code=code):
                 self.success(pair,history=False)
                 self.outcomes.extend([self.history_responses(pair)[0],fx.http_error(code)])
                 count=len(self.requests)
-                result=self.run_pipeline([pair,THIRD],s2_config=self.config())
+                result=self.run_pipeline([pair,THIRD])
                 self.assertTrue(result['stopped'])
                 self.assertEqual(len(result['papers']),1)
                 self.assertEqual(result['stop_reason']['stage'],'revision_history')
@@ -272,7 +258,6 @@ class HistoryIntegrationTests(unittest.TestCase):
                 self.assertFalse(result['stop_reason']['checkpoint_saved'])
                 self.assertEqual(result['papers'][0]['revision_history']['status'],'partial')
                 self.assertEqual(len(self.requests)-count,6)
-                self.assertEqual(len(self.s2_requests),0)
                 self.assertIsNone(self.store().read_metadata(*pair)['revised_dates'])
 
     def test_batch_stops_at_middle_paper_history_and_logs_reason(self):

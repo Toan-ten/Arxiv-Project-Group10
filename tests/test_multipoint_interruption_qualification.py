@@ -11,8 +11,10 @@ import time
 import unittest
 from pathlib import Path
 
-from src.fast_production import FastProductionRunner, cohort_pairs, verify_cohort_handoff
-from src.storage import CorpusStorage, arxiv_id_to_folder_key
+from src.m1.archive.handoff import verify_cohort_handoff
+from src.m1.runtime.cohort import cohort_pairs
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.storage.corpus import CorpusStorage, arxiv_id_to_folder_key
 
 
 class TestMultipointInterruptionQualification(unittest.TestCase):
@@ -161,8 +163,8 @@ class TestMultipointInterruptionQualification(unittest.TestCase):
         child_code = f"""
 import sys
 sys.path.insert(0, {repr(repo_p)})
-from src import arxiv_client
-from src.fast_production import FastProductionRunner
+from src.m1.arxiv import client as arxiv_client
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 # Point discovery API_URL to active local TCP server
 arxiv_client.API_URL = "http://127.0.0.1:{port}/api/query"
@@ -246,8 +248,8 @@ runner.run_cohort(1, max_ids=1)
 import sys, time
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src import arxiv_source
-from src.fast_production import FastProductionRunner
+from src.m1.arxiv import source as arxiv_source
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 arxiv_source.SOURCE_URL = "http://127.0.0.1:{port}/src/"
 
@@ -324,8 +326,8 @@ runner.store.record_source_result(res)
 import sys, time
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src.storage import CorpusStorage
-from src.fast_production import FastProductionRunner
+from src.m1.storage.corpus import CorpusStorage
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 runner = FastProductionRunner({repr(local_p)}, {repr(drive_p)}, retry_429=False)
 store = runner.store
@@ -416,7 +418,7 @@ time.sleep(30)
         # Prepare Paper 1 in local corpus and create older valid archive on Drive
         init_runner = FastProductionRunner(self.local_root, self.drive_root, retry_429=False)
         self._write_completed_paper(self.local_root / "corpus", mssv1, aid1, b"paper 1 data")
-        arch_dest = self.drive_root / "archives" / "cohort_0001_corpus.tar.gz"
+        arch_dest = self.drive_root / "01_archives" / "cohort_0001_corpus.tar.gz"
         init_runner._archive_cohort(1, arch_dest)
         older_archive_sha = init_runner._compute_sha256(arch_dest)
 
@@ -428,7 +430,7 @@ time.sleep(30)
 import sys, time, tarfile
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src.fast_production import FastProductionRunner
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 orig_add = tarfile.TarFile.add
 
@@ -449,7 +451,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
         try:
             self.assertTrue(self._wait_for_flag(flag_archiving), "Child failed to reach tar.add I/O")
             # Verify the temporary archive file exists and has actual data written (> 0 bytes) before kill
-            tmp_files = list(self.drive_root.glob("archives/.*.tmp"))
+            tmp_files = list(self.drive_root.glob("01_archives/.*.tmp"))
             self.assertTrue(len(tmp_files) >= 1, "Child .tmp archive file must exist")
             self.assertGreater(tmp_files[0].stat().st_size, 0, "Child .tmp archive file must have st_size > 0 before kill")
             proc.send_signal(signal.SIGKILL)
@@ -474,7 +476,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
         fresh_runner._archive_cohort(1, arch_dest)
         self.assertTrue(arch_dest.exists())
         # Confirm no orphan .tmp files left from dead processes
-        orphans = list(self.drive_root.glob("archives/.*.tmp"))
+        orphans = list(self.drive_root.glob("01_archives/.*.tmp"))
         self.assertEqual(len(orphans), 0)
 
     def test_r5_real_post_archive_pre_manifest_kill_and_reconcile(self):
@@ -490,14 +492,14 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
             mssv, aid = self.pairs[idx]
             self._write_completed_paper(init_runner.corpus_dir, mssv, aid, f"content {idx}".encode("utf-8"))
 
-        arch_dest = self.drive_root / "archives" / "cohort_0001_corpus.tar.gz"
+        arch_dest = self.drive_root / "01_archives" / "cohort_0001_corpus.tar.gz"
 
         # Subprocess writes archive and sha256, but is killed before writing cohort manifest
         child_code = f"""
 import sys, time, os
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src.fast_production import FastProductionRunner
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 orig_replace = os.replace
 
@@ -554,13 +556,13 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
         mssv1, aid1 = self.pairs[0]
         self._write_completed_paper(self.local_root / "corpus", mssv1, aid1, b"proc a data")
 
-        arch_dest = self.drive_root / "archives" / "cohort_0001_corpus.tar.gz"
+        arch_dest = self.drive_root / "01_archives" / "cohort_0001_corpus.tar.gz"
 
         child_a_code = f"""
 import sys, time, tarfile
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src.fast_production import FastProductionRunner
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 orig_add = tarfile.TarFile.add
 
@@ -580,7 +582,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
             self.assertTrue(self._wait_for_flag(flag_proc_a), "Process A failed to start archiving")
 
             # While Process A is actively running, find its PID-tagged tmp file
-            proc_a_tmps = list(self.drive_root.glob(f"archives/.*.pid_{proc_a.pid}_*.tmp"))
+            proc_a_tmps = list(self.drive_root.glob(f"01_archives/.*.pid_{proc_a.pid}_*.tmp"))
             self.assertEqual(len(proc_a_tmps), 1, "Process A should have an active PID-tagged tmp file")
             tmp_a_file = proc_a_tmps[0]
 
@@ -592,7 +594,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
 import sys
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src.fast_production import FastProductionRunner
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 runner = FastProductionRunner({repr(str(local_b))}, {repr(drive_p)}, retry_429=False)
 runner._archive_cohort(1, Path({repr(str(arch_dest))}))
@@ -634,11 +636,11 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
         6. EACCES: giữ file (fail-safe).
         7. OSError không xác định: giữ file (fail-safe).
         """
-        from src.fast_production import cleanup_orphaned_archive_tmp, _is_pid_alive
+        from src.m1.archive.inventory import cleanup_orphaned_archive_tmp, _is_pid_alive
         import errno
         from unittest.mock import patch
 
-        archives_dir = self.drive_root / "archives"
+        archives_dir = self.drive_root / "01_archives"
         archives_dir.mkdir(parents=True, exist_ok=True)
         arch_name = "cohort_0001_corpus.tar.gz"
 
@@ -715,7 +717,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
 
     def test_reconciliation_fails_closed_on_corrupt_tar(self):
         """reconcile_cohort_manifest() fails closed (returns False) when tarfile is corrupt."""
-        arch_dest = self.drive_root / "archives" / "cohort_0001_corpus.tar.gz"
+        arch_dest = self.drive_root / "01_archives" / "cohort_0001_corpus.tar.gz"
         arch_dest.parent.mkdir(parents=True, exist_ok=True)
         arch_dest.write_bytes(b"NOT A VALID GZIP TAR FILE GARBAGE")
 
@@ -736,7 +738,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
         p0_folder = arxiv_id_to_folder_key(self.pairs[0][1])
         (runner.corpus_dir / p0_folder / "sneaky_unmanaged.sh").write_text("echo evil")
 
-        arch_dest = self.drive_root / "archives" / "cohort_0001_corpus.tar.gz"
+        arch_dest = self.drive_root / "01_archives" / "cohort_0001_corpus.tar.gz"
         arch_dest.parent.mkdir(parents=True, exist_ok=True)
         with tarfile.open(arch_dest, "w:gz") as tar:
             for mssv, aid in self.pairs:
@@ -759,7 +761,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
         p0_folder = arxiv_id_to_folder_key(self.pairs[0][1])
         (runner.corpus_dir / p0_folder / "v1" / "main.tex").write_bytes(b"tampered content")
 
-        arch_dest = self.drive_root / "archives" / "cohort_0001_corpus.tar.gz"
+        arch_dest = self.drive_root / "01_archives" / "cohort_0001_corpus.tar.gz"
         arch_dest.parent.mkdir(parents=True, exist_ok=True)
         with tarfile.open(arch_dest, "w:gz") as tar:
             for mssv, aid in self.pairs:
@@ -786,7 +788,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
         mf_data["versions"]["v1"]["status"] = "no_tex_source"
         mf_path.write_text(json.dumps(mf_data, indent=2), encoding="utf-8")
 
-        arch_dest = self.drive_root / "archives" / "cohort_0001_corpus.tar.gz"
+        arch_dest = self.drive_root / "01_archives" / "cohort_0001_corpus.tar.gz"
         arch_dest.parent.mkdir(parents=True, exist_ok=True)
         with tarfile.open(arch_dest, "w:gz") as tar:
             for mssv, aid in self.pairs:
@@ -809,7 +811,7 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
         p0_folder = arxiv_id_to_folder_key(self.pairs[0][1])
         (runner.corpus_dir / p0_folder / "metadata.json").unlink()
 
-        arch_dest = self.drive_root / "archives" / "cohort_0001_corpus.tar.gz"
+        arch_dest = self.drive_root / "01_archives" / "cohort_0001_corpus.tar.gz"
         arch_dest.parent.mkdir(parents=True, exist_ok=True)
         with tarfile.open(arch_dest, "w:gz") as tar:
             for mssv, aid in self.pairs:
@@ -836,8 +838,8 @@ runner._archive_cohort(1, Path({repr(str(arch_dest))}))
 import sys, time
 sys.path.insert(0, {repr(repo_p)})
 from pathlib import Path
-from src import arxiv_client
-from src.fast_production import FastProductionRunner
+from src.m1.arxiv import client as arxiv_client
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 orig_query = arxiv_client.query_arxiv
 
@@ -862,7 +864,7 @@ runner.run_cohort(1)
             self._terminate_proc_safely(proc)
 
         # Confirm partial archive was saved to Drive by run_cohort's finally block
-        arch_path = self.drive_root / "archives" / "cohort_0001_corpus.tar.gz"
+        arch_path = self.drive_root / "01_archives" / "cohort_0001_corpus.tar.gz"
         self.assertTrue(arch_path.exists())
         mf_path = arch_path.with_name("cohort_0001_corpus.manifest.json")
         self.assertTrue(mf_path.exists())
@@ -878,7 +880,7 @@ runner.run_cohort(1)
         self._write_completed_paper(self.local_root / "corpus", mssv1, aid1, b"paper 1 local intact")
 
         # Corrupted truncated archive on Drive
-        arch = self.drive_root / "archives" / "cohort_0001_corpus.tar.gz"
+        arch = self.drive_root / "01_archives" / "cohort_0001_corpus.tar.gz"
         arch.parent.mkdir(parents=True, exist_ok=True)
         arch.write_bytes(b"\x1f\x8b\x08TRUNCATED CORRUPTED GZIP BYTES GARBAGE 1234567890")
 

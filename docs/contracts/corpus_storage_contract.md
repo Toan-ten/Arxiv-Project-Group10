@@ -61,9 +61,25 @@ Manifest lưu trạng thái tổng thể và trạng thái theo phiên bản. C�
 
 `versions` là object có khóa `v1`, `v2`, … Mỗi bản ghi phiên bản lưu `versioned_id`, `status`, `source_status`, thông tin HTTP và nguồn, `files`, `file_checksums`, số liệu kích thước khi có, số lần thử, thời điểm hoàn tất và `error` khi xảy ra lỗi. Đường dẫn trong `files` là đường dẫn tương đối; `file_checksums` ánh xạ từng đường dẫn tới SHA-256 của nội dung đã lưu. Số liệu chưa biết phải là `null`, không thay bằng `0`.
 
-Trạng thái từng giai đoạn phải phân biệt ít nhất: chưa chạy, đang chạy, hoàn tất, hoàn tất một phần, gián đoạn và lỗi. Các trạng thái kết thúc hợp lệ của phiên bản gồm `success`, `no_tex_source` và `withdrawn_version` có bằng chứng. Một phiên bản không có TeX hợp lệ được ghi `no_tex_source`; lỗi mạng, lỗi định dạng hoặc HTTP 404 không tự trở thành `no_tex_source` hay withdrawn. Trường hợp withdrawn cần bằng chứng gắn với đúng phiên bản.
+Trạng thái từng giai đoạn phải phân biệt ít nhất: chưa chạy, đang chạy, hoàn tất, hoàn tất một phần, gián đoạn và lỗi. Các trạng thái kết thúc hợp lệ của phiên bản gồm `success`, `no_tex_source` và `withdrawn_version` có bằng chứng. Một phiên bản không có TeX hợp lệ được ghi `no_tex_source`; lỗi mạng, lỗi định dạng hoặc HTTP 404 không tự trở thành `no_tex_source` hay withdrawn. Trường hợp withdrawn cần bằng chứng gắn với đúng phiên bản. Theo `withdrawal-evidence-v2`, bằng chứng lấy từ trang `https://export.arxiv.org/abs/<id>vN` (mirror do đề chỉ định; không truy cập tự động site chính `arxiv.org`), đi qua limiter arXiv dùng chung, và chỉ được gọi khi `/src` của phiên bản trả 404. Bằng chứng ghi `official_url`, `page_sha256`, `verified_at` và `evidence_policy`; URL trên host khác bị từ chối.
 
 Bài báo chỉ được coi là hoàn tất M1 khi discovery, danh sách phiên bản, source của từng phiên bản, metadata và references đã được xử lý theo yêu cầu; dữ liệu lưu trữ phải hợp lệ. Source hoàn tất khi references còn thiếu là trạng thái chưa hoàn tất M1.
+
+## Chính sách trích xuất source (`source-extract-v2`)
+
+Mỗi bản ghi phiên bản ghi `extraction_policy`. Chính sách hiện hành:
+
+- Path traversal, đường dẫn tuyệt đối, ký tự cấm (`\\ < > : " | ? *`, ký tự điều khiển), link và tệp đặc biệt luôn bị từ chối, kể cả với tệp sẽ bị lọc.
+- Tên kết thúc bằng dấu chấm hoặc khoảng trắng chỉ bị từ chối khi tệp đó được giữ (`.tex`, `.bib`, `.bbl`). Tệp hình bị lọc không làm hỏng cả phiên bản.
+- Tên thiết bị Windows (`con.tex`, `aux.bib`, `NUL.tex`) là tên hợp lệ trên POSIX/Colab/Drive và được giữ, để không mất nội dung như phần kết luận `con.tex`. Kiểm tra tên thiết bị vẫn áp dụng cho thư mục output do người dùng chọn (`_relative(..., portable=True)`).
+- Giới hạn giải nén tạm là 1 GiB (trước đây 200 MiB); bản giải nén tạm bị xóa sau khi lọc hình.
+- Một tệp TeX đơn (thường là gzip) được nhận khi phần đầu có `\documentclass`, `\documentstyle`, `\begin{document}`, `\bye`, hoặc khi tệp Plain TeX kết thúc bằng `\bye`/`\end` đứng riêng.
+
+Mỗi bản ghi phiên bản ghi `extraction_policy`, `html_submission_policy` và `zip_signature_policy` làm xuất xứ. `resume()` không mở lại lỗi ghi dưới chính sách khác: `unsupported_source`, `size_limit`, `unsafe_archive`, `invalid_response` và `archive_error` luôn bị chặn. Corpus tạo bằng runtime trước `refactor/m1-structure` phải chạy lại.
+
+**Bài nộp HTML (`html-submission-v1`).** arXiv nhận một số bài nộp dạng HTML (ví dụ trang mục lục kỷ yếu EPTCS, `2507.18567v1`) và phục vụ chúng nén gzip (`arXiv-<id>.html.gz`, `Content-Type: application/gzip`). Payload gzip giải nén ra HTML được ghi `no_tex_source` như PDF/PostScript: không giữ tệp, `removed_files=1`. HTML không nén hoặc `Content-Type` HTML/XML vẫn là `invalid_response` (trang lỗi).
+
+**Chữ ký zip (`zip-signature-v1`).** Payload chỉ được coi là ZIP khi bắt đầu bằng chữ ký đầy đủ `PK\x03\x04`, `PK\x05\x06` hoặc `PK\x07\x08`. Trước quy tắc này, hai byte `PK` đủ để chọn ZIP, nên tar có tệp đầu tên bắt đầu bằng `PK` (ví dụ `2502.11434v1`, tệp `PKS0605-085.bbl`) bị ghi `archive_error` với lỗi `File is not a zip file`.
 
 ## Ghi nhận lỗi và khôi phục
 

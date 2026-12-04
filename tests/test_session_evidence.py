@@ -6,24 +6,29 @@ from unittest.mock import patch
 
 import pytest
 
-from src.session_evidence import (SessionBudget, load_campaign_state, observe_stage,
-                                  fingerprint_complete_corpus, revision_history_counts,
-                                  save_campaign_state)
+from src.m1.runtime.sessions import SessionBudget, observe_stage
 
 
-def make_runner(tmp_path):
-    runner = SimpleNamespace(corpus_dir=tmp_path / 'corpus', scratch_dir=tmp_path / 'scratch',
-                             reports_dir=tmp_path / 'reports')
+def make_runner(tmp_path, session_id='test'):
+    from src.m1.storage.layout import DriveLayout
+    from src.m1.runtime.sessions import start_session_envelope
+    layout = DriveLayout(tmp_path / 'drive' / '24120260')
+    runner = SimpleNamespace(corpus_dir=tmp_path / 'corpus', scratch_dir=tmp_path / 'scratch', layout=layout)
     runner.corpus_dir.mkdir()
     runner.scratch_dir.mkdir()
+    start_session_envelope(layout.sessions, session_id, 's2')
     return runner
+
+
+def stage_files(runner):
+    return sorted(runner.layout.sessions.glob('*/stages/*.json'))
 
 
 def test_observation_persists_success_and_excludes_paper_payload(tmp_path):
     runner = make_runner(tmp_path)
     result = {'stopped': True, 'stop_reason': {'http_status': 429}, 'papers': ['private']}
     assert observe_stage(runner, 's2', 151, lambda: result, session_id='test') == result
-    record = json.loads(next((runner.reports_dir / 'stage_observations').glob('*.json')).read_text())
+    record = json.loads(stage_files(runner)[0].read_text())
     assert record['execution_status'] == 'returned'
     assert record['result']['stop_reason']['http_status'] == 429
     assert 'papers' not in record['result']
@@ -38,26 +43,15 @@ def test_observation_persists_exception_without_exception_message(tmp_path):
         raise ValueError('secret should not be persisted')
     with pytest.raises(ValueError):
         observe_stage(runner, 'source', 151, fail, session_id='test')
-    data = next((runner.reports_dir / 'stage_observations').glob('*.json')).read_text()
+    data = stage_files(runner)[0].read_text()
     record = json.loads(data)
     assert record['execution_status'] == 'raised'
     assert record['error_type'] == 'ValueError'
     assert 'secret' not in data
 
 
-def test_revision_history_reports_unverified_and_invalid():
-    pairs = [('1', 'one'), ('1', 'two'), ('1', 'three')]
-    store = SimpleNamespace(read_manifest=lambda m, a: {'discovery_status': 'found'},
-                            read_metadata=lambda m, a: {'id': a})
-    with patch('src.fast_production.cohort_pairs', return_value=pairs), \
-         patch('src.arxiv_history._cached', side_effect=[True, False, ValueError()]), \
-         patch('src.arxiv_history._single_version_cached', return_value=False):
-        assert revision_history_counts(SimpleNamespace(store=store), 151) == {
-            'verified': 1, 'missing_or_unverified': 1, 'invalid': 1}
-
-
 def test_summarize_rejects_overlap_missing_and_duplicates():
-    from src.session_evidence import summarize_observations
+    from src.m1.runtime.sessions import summarize_observations
     row = dict(observation_id='one', started_at='2026-01-01T00:00:00+00:00',
                finished_at='2026-01-01T00:00:10+00:00', wall_seconds=8.0,
                execution_status='returned')
@@ -71,7 +65,7 @@ def test_summarize_rejects_overlap_missing_and_duplicates():
 
 
 def test_workflow_summary_refuses_missing_stages_and_compares_matching_scope():
-    from src.session_evidence import summarize_workflow, compare_workflows
+    from src.m1.runtime.sessions import summarize_workflow, compare_workflows
     resource={'ram': {'status':'collected','sample_count':2,'sum_sample_bytes':30,'sampled_peak_bytes':20},
               'disk': {'status':'collected','sampled_peak_bytes':50}}
     row={'observation_id':'a','stage':'source','cohort':151,
@@ -101,62 +95,107 @@ def test_session_budget_uses_soft_deadline_at_paper_boundaries():
 
 
 def test_session_envelope_persists_total_wall_and_detects_abrupt_run(tmp_path):
-    from src.session_evidence import finish_session_envelope, start_session_envelope
-    path = start_session_envelope(tmp_path, "closed")
+    from src.m1.runtime.sessions import finish_session_envelope, start_session_envelope
+    from src.m1.storage.layout import DriveLayout
+    layout = DriveLayout(tmp_path / "24120260")
+    path = start_session_envelope(layout.sessions, "closed00aa", "arxiv")
+    assert path.name == "session.json" and path.parent.name.endswith("_arxiv_osed00aa")
+    assert (path.parent / "stages").is_dir()
+    assert layout.session_dir("closed00aa") == path.parent
     result = finish_session_envelope(path, started_monotonic=10.0, clock=lambda: 13.5)
     assert result["status"] == "finished" and result["wall_seconds"] == 3.5
-    interrupted = start_session_envelope(tmp_path, "interrupted")
+    readme = layout.readme.read_text(encoding="utf-8")
+    assert "03_sessions" in readme and path.parent.name in readme and "xong" in readme
+    interrupted = start_session_envelope(layout.sessions, "interrupted", "s2")
     data = json.loads(interrupted.read_text())
     assert data["status"] == "running" and data["finished_at"] is None
+    with pytest.raises(ValueError, match="started"):
+        observe_stage(SimpleNamespace(corpus_dir=tmp_path, scratch_dir=tmp_path, layout=layout),
+                      "s2", 151, lambda: None, session_id="neverstarted")
 
 
-def test_complete_corpus_signature_includes_verified_not_found_ids():
-    from types import SimpleNamespace
-
-    store = SimpleNamespace(
-        read_manifest=lambda *_: {"discovery_status": "not_found", "status": "not_found", "versions": {}},
-    )
-    valid_not_found = SimpleNamespace(
-        status="valid", is_m1_complete=False, has_integrity_failure=False,
-    )
-    with patch("src.storage_integrity.audit_paper_integrity", return_value=valid_not_found):
-        signature = fingerprint_complete_corpus(store, [("24120260", "2501.02642")])
-    assert isinstance(signature, str) and len(signature) == 64
-
-
-def test_complete_corpus_signature_rejects_unresolved_and_invalid_ids():
-    from types import SimpleNamespace
-
-    store = SimpleNamespace(
-        read_manifest=lambda *_: {"discovery_status": "found", "status": "partial", "versions": {}},
-    )
-    unresolved = SimpleNamespace(
-        status="incomplete", is_m1_complete=False, has_integrity_failure=False,
-    )
-    invalid = SimpleNamespace(
-        status="invalid", is_m1_complete=False, has_integrity_failure=True,
-    )
-    for audit in (unresolved, invalid):
-        with patch("src.storage_integrity.audit_paper_integrity", return_value=audit):
-            assert fingerprint_complete_corpus(store, [("24120260", "2501.02642")]) is None
+def test_workflow_summary_validates_validation_stage_status():
+    from src.m1.runtime.sessions import summarize_workflow
+    resource = {'ram': {'status': 'collected', 'sample_count': 1, 'sum_sample_bytes': 10, 'sampled_peak_bytes': 10},
+                'disk': {'status': 'collected', 'sampled_peak_bytes': 20}}
+    base = {'observation_id': 'v1', 'stage': 'validation', 'cohort': 0,
+            'started_at': '2026-01-01T00:00:00+00:00', 'finished_at': '2026-01-01T00:00:02+00:00',
+            'wall_seconds': 2.0, 'execution_status': 'returned', 'resources': resource}
+    for bad_status in ('interrupted', 'budget_exhausted', 'running'):
+        summary = summarize_workflow([{**base, 'result': {'status': bad_status}}], [('validation', 0)])
+        assert summary['missing_stages'] == [['validation', 0]]
+        assert summary['active_seconds'] is None
+    completed = summarize_workflow([{**base, 'result': {'status': 'completed'}}], [('validation', 0)])
+    assert completed['missing_stages'] == []
+    assert completed['active_seconds'] == 2.0
 
 
-def test_campaign_state_resume_preserves_cohorts_and_updates_atomically(tmp_path):
-    path = tmp_path / "campaign.json"
-    state = load_campaign_state(path, mssv="24120260", cohorts=[151, 152])
-    save_campaign_state(path, state, cohort=151, update={"status": "source_partial", "source_complete": 73})
-    resumed = load_campaign_state(path, mssv="24120260", cohorts=[151, 152])
-    assert resumed["cohorts"]["151"]["status"] == "source_partial"
-    assert resumed["cohorts"]["151"]["source_complete"] == 73
-    assert resumed["cohorts"]["152"]["status"] == "not_started"
-    save_campaign_state(path, resumed, cohort=152, update={"status": "source_complete"})
-    final = json.loads(path.read_text())
-    assert final["cohorts"]["151"]["source_complete"] == 73
-    assert final["cohorts"]["152"]["status"] == "source_complete"
+def test_validation_data_signature_uses_evidence_fingerprint_when_reconciled():
+    from src.m1.phases.benchmark_summary import _validation_data_signature
+
+    sha_a = "a" * 64
+    sha_b = "b" * 64
+    sha_c = "c" * 64
+    selection = {
+        "cohorts": [151],
+        "pairs": [("24120260", "2501.02642"), ("24120260", "2501.02643"), ("24120260", "2501.02644")],
+    }
+    report = {
+        "status": "completed",
+        "issues": [],
+        "ready_for_m3": ["2501.02642"],
+        "source_exceptions": {"2501.02643": {"v1": {"status": "size_limit"}}},
+        "papers": {
+            "2501.02642": {"source_status": "found_source_complete"},
+            "2501.02643": {"source_status": "source_incomplete"},
+            "2501.02644": {"source_status": "not_found"},
+        },
+        "evidence_fingerprint": {
+            "sha256": sha_a,
+            "cohorts": {"151": {"archive_manifest_sha256": sha_b, "s2_checkpoint_sha256": sha_c}},
+        },
+    }
+    assert _validation_data_signature(selection, report) == sha_a
+
+
+def test_validation_data_signature_returns_none_when_incomplete_or_missing_evidence():
+    from src.m1.phases.benchmark_summary import _validation_data_signature
+
+    sha_a = "a" * 64
+    sha_b = "b" * 64
+    sha_c = "c" * 64
+    selection = {
+        "cohorts": [151],
+        "pairs": [("24120260", "2501.02642"), ("24120260", "2501.02643")],
+    }
+    base = {
+        "status": "completed",
+        "issues": [],
+        "ready_for_m3": ["2501.02642"],
+        "source_exceptions": {},
+        "papers": {
+            "2501.02642": {"source_status": "found_source_complete"},
+            "2501.02643": {"source_status": "not_found"},
+        },
+        "evidence_fingerprint": {
+            "sha256": sha_a,
+            "cohorts": {"151": {"archive_manifest_sha256": sha_b, "s2_checkpoint_sha256": sha_c}},
+        },
+    }
+    assert _validation_data_signature(selection, {**base, "status": "interrupted"}) is None
+    assert _validation_data_signature(selection, {**base, "issues": [{"issue": "x"}]}) is None
+    assert _validation_data_signature(selection, {**base, "ready_for_m3": []}) is None
+    assert _validation_data_signature(selection, {
+        **base,
+        "evidence_fingerprint": {
+            "sha256": sha_a,
+            "cohorts": {"151": {"archive_manifest_sha256": sha_b, "s2_checkpoint_sha256": None}},
+        },
+    }) is None
 
 
 def test_group_observation_rollup_requires_stage_coverage_and_separates_session_gaps():
-    from src.session_evidence import aggregate_group_observations
+    from src.m1.runtime.sessions import aggregate_group_observations
     resource = {"ram": {"status": "collected", "sample_count": 1,
                         "sum_sample_bytes": 10, "sampled_peak_bytes": 10},
                 "disk": {"status": "collected", "sampled_peak_bytes": 20}}
@@ -189,7 +228,7 @@ def test_group_observation_rollup_requires_stage_coverage_and_separates_session_
 
 
 def test_group_observation_rollup_rejects_unfinished_session_envelope():
-    from src.session_evidence import aggregate_group_observations
+    from src.m1.runtime.sessions import aggregate_group_observations
     result = aggregate_group_observations([], members=[], cohorts_by_member={}, session_envelopes=[{}])
     assert result["status"] == "incomplete"
     assert result["end_to_end_wall_seconds"] is None

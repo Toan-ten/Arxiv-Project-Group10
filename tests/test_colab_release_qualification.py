@@ -20,10 +20,11 @@ import unittest
 
 from m1_source_contract import phase_implementation_source
 
-from src.fast_production import FastProductionRunner, member_cohort_range
+from src.m1.runtime.cohort import member_cohort_range
+from src.m1.runtime.cohort_runner import FastProductionRunner
 from src.id_ranges import load_config
-from src.storage import CorpusStorage, arxiv_id_to_folder_key
-from src.storage_integrity import audit_paper_integrity
+from src.m1.storage.corpus import CorpusStorage, arxiv_id_to_folder_key
+from src.m1.validation.paper import audit_paper_integrity
 
 
 class TestUnifiedNotebookContract(unittest.TestCase):
@@ -35,9 +36,10 @@ class TestUnifiedNotebookContract(unittest.TestCase):
         self.code = ["".join(cell["source"]) for cell in self.cells if cell["cell_type"] == "code"]
         self.text = "\n".join("".join(cell["source"]) for cell in self.cells)
 
-    def test_only_one_operational_notebook_remains(self):
+    def test_only_operational_and_parameter_notebooks_remain(self):
         paths = sorted((self.root / "notebooks").glob("*.ipynb"))
-        self.assertEqual(paths, [self.path])
+        experiment = self.root / "notebooks" / "m1_param_experiments.ipynb"
+        self.assertEqual(paths, sorted([self.path, experiment]))
 
     def test_removed_runner_has_no_documentation_references(self):
         self.assertFalse((self.root / "scripts" / "m1_production.py").exists())
@@ -71,7 +73,7 @@ class TestUnifiedNotebookContract(unittest.TestCase):
                 self.assertEqual(cell["outputs"], [])
         self.assertEqual(len(self.code), 4)
         joined = "\n".join(self.code)
-        for stage in ("run_m1_arxiv_member", "run_m1_s2_member", "run_m1_audit_member"):
+        for stage in ("run_m1_arxiv_member", "run_m1_s2_member", "run_m1_validation_member", "run_m1_normalization_member"):
             self.assertIn(stage, joined)
         self.assertIn("userdata.get", joined)
 
@@ -92,51 +94,65 @@ class TestUnifiedNotebookContract(unittest.TestCase):
             self.assertNotIn(forbidden, self.text)
         workflow_path = self.root / "src" / "m1_workflow.py"
         workflow = workflow_path.read_text(encoding="utf-8")
-        for fragment in ("run_m1_arxiv_member", "run_m1_s2_member", "run_m1_audit_member",
-                         "_process_s2_cohort", "_preflight_merge", "_merge_s2",
-                         "verify_cohort_handoff", "compute_m1_statistics", "export_official_datasets",
+        for fragment in ("run_m1_arxiv_member", "run_m1_s2_member", "run_m1_validation_member",
+                         "run_m1_normalization_member", "run_m1_official_export_member",
+                         "_process_s2_cohort",
+                         "verify_cohort_handoff", "validate_exported_tables", "export_to_parquet",
                          "SessionBudget", "selection_fingerprint"):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, workflow + phase_implementation_source(self.root))
         self.assertEqual(sum("run_m1_arxiv_member(" in cell for cell in self.code), 1)
         self.assertEqual(sum("run_m1_s2_member(" in cell for cell in self.code), 1)
-        self.assertEqual(sum("run_m1_audit_member(" in cell for cell in self.code), 1)
+        self.assertEqual(sum("run_m1_validation_member(" in cell for cell in self.code), 1)
+        self.assertEqual(sum("run_m1_normalization_member(" in cell for cell in self.code), 1)
         self.assertNotIn("runner.run_cohort", self.text)
         self.assertNotIn("runner.enrich_cohort_s2", self.text)
         self.assertNotIn("prepare_snapshot", self.text)
         self.assertNotIn("export_official_datasets", self.text)
         phases = phase_implementation_source(self.root)
-        self.assertIn("s2_config=None", phases)
+        self.assertNotIn("s2_config", phases)
         self.assertIn("def run_m1_member", phases)
         self.assertIn("run_m1_arxiv_member(", phases)
         self.assertIn("run_m1_s2_member(", phases)
         self.assertIn("audit_bbl_sources", phases)
-        self.assertIn(
-            "thu thập arXiv → thu thập Semantic Scholar → kiểm toán và xuất bảng",
-            self.text,
-        )
+        self.assertIn("run_m1_validation_member", self.text)
+        self.assertIn("run_m1_normalization_member", self.text)
         for heading in (
             "Ô 1 — Cấu hình Colab và phạm vi",
             "Ô 2 — Thu thập arXiv",
             "Ô 3 — Thu thập Semantic Scholar",
-            "Ô 4 — Kiểm toán, đối soát và xuất bảng",
+            "Ô 4 — Kiểm định và tạo bảng làm việc",
         ):
             with self.subTest(heading=heading):
                 self.assertIn(heading, self.text)
         self.assertIn("COHORT_LIMIT = None", self.text)
 
-    def test_notebook_enables_bounded_s2_429_auto_resume(self):
+    def test_notebook_passes_one_production_config_to_every_phase(self):
+        from src.m1.config import M1Config
+        setup = self.code[0]
+        self.assertIn("M1_CONFIG = M1Config()", setup)
+        for call in ("run_m1_arxiv_member(", "run_m1_s2_member(", "run_m1_validation_member("):
+            cell = next(cell for cell in self.code if call in cell)
+            with self.subTest(call=call):
+                self.assertIn("config=M1_CONFIG", cell)
+                self.assertNotIn("auto_resume_429=", cell)
+                self.assertNotIn("reference_strategy=", cell)
         s2_cell = next(cell for cell in self.code if "run_m1_s2_member(" in cell)
-        for fragment in (
-            "auto_resume_429=True",
-            "auto_resume_429_max_per_cohort=1",
-            "auto_resume_429_max_per_session=2",
-            "auto_resume_429_cooldown_min_seconds=300",
-            "auto_resume_429_cooldown_max_seconds=600",
-            "\"auto_resume_429\"",
-        ):
-            with self.subTest(fragment=fragment):
-                self.assertIn(fragment, s2_cell)
+        self.assertIn('"auto_resume_429"', s2_cell)
+        # Mặc định của M1Config là cấu hình production mà notebook dựa vào.
+        production = M1Config()
+        self.assertEqual(production.s2.reference_strategy, "batch_m1")
+        self.assertEqual(
+            (production.auto_resume_429.enabled, production.auto_resume_429.max_per_cohort,
+             production.auto_resume_429.max_per_session, production.auto_resume_429.cooldown_min_seconds,
+             production.auto_resume_429.cooldown_max_seconds),
+            (True, 1, 2, 300.0, 600.0),
+        )
+
+    def test_notebook_skips_normalization_until_validation_finishes(self):
+        validation_cell = next(cell for cell in self.code if "run_m1_validation_member(" in cell)
+        self.assertIn('if VALIDATION_RESULT.get("status") == "completed":', validation_cell)
+        self.assertIn('"reason": "Kiểm định chưa hoàn tất', validation_cell)
 
     def test_data_handling_rules_live_in_the_data_contract(self):
         contract = (self.root / "docs" / "contracts" / "source_data_contracts.md").read_text(encoding="utf-8")
@@ -154,21 +170,25 @@ class TestUnifiedNotebookContract(unittest.TestCase):
                        cwd=self.root, check=True, capture_output=True)
         subprocess.run(["git", "merge-base", "--is-ancestor", expected, "HEAD"],
                        cwd=self.root, check=True, capture_output=True)
-        # All M1/shared modules remain byte-identical. M2 and M3 have independent
-        # runtimes; the dependency guard below protects the newly excluded M3 tree.
-        subprocess.run(["git", "diff", "--quiet", expected, "HEAD", "--", "src",
-                        ":(exclude)src/m2", ":(exclude)src/m3"],
+        # M1 modules must be byte-identical to the pinned runtime; src/m2 and src/m3
+        # are the later milestones' own trees and must not invalidate the M1 pin.
+        subprocess.run(["git", "diff", "--quiet", expected, "HEAD", "--", "src", ":(exclude)src/m2",
+                        ":(exclude)src/m3"],
                        cwd=self.root, check=True, capture_output=True)
         colab_guide = (self.root / "docs" / "guides" / "colab.md").read_text(encoding="utf-8")
         self.assertIn(expected, colab_guide)
-        for module in ("session_evidence.py", "kaggle_candidates.py", "m1_workflow.py", "bbl_handling.py"):
+        for module in ("m1/runtime/sessions.py", "m1/arxiv/kaggle/index.py", "m1_workflow.py",
+                       "bbl_handling.py"):
             self.assertTrue((self.root / "src" / module).is_file())
         pinned_api = subprocess.check_output(
             ["git", "show", f"{expected}:src/m1_phases.py"], cwd=self.root, text=True,
         )
-        self.assertIn('reference_strategy="batch_m1"', pinned_api)
-        self.assertIn('auto_resume_429=True', pinned_api)
-        subprocess.run(["git", "cat-file", "-e", f"{expected}:src/s2_batch.py"],
+        pinned_config = subprocess.check_output(
+            ["git", "show", f"{expected}:src/m1/config.py"], cwd=self.root, text=True,
+        )
+        self.assertIn('reference_strategy: str = "batch_m1"', pinned_config)
+        self.assertIn("config=config", pinned_api)
+        subprocess.run(["git", "cat-file", "-e", f"{expected}:src/m1/s2/batch.py"],
                        cwd=self.root, check=True, capture_output=True)
 
     def test_m1_modules_do_not_import_excluded_m3(self):
@@ -193,15 +213,13 @@ class TestUnifiedNotebookContract(unittest.TestCase):
 
     def test_notebook_selects_batch_m1_and_isolates_experiment_data(self):
         setup = self.code[0]
-        s2_cell = next(cell for cell in self.code if "run_m1_s2_member(" in cell)
-        self.assertIn('reference_strategy="batch_m1"', s2_cell)
-        self.assertIn('print("Chiến lược S2: batch_m1")', setup)
+        self.assertIn('print(f"Chiến lược S2: {M1_CONFIG.s2.reference_strategy}")', setup)
         self.assertIn("/content/drive/MyDrive/M1-pipeline-optimization-pilot", setup)
         self.assertIn("/content/drive/MyDrive/M1-pipeline-optimization-full", setup)
         self.assertNotIn("M1-s2-request-optimization", setup)
         colab_url = (
             "https://colab.research.google.com/github/Toan-ten/Arxiv-Project-Group10/"
-            "blob/feat%2Fs2-request-optimization/notebooks/"
+            "blob/refactor%2Fm1-audit-normalization/notebooks/"
             "m1_pipeline_thu_thap_va_kiem_toan.ipynb"
         )
         self.assertIn(colab_url, self.text)
@@ -210,18 +228,22 @@ class TestUnifiedNotebookContract(unittest.TestCase):
     def test_s2_and_audit_are_mandatory_and_fail_closed(self):
         workflow = (self.root / "src" / "m1_workflow.py").read_text(encoding="utf-8")
         phases = phase_implementation_source(self.root)
-        self.assertIn("_preflight_merge", phases)
-        self.assertIn("if data_complete:", phases)
-        self.assertIn('"handoff_status": "verified" if audit_result.get("is_reconciled") else "blocked"', phases)
+        self.assertIn("def run_m1_validation_member", phases)
+        self.assertIn("def run_m1_normalization_member", phases)
+        self.assertNotIn("_merge_s2", phases)
+        self.assertNotIn("_preflight_merge", phases)
         self.assertNotIn("if True:", self.text)
 
     def test_colab_s2_429_retry_is_bounded_and_benchmark_visible(self):
         workflow = (self.root / "src" / "m1_workflow.py").read_text(encoding="utf-8")
         phases = phase_implementation_source(self.root)
-        self.assertIn('"max_attempts": 8', phases)
-        self.assertIn('"max_retry_wait": 600.0', phases)
-        self.assertIn('"backoff_base": 3.0', phases)
-        self.assertIn('"backoff_cap": 60.0', phases)
+        from src.m1.config import S2Settings
+        retry = S2Settings().client_defaults()
+        self.assertEqual(
+            (retry["max_attempts"], retry["max_retry_wait"], retry["backoff_base"], retry["backoff_cap"]),
+            (8, 600.0, 3.0, 60.0),
+        )
+        self.assertIn("s2_settings.max_retry_wait_seconds", phases)
         self.assertIn('"http_status": http_status', phases)
         self.assertIn("stop_reason", phases)
 
@@ -560,7 +582,7 @@ class TestCheckpointInterruptionAndResume(unittest.TestCase):
         child_code = f"""
 import sys, time, json, hashlib
 from pathlib import Path
-from src.fast_production import FastProductionRunner
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 runner = FastProductionRunner({repr(str(local_p))}, {repr(str(drive_p))}, retry_429=False)
 p1 = runner.corpus_dir / "2508-07872"

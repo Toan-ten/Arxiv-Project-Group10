@@ -1,0 +1,349 @@
+{
+  "scope": "AST: import cấp module và import cục bộ trong src/ hiện tại, kể cả nhánh điều kiện; không phải đồ thị import-time",
+  "edges": {
+    "src": [],
+    "src.bbl_handling": [],
+    "src.id_ranges": [],
+    "src.local_config": [],
+    "src.m1": [],
+    "src.m1.archive": [],
+    "src.m1.archive.backup": [
+      "src.id_ranges",
+      "src.m1.archive.bbl",
+      "src.m1.archive.inventory",
+      "src.m1.archive.sidecars",
+      "src.m1.common",
+      "src.m1.runtime.cohort",
+      "src.m1.storage.contract",
+      "src.m1.storage.corpus",
+      "src.m1.storage.safe_io"
+    ],
+    "src.m1.archive.bbl": [
+      "src.id_ranges",
+      "src.m1.storage.contract"
+    ],
+    "src.m1.archive.errors": [],
+    "src.m1.archive.handoff": [
+      "src.m1.archive.inventory",
+      "src.m1.runtime.cohort",
+      "src.m1.runtime.cohort_runner",
+      "src.m1.storage.safe_io"
+    ],
+    "src.m1.archive.inventory": [
+      "src.m1.runtime.cohort",
+      "src.m1.storage.corpus",
+      "src.m1.storage.safe_io"
+    ],
+    "src.m1.archive.restore": [
+      "src.m1.archive.bbl",
+      "src.m1.archive.errors",
+      "src.m1.archive.inventory",
+      "src.m1.archive.sidecars",
+      "src.m1.runtime.cohort",
+      "src.m1.storage.corpus",
+      "src.m1.storage.safe_io"
+    ],
+    "src.m1.archive.sidecars": [],
+    "src.m1.arxiv": [],
+    "src.m1.arxiv.client": [
+      "src.m1.arxiv.discovery",
+      "src.m1.http.backoff",
+      "src.m1.http.retry_after",
+      "src.m1.runtime",
+      "src.m1.runtime.http_metrics"
+    ],
+    "src.m1.arxiv.dates": [],
+    "src.m1.arxiv.discovery": [],
+    "src.m1.arxiv.history": [
+      "src.m1.arxiv",
+      "src.m1.arxiv.client",
+      "src.m1.arxiv.dates",
+      "src.m1.arxiv.discovery",
+      "src.m1.s2",
+      "src.m1.s2.integration",
+      "src.m1.storage.contract"
+    ],
+    "src.m1.arxiv.kaggle": [],
+    "src.m1.arxiv.kaggle.dates": [
+      "src.m1.storage.contract"
+    ],
+    "src.m1.arxiv.kaggle.discrepancy": [
+      "src.m1.arxiv.dates",
+      "src.m1.arxiv.kaggle.snapshot",
+      "src.m1.storage.corpus"
+    ],
+    "src.m1.arxiv.kaggle.history": [
+      "src.m1.arxiv",
+      "src.m1.arxiv.dates",
+      "src.m1.arxiv.history",
+      "src.m1.arxiv.kaggle.dates"
+    ],
+    "src.m1.arxiv.kaggle.index": [
+      "src.m1.arxiv.dates",
+      "src.m1.arxiv.kaggle.snapshot",
+      "src.m1.storage.contract"
+    ],
+    "src.m1.arxiv.kaggle.snapshot": [
+      "src.m1.common",
+      "src.m1.storage.contract"
+    ],
+    "src.m1.arxiv.source": [
+      "src.m1.archive.bbl",
+      "src.m1.arxiv",
+      "src.m1.arxiv.client",
+      "src.m1.arxiv.discovery"
+    ],
+    "src.m1.arxiv.version_page": [
+      "src.m1.arxiv",
+      "src.m1.arxiv.client",
+      "src.m1.arxiv.discovery",
+      "src.m1.validation.withdrawal_evidence"
+    ],
+    "src.m1.common": [],
+    "src.m1.config": [],
+    "src.m1.http": [],
+    "src.m1.http.backoff": [],
+    "src.m1.http.retry_after": [],
+    "src.m1.phases": [],
+    "src.m1.phases.arxiv": [
+      "src.m1.archive.sidecars",
+      "src.m1.arxiv",
+      "src.m1.arxiv.client",
+      "src.m1.arxiv.kaggle.discrepancy",
+      "src.m1.arxiv.kaggle.index",
+      "src.m1.arxiv.kaggle.snapshot",
+      "src.m1.config",
+      "src.m1.runtime",
+      "src.m1.runtime.batch",
+      "src.m1.runtime.cohort",
+      "src.m1.runtime.cohort_runner",
+      "src.m1.runtime.measured_run",
+      "src.m1.runtime.sessions",
+      "src.m1.storage.corpus"
+    ],
+    "src.m1.phases.audit": [
+      "src.m1.archive.bbl",
+      "src.m1.arxiv.kaggle.index",
+      "src.m1.config",
+      "src.m1.runtime.cohort",
+      "src.m1.runtime.cohort_runner",
+      "src.m1.runtime.provenance",
+      "src.m1.runtime.sessions",
+      "src.m1.s2",
+      "src.m1.s2.integration",
+      "src.m1.storage.corpus",
+      "src.m1.storage.layout",
+      "src.m1.storage.safe_io",
+      "src.m1.tables.export",
+      "src.m1.tables.projection",
+      "src.m1.validation.cohort",
+      "src.m1.validation.paper"
+    ],
+    "src.m1.phases.benchmark_summary": [
+      "src.m1.runtime.cohort_runner",
+      "src.m1.runtime.resources",
+      "src.m1.runtime.sessions"
+    ],
+    "src.m1.phases.checkpoint": [
+      "src.m1.common",
+      "src.m1.config",
+      "src.m1.runtime.cohort_runner",
+      "src.m1.runtime.sessions",
+      "src.m1.storage.corpus",
+      "src.m1.storage.layout"
+    ],
+    "src.m1.phases.common": [
+      "src.m1.runtime.cohort"
+    ],
+    "src.m1.phases.s2": [
+      "src.m1.config",
+      "src.m1.runtime.cohort",
+      "src.m1.runtime.cohort_runner",
+      "src.m1.runtime.sessions",
+      "src.m1.s2",
+      "src.m1.s2.batch",
+      "src.m1.s2.client",
+      "src.m1.s2.integration",
+      "src.m1.s2.quality",
+      "src.m1.storage.corpus"
+    ],
+    "src.m1.phases.s2_evidence": [
+      "src.m1.runtime.cohort",
+      "src.m1.s2",
+      "src.m1.s2.integration",
+      "src.m1.s2.quality",
+      "src.m1.storage.corpus"
+    ],
+    "src.m1.runtime": [],
+    "src.m1.runtime.batch": [
+      "src.m1.arxiv",
+      "src.m1.arxiv.client",
+      "src.m1.common",
+      "src.m1.runtime",
+      "src.m1.runtime.http_metrics",
+      "src.m1.runtime.paper_pipeline",
+      "src.m1.storage.corpus"
+    ],
+    "src.m1.runtime.benchmark": [
+      "src.m1.runtime.provenance",
+      "src.m1.runtime.resources"
+    ],
+    "src.m1.runtime.cohort": [
+      "src",
+      "src.id_ranges"
+    ],
+    "src.m1.runtime.cohort_runner": [
+      "src.m1.archive.backup",
+      "src.m1.archive.restore",
+      "src.m1.arxiv",
+      "src.m1.arxiv.client",
+      "src.m1.runtime",
+      "src.m1.runtime.cohort",
+      "src.m1.runtime.measured_run",
+      "src.m1.runtime.progress",
+      "src.m1.storage.corpus",
+      "src.m1.storage.layout",
+      "src.m1.storage.safe_io"
+    ],
+    "src.m1.runtime.http_metrics": [],
+    "src.m1.runtime.measured_run": [
+      "src.m1.archive.bbl",
+      "src.m1.arxiv",
+      "src.m1.arxiv.client",
+      "src.m1.runtime",
+      "src.m1.runtime.batch",
+      "src.m1.runtime.benchmark",
+      "src.m1.runtime.http_metrics",
+      "src.m1.runtime.paper_pipeline",
+      "src.m1.runtime.provenance",
+      "src.m1.runtime.resources",
+      "src.m1.storage.contract",
+      "src.m1.storage.corpus"
+    ],
+    "src.m1.runtime.paper_pipeline": [
+      "src.m1.arxiv",
+      "src.m1.arxiv.client",
+      "src.m1.arxiv.history",
+      "src.m1.arxiv.kaggle.discrepancy",
+      "src.m1.arxiv.kaggle.history",
+      "src.m1.arxiv.kaggle.snapshot",
+      "src.m1.arxiv.source",
+      "src.m1.arxiv.version_page",
+      "src.m1.storage.corpus"
+    ],
+    "src.m1.runtime.progress": [
+      "src.m1.runtime.cohort",
+      "src.m1.storage.corpus",
+      "src.m1.storage.safe_io",
+      "src.m1.validation.paper",
+      "src.m1.validation.version"
+    ],
+    "src.m1.runtime.provenance": [
+      "src.m1.runtime",
+      "src.m1.runtime.benchmark"
+    ],
+    "src.m1.runtime.resources": [],
+    "src.m1.runtime.sessions": [
+      "src.m1.common",
+      "src.m1.runtime.provenance",
+      "src.m1.runtime.resources",
+      "src.m1.storage.corpus",
+      "src.m1.storage.layout",
+      "src.m1.validation.paper"
+    ],
+    "src.m1.s2": [],
+    "src.m1.s2.batch": [
+      "src.m1.s2",
+      "src.m1.s2.client"
+    ],
+    "src.m1.s2.client": [
+      "src.local_config",
+      "src.m1.arxiv.discovery",
+      "src.m1.http.backoff",
+      "src.m1.http.retry_after",
+      "src.m1.runtime",
+      "src.m1.runtime.http_metrics"
+    ],
+    "src.m1.s2.integration": [
+      "src.m1.s2",
+      "src.m1.s2.batch",
+      "src.m1.s2.client",
+      "src.m1.storage.contract",
+      "src.m1.storage.corpus"
+    ],
+    "src.m1.s2.quality": [],
+    "src.m1.storage": [],
+    "src.m1.storage.contract": [],
+    "src.m1.storage.corpus": [
+      "src.id_ranges",
+      "src.m1.archive.bbl",
+      "src.m1.arxiv.source",
+      "src.m1.storage.contract",
+      "src.m1.validation.cohort",
+      "src.m1.validation.paper",
+      "src.m1.validation.withdrawal_classifier",
+      "src.m1.validation.withdrawal_evidence"
+    ],
+    "src.m1.storage.layout": [],
+    "src.m1.storage.safe_io": [],
+    "src.m1.tables": [],
+    "src.m1.tables.export": [
+      "src.m1.tables.projection"
+    ],
+    "src.m1.tables.projection": [
+      "src.m1.common"
+    ],
+    "src.m1.validation": [],
+    "src.m1.validation.cohort": [
+      "src.m1.validation.models",
+      "src.m1.validation.paper"
+    ],
+    "src.m1.validation.markdown": [
+      "src.m1.validation.models"
+    ],
+    "src.m1.validation.models": [],
+    "src.m1.validation.paper": [
+      "src.id_ranges",
+      "src.m1.storage.contract",
+      "src.m1.storage.safe_io",
+      "src.m1.validation.models",
+      "src.m1.validation.version"
+    ],
+    "src.m1.validation.version": [
+      "src.m1.storage.contract",
+      "src.m1.storage.safe_io",
+      "src.m1.validation.models",
+      "src.m1.validation.withdrawal_evidence"
+    ],
+    "src.m1.validation.withdrawal_classifier": [
+      "src.m1.validation.withdrawal_evidence"
+    ],
+    "src.m1.validation.withdrawal_evidence": [],
+    "src.m1_phases": [
+      "src.m1.archive.handoff",
+      "src.m1.config",
+      "src.m1.phases.arxiv",
+      "src.m1.phases.audit",
+      "src.m1.phases.benchmark_summary",
+      "src.m1.phases.checkpoint",
+      "src.m1.phases.common",
+      "src.m1.phases.s2",
+      "src.m1.phases.s2_evidence",
+      "src.m1.runtime.cohort",
+      "src.m1.runtime.cohort_runner",
+      "src.m1.runtime.sessions",
+      "src.m1.storage.corpus"
+    ],
+    "src.m1_workflow": [
+      "src.m1.config",
+      "src.m1_phases"
+    ],
+    "src.pilots": []
+  },
+  "strongly_connected_components": [
+    [
+      "src.m1.runtime.benchmark",
+      "src.m1.runtime.provenance"
+    ]
+  ]
+}

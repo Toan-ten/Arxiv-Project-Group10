@@ -6,7 +6,10 @@ import unittest
 from unittest.mock import patch
 
 import test_pipeline as fixtures
-from src import batch, benchmark, benchmark_runner as runner, pipeline
+from src.m1.runtime import batch
+from src.m1.runtime import benchmark
+from src.m1.runtime import measured_run as runner
+from src.m1.runtime import paper_pipeline as pipeline
 
 PAIR, OTHER, THIRD = fixtures.PAIR, fixtures.OTHER, fixtures.THIRD
 Response, TEX = fixtures.Response, fixtures.TEX
@@ -346,20 +349,33 @@ class BenchmarkRunnerTests(unittest.TestCase):
 
     def test_original_batch_exception_reraised_and_failed_report_preserved(self):
         secret = "secret-token-not-for-report"
-        with patch.object(batch, "run_batch", side_effect=RuntimeError(secret)):
-            with self.assertRaisesRegex(RuntimeError, secret):
-                self.run_adapter(experiment_id="failed")
+        def stop_before_paper():
+            raise RuntimeError(secret)
+
+        with self.assertRaisesRegex(RuntimeError, secret):
+            self.run_adapter(experiment_id="failed", should_stop=stop_before_paper)
         report = self.report("failed")
         self.assertEqual(report["execution_status"], "raised")
         self.assertNotEqual(report["batch_status"], "finished")
-        self.assertIsNone(report["data_coverage"])
+        self.assertEqual(report["batch_status"], "failed")
+        self.assertEqual(report["data_coverage"]["not_created_checkpoints"], 1)
+        self.assertFalse(self.paper_path().exists())
+        attempt = json.loads(self.attempt_paths()[0].read_text())
+        self.assertEqual(attempt["status"], "failed")
+        self.assertEqual(attempt["error"], {"type": "RuntimeError"})
+        self.assertNotIn(secret, json.dumps(attempt))
         self.assertNotIn(secret, json.dumps(report))
 
     def test_real_foundation_sanitizes_exception_in_both_reports(self):
         secret = "api_key=secret-fixture"
-        with patch.object(pipeline, "run_selected", side_effect=RuntimeError(secret)):
-            with self.assertRaisesRegex(RuntimeError, secret):
-                self.run_adapter(experiment_id="sanitized", real_benchmark=True, user_agent=secret)
+        def fail_at_boundary(event, summary):
+            raise RuntimeError(secret)
+
+        with self.assertRaisesRegex(RuntimeError, secret):
+            self.run_adapter(
+                experiment_id="sanitized", real_benchmark=True,
+                user_agent=secret, on_progress=fail_at_boundary,
+            )
         directory = self.settings()["report_root"] / "sanitized"
         for path in directory.glob("*.json"):
             self.assertNotIn(secret, path.read_text())
@@ -593,53 +609,27 @@ class BenchmarkRunnerTests(unittest.TestCase):
         self.assertTrue(result["data_coverage"]["all_version_sources_terminal"])
         self.assertEqual(self.opener.open.call_count, 3)
 
-    def test_benchmark_resume_with_same_s2_config_succeeds(self):
-        """BUG-002: Resume with matching s2_config succeeds without BenchmarkError."""
-        s2_cfg = {"timeout": 15.0, "max_attempts": 1, "min_interval": 1.0, "reference_limit": 50}
+    def test_benchmark_refuses_legacy_batch_definition_with_s2(self):
+        """Batch cũ từng chạy S2 trong pha arXiv không được tiếp tục bằng runtime mới."""
         self.successes()
-        res1 = self.run_adapter(experiment_id="before", s2_config=s2_cfg)
-        self.assertEqual(res1["execution_status"], "returned")
-        self.successes()
-        res2 = self.run_adapter(experiment_id="after", resume=True, s2_config=s2_cfg)
-        self.assertEqual(res2["execution_status"], "returned")
-
-    def test_benchmark_resume_with_legacy_s2_config_key_succeeds(self):
-        """BUG-002: Resume accepts legacy 's2_config' key in batch.json."""
-        s2_cfg = {"timeout": 15.0, "max_attempts": 1, "min_interval": 1.0, "reference_limit": 50}
-        self.successes()
-        self.run_adapter(experiment_id="before", s2_config=s2_cfg)
-
-        batch_json_path = self.settings()["log_root"] / self.settings()["batch_id"] / "batch.json"
-        data = json.loads(batch_json_path.read_text(encoding="utf-8"))
-        norm_s2 = data["definition"].pop("s2")
-        data["definition"]["s2_config"] = norm_s2
-        batch_json_path.write_text(json.dumps(data), encoding="utf-8")
-
-        self.successes()
-        res = self.run_adapter(experiment_id="after", resume=True, s2_config=s2_cfg)
-        self.assertEqual(res["execution_status"], "returned")
-
-    def test_benchmark_resume_with_changed_s2_config_raises_benchmark_error(self):
-        """BUG-002: Resume with changed s2_config is cleanly rejected."""
-        s2_cfg = {"timeout": 15.0, "max_attempts": 1, "min_interval": 1.0, "reference_limit": 50}
-        s2_changed = {"timeout": 25.0, "max_attempts": 1, "min_interval": 1.0, "reference_limit": 50}
-        self.successes()
-        self.run_adapter(experiment_id="before", s2_config=s2_cfg)
-
-        with self.assertRaisesRegex(runner.BenchmarkError, "Invalid benchmark input or evidence"):
-            self.run_adapter(experiment_id="after", resume=True, s2_config=s2_changed)
+        self.run_adapter(experiment_id="before")
+        path = self.settings()["log_root"] / self.settings()["batch_id"] / "batch.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["definition"]["s2"] = {"timeout": 15.0, "max_attempts": 1, "min_interval": 1.0}
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(runner.BenchmarkError):
+            self.run_adapter(experiment_id="after", resume=True)
 
     def test_benchmark_resume_with_missing_definition_raises_benchmark_error(self):
         """BUG-002: Resume with missing or corrupted batch.json is cleanly rejected."""
-        s2_cfg = {"timeout": 15.0, "max_attempts": 1, "min_interval": 1.0, "reference_limit": 50}
         self.successes()
-        self.run_adapter(experiment_id="before", s2_config=s2_cfg)
+        self.run_adapter(experiment_id="before")
 
         batch_json_path = self.settings()["log_root"] / self.settings()["batch_id"] / "batch.json"
         batch_json_path.unlink()
 
         with self.assertRaisesRegex(runner.BenchmarkError, "Missing or invalid batch definition/history"):
-            self.run_adapter(experiment_id="after", resume=True, s2_config=s2_cfg)
+            self.run_adapter(experiment_id="after", resume=True)
 
 
 if __name__ == "__main__":

@@ -8,9 +8,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from src import arxiv_client, arxiv_source, storage
-from src.arxiv_discovery import parse_arxiv_response
-from src.storage import CorpusStorage, IntegrityError, StorageError
+from src.m1.arxiv import client as arxiv_client
+from src.m1.arxiv import source as arxiv_source
+from src.m1.storage import corpus as storage
+from src.m1.arxiv.discovery import parse_arxiv_response
+from src.m1.storage.corpus import CorpusStorage, IntegrityError, StorageError
 
 
 MSSV = "24120232"
@@ -325,7 +327,7 @@ class StorageTests(unittest.TestCase):
             "details": {
                 "arxiv_id": ARXIV_ID,
                 "versioned_id": ARXIV_ID + "v1",
-                "official_url": f"https://arxiv.org/abs/{ARXIV_ID}v1",
+                "official_url": f"https://export.arxiv.org/abs/{ARXIV_ID}v1",
                 "withdrawal_reason": "This paper has been withdrawn by the author.",
             },
         }
@@ -422,6 +424,53 @@ class StorageTests(unittest.TestCase):
         self.store.begin_version(MSSV, ARXIV_ID, "v1")
         self.store.record_source_result(self.result("v1", "archive_error", error="corrupt fixture"))
         self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "archive_error")
+
+    def _legacy_policy_failure(self, status):
+        """Ghi lỗi như một corpus tạo trước source-extract-v2 (không có policy)."""
+        self.discover()
+        self.store.begin_version(MSSV, ARXIV_ID, "v1")
+        self.store.record_source_result(self.result("v1", status, error=f"{status} fixture"))
+        path = next(self.root.rglob("manifest.json"))
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["versions"]["v1"].pop("extraction_policy")
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_failure_under_older_policy_is_blocked_not_reopened(self):
+        """Không còn mã mở lại theo chính sách cũ: corpus cũ phải chạy lại từ đầu."""
+        for status in ("unsupported_source", "size_limit", "unsafe_archive"):
+            with self.subTest(status=status):
+                self.setUp()
+                self._legacy_policy_failure(status)
+                plan = self.store.resume(MSSV, ARXIV_ID)
+                self.assertEqual(plan["blocked"]["v1"], status)
+                self.assertNotIn("v1", plan["retry"])
+                self.assertNotIn("policy_reopen_history", plan["manifest"]["versions"]["v1"])
+
+    def test_other_archive_error_is_not_reopened(self):
+        self.discover()
+        self.store.begin_version(MSSV, ARXIV_ID, "v1")
+        self.store.record_source_result(self.result("v1", "archive_error", error="unexpected end of data"))
+        path = next(self.root.rglob("manifest.json"))
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["versions"]["v1"].pop("zip_signature_policy")
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "archive_error")
+
+    def test_other_invalid_response_is_not_reopened(self):
+        self.discover()
+        self.store.begin_version(MSSV, ARXIV_ID, "v1")
+        self.store.record_source_result(self.result("v1", "invalid_response", error="Invalid Content-Length"))
+        path = next(self.root.rglob("manifest.json"))
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["versions"]["v1"].pop("html_submission_policy")
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "invalid_response")
+
+    def test_current_policy_failure_is_not_reopened(self):
+        self.discover()
+        self.store.begin_version(MSSV, ARXIV_ID, "v1")
+        self.store.record_source_result(self.result("v1", "unsafe_archive", error="../x"))
+        self.assertEqual(self.store.resume(MSSV, ARXIV_ID)["blocked"]["v1"], "unsafe_archive")
 
     def test_resume_plan_for_success_error_and_pending_versions(self):
         self.put_source("v1")

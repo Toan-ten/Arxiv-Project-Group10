@@ -1,0 +1,14 @@
+{
+  "description": "Runtime M1 đã sinh bộ official cuối của từng thành viên. f08804f chỉ thêm bản sửa khôi phục corpus trước khi xét alias danh tính S2 (src/m1/phases/s2.py) trên nền 1fb4f6f.",
+  "tables_contract": "m1-tables-v3",
+  "member_runtimes": {
+    "24120010": "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf",
+    "24120035": "f08804fbcfeb2850c0306eb8cff173930ed47fe5",
+    "24120232": "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf",
+    "24120260": "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf"
+  },
+  "accepted_session_runtimes": [
+    "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf",
+    "f08804fbcfeb2850c0306eb8cff173930ed47fe5"
+  ]
+}

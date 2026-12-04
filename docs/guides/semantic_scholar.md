@@ -1,12 +1,12 @@
 # Kết nối Semantic Scholar
 
-`src.semantic_scholar` dùng thư viện chuẩn Python để gọi
+`src.m1.s2.client` dùng thư viện chuẩn Python để gọi
 `POST /graph/v1/paper/batch` và lấy references qua endpoint phân trang.
 Import module không gửi request hoặc ghi corpus. Pipeline và storage xử lý kết
 quả qua [lớp tích hợp Semantic Scholar](s2_integration.md). Notebook M1 luôn
 chạy giai đoạn này. Xem thêm [tài liệu API chính thức](https://api.semanticscholar.org/api-docs).
 
-Notebook M1 dùng batch metadata cùng references làm đường chính; endpoint references riêng chỉ xử lý các bài chưa xác minh được từ batch. Hết trang API không đồng nghĩa số mục khớp `referenceCount` hoặc đủ bibliography gốc. Chênh lệch được lưu riêng trong bằng chứng chất lượng, không sửa dữ liệu nguồn. Bước bổ sung ngày arXiv thuộc pha kiểm toán trước xuất, theo [hướng dẫn tích hợp](s2_integration.md).
+Notebook M1 dùng batch để lấy siêu dữ liệu và tài liệu tham khảo; endpoint phân trang xử lý bài chưa có bằng chứng tài liệu tham khảo đầy đủ từ batch. Kết thúc phân trang không đồng nghĩa số mục khớp `referenceCount` hoặc bao phủ toàn bộ danh mục trích dẫn trong TeX. Chênh lệch được ghi trong bằng chứng chất lượng, không sửa dữ liệu nguồn. Bảng làm việc lấy ngày từ các trường ngày đã lưu trong bằng chứng S2; xem [hướng dẫn tích hợp](s2_integration.md).
 
 ## API và đầu vào
 
@@ -27,7 +27,7 @@ suy ra ownership/MSSV. Caller có thể ghép kết quả theo vị trí với m
 Ví dụ sau gọi API thật nếu được chạy. Dùng phạm vi nhỏ và khóa API được cấp cho người vận hành:
 
 ```python
-from src.semantic_scholar import RateLimiter, fetch_metadata
+from src.m1.s2.client import RateLimiter, fetch_metadata
 
 # Dùng lại cùng bộ giới hạn cho mọi tác vụ S2 trong tiến trình.
 s2_limiter = RateLimiter(min_interval=1.0)
@@ -39,7 +39,7 @@ results = fetch_metadata(
 
 Không truyền `limiter` thì mọi lời gọi dùng chung `DEFAULT_LIMITER`.
 
-Mặc định RateLimiter giữ cửa sổ 100 request/300 giây. Với API key có hạn mức 1 request/giây đã xác định, có thể dùng `RateLimiter(min_interval=1.0, max_requests_per_window=None)` để bỏ riêng cửa sổ không xác thực; pacing, khóa kết nối và cooldown vẫn có hiệu lực. Pha M1 yêu cầu key và dùng cùng instance xuyên cohort trong mỗi phiên. Các tiến trình độc lập không chia sẻ limiter trong bộ nhớ.
+Mặc định `RateLimiter` giữ giãn cách `min_interval=1.0` giây và không bật cửa sổ giới hạn (`max_requests_per_window=None`); bên gọi có thể đặt `max_requests_per_window` khi cần bật giới hạn cửa sổ, còn pacing, khóa kết nối và cooldown vẫn luôn có hiệu lực. Pha M1 yêu cầu key và dùng cùng instance xuyên cohort trong mỗi phiên. Các tiến trình độc lập không chia sẻ limiter trong bộ nhớ.
 `RateLimiter.request_slot()` cung cấp khóa/cooldown chung cho cả metadata và references. Context giữ khóa đến khi đóng response, rồi chờ ít
 nhất `min_interval` trước request kế tiếp. Mặc định 1 giây là lựa chọn cấu hình,
 không bảo đảm quota cho mọi API key. Cần điều chỉnh theo quyền truy cập thực tế;
@@ -89,6 +89,44 @@ cả chunk `invalid_response / arxiv_identity_unverified`. `paperId`, title ho�
 URL S2 riêng lẻ không chứng minh quan hệ với arXiv ID đã hỏi. Null vẫn là kết quả
 not_found theo vị trí response; không có metadata để gán sang ID khác.
 
+**Bản ghi S2 gộp hai arXiv ID (`s2_merged_arxiv_record_v1`).** Một công trình
+nộp lên arXiv hai lần có thể được S2 gộp vào một bản ghi mang ArXiv ID kia, ví dụ
+`ARXIV:2501.06206` trả bản ghi `ArXiv: 2403.19664`. Khi gọi với
+`identity_reference(arxiv_id) -> {"title", "authors"}` (metadata arXiv/Kaggle của
+chính ID đã hỏi), `fetch_metadata` và `s2_batch.fetch_enrichment` chỉ chấp nhận
+mục mâu thuẫn ID nếu: khóa tiêu đề (bỏ lệnh LaTeX, NFKC, casefold, chỉ giữ chữ
+và số) dài ít nhất 10 ký tự và bằng nhau, và có ít nhất một họ tác giả chung.
+Mục được nhận có `status="found"` kèm `identity_alias` (rule, `s2_arxiv_id`, tiêu
+đề/tác giả arXiv đã dùng, khóa tiêu đề, họ chung). `s2_integration.metadata_result`
+tính lại bằng chứng này mỗi lần đọc; sửa paper, ID hoặc bằng chứng sau khi lưu đều
+bị từ chối. Ngày và phiên bản luôn lấy từ arXiv; S2 chỉ lấp title/authors/venue
+còn trống.
+
+**Bản ghi S2 của công trình khác (`s2_foreign_arxiv_record_v1`).** S2 có thể trỏ
+`ARXIV:<id>` sang bản ghi của một bài hoàn toàn khác, ví dụ `ARXIV:2507.16687`
+trả bản ghi `ArXiv: 2508.11089` với tiêu đề khác hẳn, trong khi DOI arXiv và tìm
+theo tiêu đề đều 404. Thử lại không đổi kết quả. Khi không đạt quy tắc alias,
+mục được ghi `status="not_found"` (paper `null`) kèm `identity_conflict` nếu:
+ArXiv ID của S2 hợp lệ và khác ID đã hỏi, khóa tiêu đề của cả hai dài ít nhất 10
+ký tự, và độ giống `SequenceMatcher` giữa hai khóa nhỏ hơn 0,5. Bằng chứng gồm
+rule, `s2_arxiv_id`, `s2_paper_id`, `s2_title`, tiêu đề/tác giả arXiv đã dùng và
+`title_similarity`; `metadata_result` tính lại mỗi lần đọc. Pha S2 không tải
+references qua `ARXIV:<id>` cho mục này (đường đó trả references của bài kia) mà
+ghi snapshot references `not_found` với `error.type="identity_conflict"`;
+snapshot cũ, kể cả `complete`, được chuyển vào `history`. Không có
+`identity_reference` thì vẫn là `invalid_response / arxiv_identity_mismatch` và lô
+S2 chưa hoàn tất; tiêu đề giống từ 0,5 trở lên thuộc quy tắc dưới đây.
+
+**Bản ghi S2 mang arXiv ID khác (`s2_other_arxiv_record_v1`).** Khi ArXiv ID của S2
+hợp lệ, khác ID đã hỏi, không đạt alias và cũng không đạt điều kiện "khác hẳn" ở
+trên (tiêu đề gần giống hoặc khóa tiêu đề dưới 10 ký tự), mục vẫn được ghi
+`not_found` kèm `identity_conflict` với `rule = "s2_other_arxiv_record_v1"`. Ví dụ
+thật: `ARXIV:2502.12527` trả bản ghi `ArXiv: 2505.15450` cùng tác giả, tiêu đề gần
+giống (độ giống 0,88): tác giả nộp lại thành ID mới và S2 gộp về ID mới. M1 không
+mượn metadata/references của ID kia vì references có thể là của bản nộp sau. Hai
+khóa tiêu đề phải khác rỗng; thiếu tiêu đề hay tác giả arXiv thì vẫn chặn như cũ.
+References tương ứng là `not_found` với `error.message` bằng đúng rule của metadata.
+
 `require_arxiv_identity=False` là lựa chọn rõ ràng để dùng mapping positional
 cũ khi có thể chấp nhận giới hạn này. `found` trong chế độ đó **không xác minh**
 danh tính nếu external ArXiv ID thiếu; nếu có ID mâu thuẫn thì vẫn từ chối cả
@@ -130,8 +168,8 @@ Nếu 429 còn tồn tại sau attempts cuối:
 ## Khóa API: biến môi trường hoặc tệp .env tại thư mục gốc
 
 Metadata, References và các entrypoint Pipeline/Batch/Benchmark bật S2 dùng chung
-`src.local_config.get_semantic_scholar_api_key()`. Live Smoke dùng cùng bộ đọc
-để kiểm tra cấu hình và che secret, kể cả ở dry run. Không đọc key khi import;
+`src.local_config.get_semantic_scholar_api_key()` để kiểm tra cấu hình và che
+secret. Không đọc key khi import;
 Các lời gọi thư viện arXiv-only không cần đọc `.env`; notebook M1 vẫn yêu cầu bước S2.
 
 Bộ đọc dùng thư viện chuẩn, không cần cài package mới. Nó chỉ mở `.env` cạnh
@@ -250,7 +288,7 @@ hỗ trợ, lặp hoặc cấu hình sai bị từ chối trước request; khô
 Ví dụ sau gọi mạng nếu được chạy:
 
 ```python
-from src.semantic_scholar import RateLimiter, fetch_metadata, fetch_references
+from src.m1.s2.client import RateLimiter, fetch_metadata, fetch_references
 
 s2_limiter = RateLimiter(min_interval=1.0)  # Điều chỉnh theo quyền truy cập.
 # Dùng cùng s2_limiter cho metadata và references.

@@ -9,7 +9,7 @@ import ipaddress
 import socket
 from pathlib import Path
 
-from src.fast_production import FastProductionRunner
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 _original_connect = socket.socket.connect
 _original_connect_ex = socket.socket.connect_ex

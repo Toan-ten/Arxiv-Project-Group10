@@ -9,27 +9,166 @@ from unittest.mock import patch
 
 import pytest
 
-from src.export import export_references_table, export_to_parquet
-from src.arxiv_source import extract_source
-from src.fast_production import FastProductionRunner, RestoreRollbackError
-from src.session_evidence import summarize_discovery_timings, summarize_paper_timings
+import test_pipeline as http
+from test_arxiv_history import entry
+from pipeline_fixture import PipelineFixture as _PipelineFixture
+from src.m1.runtime.cohort import cohort_pairs
+
+from src.m1.tables.export import export_to_parquet
+from src.m1.arxiv.source import extract_source
+from src.m1.archive.errors import RestoreRollbackError
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.runtime.sessions import summarize_discovery_timings, summarize_paper_timings
 
 
-def test_interrupted_batch_propagates_reason(tmp_path):
-    runner = FastProductionRunner(tmp_path / "local", tmp_path / "drive")
-    with patch("src.benchmark_runner.run_benchmark", return_value={"batch_status": "interrupted"}), \
-         patch.object(runner, "_archive_cohort"):
-        result = runner.run_cohort(1, max_ids=1)
+@pytest.fixture
+def cohort_runtime():
+    fixture = _PipelineFixture(methodName="runTest")
+    fixture.setUp()
+    runner = FastProductionRunner(
+        fixture.root.parent, fixture.root.parent / "drive",
+        scratch_root=fixture.root.parent / "scratch", timeout=15,
+        retry_429=False,
+    )
+    try:
+        yield fixture, runner
+    finally:
+        fixture.doCleanups()
+
+
+def _attempts(runner, batch_id):
+    return sorted((runner.logs_dir / batch_id / "attempts").glob("*.json"))
+
+
+def test_interrupted_batch_propagates_reason(cohort_runtime):
+    fixture, runner = cohort_runtime
+    pair = cohort_pairs(101)[0]
+    fixture.outcomes = [http.xml_response(pair[1]), KeyboardInterrupt()]
+    result = runner.run_cohort(101, max_ids=1, revision_history=False)
     assert result["fast_runner"]["stopped"]
     assert result["fast_runner"]["stop_reason"]["type"] == "interrupted"
+    attempt = json.loads(_attempts(runner, result["fast_runner"]["batch_id"])[0].read_text())
+    assert attempt["status"] == "interrupted"
+    assert attempt["papers"][0]["state"] == "interrupted"
+    assert Path(result["fast_runner"]["archive_path"]).is_file()
+    old_path = _attempts(runner, result["fast_runner"]["batch_id"])[0]
+    old_bytes = old_path.read_bytes()
+    fixture.now += 1
+    fixture.outcomes = [http.Response(http.TEX)]
+    resumed = runner.run_cohort(101, max_ids=1, revision_history=False)
+    assert resumed["fast_runner"]["effective_resume"]
+    assert resumed["batch_status"] == "finished"
+    assert old_path.read_bytes() == old_bytes
+    assert len(fixture.requests) == 3
 
 
-def test_keyboard_interrupt_from_runner_propagates_reason(tmp_path):
-    runner = FastProductionRunner(tmp_path / "local", tmp_path / "drive")
-    with patch("src.benchmark_runner.run_benchmark", side_effect=KeyboardInterrupt), \
-         patch.object(runner, "_archive_cohort"):
-        result = runner.run_cohort(1, max_ids=1)
+def test_keyboard_interrupt_from_runner_propagates_reason(cohort_runtime):
+    fixture, runner = cohort_runtime
+
+    def interrupt_before_paper():
+        raise KeyboardInterrupt
+
+    result = runner.run_cohort(
+        101, max_ids=1, revision_history=False, should_stop=interrupt_before_paper,
+    )
     assert result["fast_runner"]["stop_reason"]["type"] == "interrupted"
+    attempt = json.loads(_attempts(runner, result["fast_runner"]["batch_id"])[0].read_text())
+    assert attempt["status"] == "interrupted"
+    assert attempt["papers"][0]["state"] == "pending"
+    assert fixture.requests == []
+    assert Path(result["fast_runner"]["archive_path"]).is_file()
+
+
+def test_cohort_resume_preserves_definition_and_source(cohort_runtime):
+    fixture, runner = cohort_runtime
+    pair = cohort_pairs(101)[0]
+    fixture.outcomes = [http.xml_response(pair[1]), http.Response(http.TEX)]
+    first = runner.run_cohort(101, max_ids=1, revision_history=False)
+    batch_id = first["fast_runner"]["batch_id"]
+    definition = runner.logs_dir / batch_id / "batch.json"
+    before = definition.read_bytes()
+    old_path = _attempts(runner, batch_id)[0]
+    old_bytes = old_path.read_bytes()
+    source = fixture.paper_path() / "v1" / "main.tex"
+    assert source.read_bytes() == http.TEX
+    fixture.now += 1
+    resumed = runner.run_cohort(101, max_ids=1, revision_history=False)
+    assert resumed["fast_runner"]["effective_resume"]
+    assert resumed["aggregation"]["history"]["operations"]["source_skipped"] == 1
+    assert definition.read_bytes() == before
+    assert old_path.read_bytes() == old_bytes
+    assert source.read_bytes() == http.TEX
+    assert len(fixture.requests) == 2
+
+
+def test_cohort_429_stops_and_archives_evidence(cohort_runtime):
+    fixture, runner = cohort_runtime
+    fixture.outcomes = [http.http_error(429)]
+    result = runner.run_cohort(101, max_ids=2, revision_history=False)
+    assert result["fast_runner"]["stopped"]
+    assert result["fast_runner"]["stop_reason"]["http_status"] == 429
+    assert result["batch_status"] == "stopped"
+    attempt = json.loads(_attempts(runner, result["fast_runner"]["batch_id"])[0].read_text())
+    assert [row["state"] for row in attempt["papers"]] == ["processed", "pending"]
+    assert len(fixture.requests) == 1
+    assert Path(result["fast_runner"]["archive_path"]).is_file()
+
+
+def test_cohort_budget_stops_before_http_and_resumes(cohort_runtime):
+    fixture, runner = cohort_runtime
+    first = runner.run_cohort(
+        101, max_ids=1, revision_history=False, should_stop=lambda: True,
+    )
+    assert first["fast_runner"]["stop_reason"]["type"] == "unclassified"
+    attempt = json.loads(_attempts(runner, first["fast_runner"]["batch_id"])[0].read_text())
+    assert attempt["stop_reason"]["type"] == "session_budget"
+    assert fixture.requests == []
+    pair = cohort_pairs(101)[0]
+    fixture.outcomes = [http.xml_response(pair[1]), http.Response(http.TEX)]
+    fixture.now += 1
+    resumed = runner.run_cohort(101, max_ids=1, revision_history=False)
+    assert resumed["fast_runner"]["effective_resume"]
+    assert resumed["batch_status"] == "finished"
+    assert resumed["data_coverage"]["valid_tex_versions"] == 1
+
+
+def test_cohort_history_change_uses_new_definition_without_rewriting_old(cohort_runtime):
+    fixture, runner = cohort_runtime
+    pair = cohort_pairs(101)[0]
+    fixture.outcomes = [http.xml_response(pair[1]), http.Response(http.TEX)]
+    first = runner.run_cohort(101, max_ids=1, revision_history=False)
+    path = runner.logs_dir / first["fast_runner"]["batch_id"] / "batch.json"
+    before = path.read_bytes()
+    fixture.now += 1
+    second = runner.run_cohort(101, max_ids=1, revision_history=True)
+    assert second["fast_runner"]["batch_id"] != first["fast_runner"]["batch_id"]
+    assert not second["fast_runner"]["effective_resume"]
+    assert second["batch_status"] == "finished"
+    assert path.read_bytes() == before
+    assert len(fixture.requests) == 2
+    attempt = json.loads(_attempts(runner, second["fast_runner"]["batch_id"])[0].read_text())
+    assert attempt["papers"][0]["result"]["revision_history"]["status"] == "complete"
+
+
+@pytest.mark.parametrize("history", [False, True])
+def test_cohort_processes_all_versions_with_history_on_or_off(cohort_runtime, history):
+    fixture, runner = cohort_runtime
+    pair = cohort_pairs(101)[0]
+    fixture.outcomes = [http.xml_response(pair[1], 2)] + [http.Response(http.TEX) for _ in range(2)]
+    if history:
+        fixture.outcomes.extend(
+            http.Response(entry(f"v{i}", pair[1]), "application/atom+xml")
+            for i in (1, 2)
+        )
+    result = runner.run_cohort(101, max_ids=1, revision_history=history)
+    assert result["data_coverage"]["valid_tex_versions"] == 2
+    assert len(fixture.requests) == (5 if history else 3)
+    attempt = json.loads(_attempts(runner, result["fast_runner"]["batch_id"])[0].read_text())
+    paper = attempt["papers"][0]["result"]
+    if history:
+        assert paper["revision_history"]["status"] == "complete"
+    else:
+        assert "revision_history" not in paper
 
 
 def test_failed_publish_and_rollback_preserves_backup(tmp_path):
@@ -50,7 +189,7 @@ def test_failed_publish_and_rollback_preserves_backup(tmp_path):
             raise OSError("injected failure")
         return real_replace(src, dst)
 
-    with patch("src.fast_production.os.replace", side_effect=fail_after_backup):
+    with patch("src.m1.archive.restore.os.replace", side_effect=fail_after_backup):
         with pytest.raises(RestoreRollbackError, match="original paper preserved at") as error:
             runner._safe_replace_paper(source, target)
     backup = Path(str(error.value).split(" at ", 1)[1])
@@ -78,26 +217,10 @@ def test_restore_cleans_backup_after_success_or_successful_rollback(tmp_path, fa
             raise OSError("publish failed")
         return real_replace(src, dst)
 
-    with patch("src.fast_production.os.replace", side_effect=replace):
+    with patch("src.m1.archive.restore.os.replace", side_effect=replace):
         assert runner._safe_replace_paper(source, target) is not fail_publish
     assert (target / "data.tex").read_bytes() == (b"old" if fail_publish else b"new")
     assert not list(tmp_path.glob(".backup-*"))
-
-
-def test_duplicate_references_fill_missing_fields_and_record_conflict():
-    class Store:
-        def read_references(self, *_):
-            return {"status": "complete", "coverage": {"complete": True}, "items": [
-                {"arxiv_id": "2101.00001", "title": None, "authors": None},
-                {"arxiv_id": "2101.00001", "title": "First", "authors": ["A"]},
-                {"arxiv_id": "2101.00001", "title": "Other", "authors": ["A"]},
-            ]}
-    conflicts = []
-    rows = export_references_table(Store(), [("member", "2501.00001")], conflicts=conflicts)
-    assert len(rows) == 1
-    assert rows[0]["ref_title"] == "First"
-    assert rows[0]["ref_authors"] == ["A"]
-    assert conflicts[0]["field"] == "ref_title"
 
 
 def test_extraction_records_uncompressed_sizes_before_filtering(tmp_path):

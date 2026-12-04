@@ -1,6 +1,6 @@
 # Xử lý ID trong thư viện
 
-Tài liệu này mô tả `src.pipeline`, API thư viện dùng để xử lý các cặp `(mssv, arxiv_id)`. Quy trình M1 của thành viên có một điểm vào vận hành là notebook. Notebook gọi ba pha qua `src.m1_workflow`; phần triển khai nằm trong `src.m1_phase_modules`. Mỗi pha dùng cùng phạm vi ID và có checkpoint riêng. `run_m1_member()` gọi tuần tự arXiv → S2 `batch_m1` → kiểm toán trên cùng phạm vi. Xem [kiến trúc và trách nhiệm các module](../architecture/repository-structure.md).
+Tài liệu này mô tả `src.m1.runtime.paper_pipeline`, API thư viện dùng để xử lý các cặp `(mssv, arxiv_id)`. Notebook là điểm vào vận hành M1 cho thành viên. Notebook gọi các pha qua `src.m1_workflow`; phần triển khai nằm trong `src.m1.phases`. Mọi bước dùng cùng phạm vi ID; hai pha thu thập lưu điểm khôi phục riêng, kiểm định lưu báo cáo tiến độ, còn chuẩn hóa tạo lại bảng từ bằng chứng đã lưu. `run_m1_member()` lần lượt thu thập arXiv, thu thập S2 bằng `batch_m1`, kiểm định bằng chứng và tạo bảng làm việc. Xem [kiến trúc và trách nhiệm các mô-đun](../architecture/repository-structure.md).
 
 ## Kiểm thử ngoại tuyến trên Windows PowerShell
 
@@ -132,10 +132,10 @@ giữ `max_attempts=1`; không tự gọi lại pipeline sau khi bị dừng. Pa
 Retry-After trong cùng process được giữ nguyên, chưa có cooldown bền vững qua
 restart. Summary policy cũng chưa được ghi thành run log.
 
-Khi S2 mặc định tắt, paper mới vẫn partial nếu chỉ thu xong source:
+Pipeline chỉ thu dữ liệu arXiv, nên paper vẫn partial sau khi thu xong source:
 references giữ not_attempted, items rỗng và coverage chưa complete.
 Metadata/references đã có được giữ nguyên; paper complete từ trước có thể được skip.
-Truyền `s2_config={...}` để bật metadata và references theo publication;
+Metadata và references Semantic Scholar thu ở pha S2 riêng;
 xem [S2 integration](s2_integration.md) về cache, checkpoint và dừng 429.
 
 Pipeline chưa có log từng HTTP attempt, request budget,
@@ -163,8 +163,7 @@ cuối từ exception. [Batch Runner](batch.md) dùng callback để lưu tiến
 source, Pipeline gọi `enrich_version_history()` một lần cho paper đã resolve,
 trước Semantic Scholar. Chọn `versions=("v1",)` chỉ giới hạn source; history
 vẫn xác minh ngày của toàn bộ các lần nộp được Discovery phát hiện. Để giữ ngân
-sách pilot v1 cũ, truyền `revision_history=False`; Live Smoke cố định đã tắt
-bước này, không thêm CLI flag hoặc thay đổi marker của smoke cũ.
+sách pilot v1 cũ, truyền `revision_history=False`.
 
 V1 có ngày submission và bằng chứng Discovery hợp lệ không cần request thêm.
 History đầy đủ được kiểm chứng lại từ cache; không gọi lại API. Paper nhiều
@@ -190,3 +189,24 @@ là false cho lỗi history; diagnostic vẫn được callback ghi vào attempt
 History thành công không tự hoàn thành publication. Metadata còn partial nếu
 thiếu title/authors/ngày hoặc chưa có S2 verified; publication còn partial nếu
 thiếu mã nguồn của một lần nộp hoặc references theo hợp đồng.
+
+## Vị trí trong luồng cohort
+
+Đường production và các API thư viện dùng chung phần quản lý attempt và phép đo:
+
+```text
+run_m1_arxiv_member (Kaggle, lock writer, checkpoint, ngân sách/429)
+  → FastProductionRunner.run_cohort (batch ID, scratch/backoff, archive)
+    → measured_run.run_benchmark
+        prepare_run → intent
+        benchmark_pipeline(measured_batch):
+          batch.open_attempt → run_selected → _run_paper
+        finish_run → sidecar/report
+```
+
+`run_cohort` luôn archive trong `finally`. `run_benchmark` là nơi duy nhất
+lắp ghép chuẩn bị, đo tài nguyên và chốt báo cáo. Context manager `open_attempt`
+ghi bền vững tiến độ trước khi chuyển tiếp callback; context này không gọi xử
+lý bài. API `run_batch` chỉ ghép cùng `open_attempt` với `run_selected` và trả
+bản ghi attempt cho lượt chạy không đo. Production không gọi qua `run_batch`.
+`run_selected` giữ vòng duyệt bài; `_run_paper` xử lý discovery, source, history.

@@ -13,19 +13,14 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from src.export import export_papers_table, export_references_table
-from src.fast_production import FastProductionRunner
-from src.storage import CorpusStorage, arxiv_id_to_folder_key
-from src.storage_integrity import (
-    IntegrityCode,
-    IntegrityViolation,
-    PaperIntegrityResult,
-    _open_and_hash_source_file,
-    audit_cohort_integrity,
-    audit_paper_integrity,
-    audit_version_integrity,
-    format_integrity_report_markdown,
-)
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.storage.corpus import CorpusStorage, arxiv_id_to_folder_key
+from src.m1.storage.safe_io import _open_and_hash_source_file
+from src.m1.validation.cohort import audit_cohort_integrity
+from src.m1.validation.markdown import format_integrity_report_markdown
+from src.m1.validation.models import IntegrityCode, IntegrityViolation, PaperIntegrityResult
+from src.m1.validation.paper import audit_paper_integrity
+from src.m1.validation.version import audit_version_integrity
 
 
 class TestStorageIntegrity(unittest.TestCase):
@@ -309,29 +304,6 @@ class TestStorageIntegrity(unittest.TestCase):
         # Corrupted paper should NOT be counted as complete
         count_tampered = runner.count_completed_papers(1)
         self.assertEqual(count_tampered, 0)
-
-    def test_export_verified_only_enforcement(self):
-        """Export functions respect verified_only=True and do not leak partial data."""
-        self._setup_valid_complete_paper()
-        pairs = [(self.mssv, self.arxiv_id)]
-
-        # Valid complete paper exports cleanly
-        papers = export_papers_table(self.store, pairs, verified_only=True)
-        self.assertEqual(len(papers), 1)
-
-        refs = export_references_table(self.store, pairs, verified_only=True)
-        self.assertEqual(len(refs), 1)
-
-        # Change references to partial
-        r_path = self.paper_dir / "references.json"
-        r_data = json.loads(r_path.read_text(encoding="utf-8"))
-        r_data["status"] = "partial"
-        r_data["coverage"]["complete"] = False
-        r_path.write_text(json.dumps(r_data), encoding="utf-8")
-
-        # Verified-only references export must skip partial references
-        refs_skipped = export_references_table(self.store, pairs, verified_only=True)
-        self.assertEqual(len(refs_skipped), 0)
 
     # ---------------------------------------------------------
     # R3: Enforce Complete Checksum Coverage Tests
@@ -1428,3 +1400,38 @@ class TestStructuredIntegrityClassification(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _withdrawn_record(arxiv_id, **changes):
+    record = {
+        "versioned_id": f"{arxiv_id}v2",
+        "status": "withdrawn_version",
+        "files": [],
+        "file_checksums": {},
+        "kept_bytes": 0,
+        "completed_at": "2026-12-01T00:00:00Z",
+        "withdrawal_evidence": {
+            "classification": "withdrawn_version",
+            "original_http_status": 404,
+            "details": {
+                "arxiv_id": arxiv_id,
+                "versioned_id": f"{arxiv_id}v2",
+                "official_url": f"https://export.arxiv.org/abs/{arxiv_id}v2",
+                "withdrawal_reason": "This paper has been withdrawn by the author.",
+            },
+        },
+    }
+    record.update(changes)
+    return record
+
+
+def test_valid_withdrawn_version_has_no_violation(tmp_path):
+    assert audit_version_integrity(tmp_path, "2501.02642", "v2", _withdrawn_record("2501.02642")) == []
+
+
+def test_withdrawn_version_listing_files_is_a_violation_not_a_crash(tmp_path):
+    """Trước đây mã UNEXPECTED_SOURCE_FILES chưa khai báo nên audit văng AttributeError."""
+    record = _withdrawn_record("2501.02642", files=["main.tex"])
+    violations = audit_version_integrity(tmp_path, "2501.02642", "v2", record)
+    assert [v.code for v in violations] == [IntegrityCode.UNEXPECTED_SOURCE_FILES]
+    assert violations[0].to_dict()["actual"] == ["main.tex"]
