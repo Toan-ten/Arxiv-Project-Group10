@@ -5,7 +5,7 @@ import json
 import pytest
 
 from scripts import m1_group_statistics as stats
-from src.m1.runtime.final_runtimes import load_final_runtimes
+from scripts.m1_final_runtimes import load_final_runtimes
 from src.m1.tables.projection import write_table, write_table_shards
 
 RUNTIMES = load_final_runtimes()

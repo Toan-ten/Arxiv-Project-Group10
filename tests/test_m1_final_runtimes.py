@@ -4,7 +4,7 @@ import json
 import pytest
 
 from src.id_ranges import load_config
-from src.m1.runtime.final_runtimes import load_final_runtimes
+from scripts.m1_final_runtimes import load_final_runtimes
 
 A = "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf"
 B = "f08804fbcfeb2850c0306eb8cff173930ed47fe5"

@@ -23,7 +23,7 @@ if str(ROOT) not in sys.path:
 
 from src.m1.storage.layout import DriveLayout
 from src.id_ranges import iter_assigned_ids, load_config
-from src.m1.runtime.final_runtimes import load_final_runtimes
+from scripts.m1_final_runtimes import load_final_runtimes
 from src.m1.runtime.sessions import summarize_discovery_timings, summarize_paper_timings
 
 # Runtime official theo MSSV và tập runtime phiên được chấp nhận (config/m1_final_runtimes.json).

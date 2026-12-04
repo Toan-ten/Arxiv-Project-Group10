@@ -77,7 +77,7 @@ Chỉ bài có references S2 `complete` mới có hàng. Cạnh trùng `(arxiv_i
 - `evidence_fingerprint` của kiểm định và chuẩn hóa trùng nhau.
 - Bảng đạt `validate_tables()`, và không bài tồn tại nào bị loại.
 
-Bản công bố nằm trong `official/data/{papers,references}/part-XXXXX.parquet` kèm `official/manifest.json` (số dòng, byte, SHA-256 từng shard, commit, fingerprint, ngoại lệ). Thư mục `official/` cũ được đổi tên thành `official_superseded_<UTC>` thay vì bị ghi đè. `scripts/verify_m1_group_tables.py` kiểm bốn bộ `official/` cùng commit, cùng hợp đồng, cùng schema, đúng checksum và không chồng ID trước khi tách dữ liệu lên Hugging Face.
+Bản công bố nằm trong `official/data/{papers,references}/part-XXXXX.parquet` kèm `official/manifest.json` (số dòng, byte, SHA-256 từng shard, commit, fingerprint, ngoại lệ). Thư mục `official/` cũ được đổi tên thành `official_superseded_<UTC>` thay vì bị ghi đè. `scripts/verify_m1_group_tables.py` kiểm bốn bộ `official/` đúng runtime chốt của từng thành viên (`config/m1_final_runtimes.json`), cùng hợp đồng, cùng schema, đúng checksum và không chồng ID trước khi tách dữ liệu lên Hugging Face.
 
 ## 5. Mã nguồn và tệp `.bbl`
 

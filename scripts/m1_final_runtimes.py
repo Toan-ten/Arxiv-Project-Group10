@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 import re
 
-DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "m1_final_runtimes.json"
+DEFAULT_PATH = Path(__file__).resolve().parents[1] / "config" / "m1_final_runtimes.json"
 _SHA = re.compile(r"[0-9a-f]{40}")
 
 

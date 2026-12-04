@@ -17,7 +17,7 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parents[1]
 # Đọc thẳng JSON để giữ cam kết không nhập mô-đun runtime; cùng nguồn với
-# src/m1/runtime/final_runtimes.py.
+# scripts/m1_final_runtimes.py.
 FINAL_RUNTIMES = json.loads((REPO / "config" / "m1_final_runtimes.json").read_text(encoding="utf-8"))
 
 
