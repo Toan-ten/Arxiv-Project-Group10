@@ -1,0 +1,31 @@
+{
+  "allow_a_checkpoint_reuse": false,
+  "base_commit": "e5f298946de296375482f064078dce19656269b6",
+  "bibliography_policy": "b2-unresolved-bibliography-v1",
+  "candidate": "parser-b2",
+  "format_version": 1,
+  "helper_files": {
+    "scripts/m2_b2_audit.py": "d34484a713d17d9f2cf705ee1d88fe9b00c49e03cb7e3b96ffda57bae6d03f55",
+    "scripts/m2_b2_release.py": "e6d61c0547f2dc464ea41d7f7aa5b9cc1a1aee66c94ea47d840bfe620a9d87f8"
+  },
+  "minimum_python": [
+    3,
+    11
+  ],
+  "parser_fingerprint": "ab4246450289cc2562078765705db27dbec7e334bd8e185078d031bdbf97061c",
+  "production_release_commit": null,
+  "requirements_sha256": "e1f8f608e629ef4d75f162916934a323ab0acf75c0c04ed596c24aa633858739",
+  "source_files": {
+    "src/m2/__init__.py": "d397a3a7aafa914d11941d3ce7533afd825d012ec3b1d9143c3828291f74df9b",
+    "src/m2/artifacts.py": "ac211a045423f9547231a564d65446b848069b7b2df9b4f356b360160b054f2e",
+    "src/m2/bbl_formats.py": "d9a68dfb8a8b4d93cd7269dc8709a3f7e9cdd6d44d8b78a50c4b3ba3fec0e233",
+    "src/m2/bbl_pipeline.py": "a72d1732a53bc63944ffdccb1f77130e0827da20608d5467ff663e7eb26a81bf",
+    "src/m2/biblatex.py": "e7dcb4fbd4ad883bdb02ad8122f673aab3deb3c95477beccdb163a2ecf2f8c68",
+    "src/m2/bibliography.py": "d0f714953cafb0d9397a60908953c494c662939830d6b7db7a7959504a63d83f",
+    "src/m2/execution.py": "733697f94626eb871dec7fca4d47508a9d23f9d4d80bae2c84eed079aa3fb738",
+    "src/m2/latex.py": "bbe1f5c2a31f01d916fc8d3f21e0370aa4e4a49f1fc8c3eafe0a25695a2673c2",
+    "src/m2/parser.py": "45fdb1bc6070414dc5deeea0b5bcf88f3f01d4fbbdcb800c3c867911993308b3",
+    "src/m2/runner.py": "8ebfe4cac9e1c7f37c1834592c2e36f96278b17ebebf4799fc4f42f164eeaade"
+  },
+  "status": "experimental_local_candidate"
+}

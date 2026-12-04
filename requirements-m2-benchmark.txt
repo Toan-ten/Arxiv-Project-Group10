@@ -1,0 +1,2 @@
+-r requirements-m2.txt
+nbformat>=5.10,<6

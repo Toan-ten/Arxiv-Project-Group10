@@ -1,0 +1,14 @@
+\begin{thebibliography}{1}
+\bibitem{Cunningham23}
+\BibitemOpen
+  \bibfield  {author} {\bibinfo {author} {\bibfnamefont {B.}~\bibnamefont
+  {Cunningham}}, \bibinfo {author} {\bibfnamefont {M.}~\bibnamefont
+  {Gr\"uning}}, \bibinfo {author} {\bibfnamefont {D.}~\bibnamefont {Pashov}},\
+  and\ \bibinfo {author} {\bibfnamefont {M.}~\bibnamefont {van Schilfgaarde}},\
+  }\bibfield  {title} {\bibinfo {title} {{$\mathrm{QS}G\stackrel{\ifmmode
+  \hat{}\else \^{}\fi{}}{W}$: Quasiparticle self-consistent $GW$ with ladder
+  diagrams in $W$}},\ }\href {https://doi.org/10.1103/PhysRevB.108.165104}
+  {\bibfield  {journal} {\bibinfo  {journal} {Phys. Rev. B}\ }\textbf {\bibinfo
+  {volume} {108}},\ \bibinfo {pages} {165104} (\bibinfo {year}
+  {2023})}\BibitemShut {NoStop}
+\end{thebibliography}

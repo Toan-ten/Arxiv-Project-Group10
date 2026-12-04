@@ -1,0 +1,362 @@
+[
+  {
+    "issue": 2,
+    "fixture": "issue2_1.bbl",
+    "key": "mcmahan2017communication",
+    "source": {
+      "archive": "cohort_0151_corpus.tar.gz",
+      "path": "2501-02662/v1/IPDPS.bbl",
+      "sha256": "37ac00671f55ebd6f53834064f8b85dcb8c528d8b61363165166cc791949d7b3",
+      "arxiv_id": "2501.02662",
+      "version": 1
+    },
+    "fixture_sha256": "df7aa00a098a16ae5d7a460277494b99e2cccfb60f5eb3f47d2a8e8358bc5595",
+    "extraction": "Giữ nguyên một raw entry; thêm wrapper thebibliography tối thiểu.",
+    "source_fragment_sha256": "c494379ea857328bf60f74969688fddfd2eaa6b5d27ef012abc29b7e903d0464",
+    "expected_title_source": "Communication-efficient learning of deep networks from decentralized data"
+  },
+  {
+    "issue": 2,
+    "fixture": "issue2_2.bbl",
+    "key": "islam2024fedclust",
+    "source": {
+      "archive": "cohort_0151_corpus.tar.gz",
+      "path": "2501-02662/v1/IPDPS.bbl",
+      "sha256": "37ac00671f55ebd6f53834064f8b85dcb8c528d8b61363165166cc791949d7b3",
+      "arxiv_id": "2501.02662",
+      "version": 1
+    },
+    "fixture_sha256": "7b2647a0a972f46810f6b2f26bafe611f154153d0123107376969c3aa281759d",
+    "extraction": "Giữ nguyên một raw entry; thêm wrapper thebibliography tối thiểu.",
+    "source_fragment_sha256": "986709051f72f17feae3eaabd9b9c0d3f3a15ce544576665f647a1587deb98e5",
+    "expected_title_source": "Fedclust: Optimizing federated learning on non-iid data through weight-driven client clustering"
+  },
+  {
+    "issue": 2,
+    "fixture": "issue2_3.bbl",
+    "key": "ghosh2020efficient",
+    "source": {
+      "archive": "cohort_0151_corpus.tar.gz",
+      "path": "2501-02662/v1/IPDPS.bbl",
+      "sha256": "37ac00671f55ebd6f53834064f8b85dcb8c528d8b61363165166cc791949d7b3",
+      "arxiv_id": "2501.02662",
+      "version": 1
+    },
+    "fixture_sha256": "0c766c2404c6c4125e4fc1f94abf69ee5c07bd168ad8eefaa6dad2fe57fe6188",
+    "extraction": "Giữ nguyên một raw entry; thêm wrapper thebibliography tối thiểu.",
+    "source_fragment_sha256": "2aa0cd199eadae7bdb65ec747f91fc911a873fdca93491082d72654f18232df3",
+    "expected_title_source": "An efficient framework for clustered federated learning"
+  },
+  {
+    "issue": 3,
+    "fixture": "issue3_1.bbl",
+    "key": "jia2016addressing",
+    "source": {
+      "archive": "cohort_0151_corpus.tar.gz",
+      "path": "2501-02656/v1/main.bbl",
+      "sha256": "58697e17a92bf64e82e40982be4932ad5ac49c936d8b52eb83e0e0baeb22bf2c",
+      "arxiv_id": "2501.02656",
+      "version": 1
+    },
+    "fixture_sha256": "9e1dfb5dac8cf6db8fed00d09e7556e63673f0e27cbdaae17052d694b533bd50",
+    "extraction": "Giữ nguyên một raw entry; thêm wrapper thebibliography tối thiểu.",
+    "source_fragment_sha256": "b46d4ce70a7b25cc7c3c157ee8c9ecbdf560cf457cc2380075d415965d0338b2",
+    "expected_year": 2016
+  },
+  {
+    "issue": 3,
+    "fixture": "issue3_2.bbl",
+    "key": "vedantam2021revenue",
+    "source": {
+      "archive": "cohort_0151_corpus.tar.gz",
+      "path": "2501-02656/v1/main.bbl",
+      "sha256": "58697e17a92bf64e82e40982be4932ad5ac49c936d8b52eb83e0e0baeb22bf2c",
+      "arxiv_id": "2501.02656",
+      "version": 1
+    },
+    "fixture_sha256": "ff1146deb3039ecf380990f38635dfa5a2d71a4a0669d5dc2e309c6a5a63d49e",
+    "extraction": "Giữ nguyên một raw entry; thêm wrapper thebibliography tối thiểu.",
+    "source_fragment_sha256": "5d90cde548c1844715d2ea30bc99d68f397984db00e4da67a985003a4d9d69fe",
+    "expected_year": 2021
+  },
+  {
+    "issue": 3,
+    "fixture": "issue3_3.bbl",
+    "key": "cho2020client",
+    "source": {
+      "archive": "cohort_0151_corpus.tar.gz",
+      "path": "2501-02662/v1/IPDPS.bbl",
+      "sha256": "37ac00671f55ebd6f53834064f8b85dcb8c528d8b61363165166cc791949d7b3",
+      "arxiv_id": "2501.02662",
+      "version": 1
+    },
+    "fixture_sha256": "2733714da11c062b191b0edef7919c5d815ae288ee6493637532d404983fd37d",
+    "extraction": "Giữ nguyên một raw entry; thêm wrapper thebibliography tối thiểu.",
+    "source_fragment_sha256": "d2e9a74117aa499e2cb4997eed0b8c8b6175940ae44993d949b63db67ec9b6b1",
+    "expected_year": 2020
+  },
+  {
+    "issue": 4,
+    "fixture": "issue4_1.bbl",
+    "key": "PhysRevLett.97.237203",
+    "source": {
+      "archive": "cohort_0151_corpus.tar.gz",
+      "path": "2501-02643/v1/RATIC.bbl",
+      "sha256": "5f509828d7b2776ab3fbe8a87008a5a4d3e3d78819787e246bd566497664d80e",
+      "arxiv_id": "2501.02643",
+      "version": 1
+    },
+    "fixture_sha256": "803ebc37091310ba7934abee9dde2ae72dc0877077edce3873780188185d0fe0",
+    "extraction": "Giữ nguyên một raw entry; thêm wrapper thebibliography tối thiểu.",
+    "source_fragment_sha256": "2042c3feb32c3b852e7001122884aa7a81f46e96cabf27d6490b15f5188506fb",
+    "forbidden_commands": [
+      "\\ensuremath",
+      "\\mathrm"
+    ],
+    "expected_title_fragments": [
+      "Induced random fields",
+      "LiHo",
+      "quantum Ising magnet"
+    ]
+  },
+  {
+    "issue": 4,
+    "fixture": "issue4_2.bbl",
+    "key": "PhysRevB.77.020401",
+    "source": {
+      "archive": "cohort_0151_corpus.tar.gz",
+      "path": "2501-02643/v1/RATIC.bbl",
+      "sha256": "5f509828d7b2776ab3fbe8a87008a5a4d3e3d78819787e246bd566497664d80e",
+      "arxiv_id": "2501.02643",
+      "version": 1
+    },
+    "fixture_sha256": "8ae0ee32a1491de3a975cea6a68819581ca7ee32ce5d5cc40e18a1577fac329b",
+    "extraction": "Giữ nguyên một raw entry; thêm wrapper thebibliography tối thiểu.",
+    "source_fragment_sha256": "ef30ca79bad8cab1e9c6822eb787384ce074f8f69abe28dd9ca5eebd34ad172b",
+    "forbidden_commands": [
+      "\\ensuremath",
+      "\\mathrm"
+    ],
+    "expected_title_fragments": [
+      "LiHo",
+      "random-field Ising ferromagnet"
+    ]
+  },
+  {
+    "issue": 4,
+    "fixture": "issue4_3.bbl",
+    "key": "Neeman:2021",
+    "source": {
+      "archive": "cohort_0152_corpus.tar.gz",
+      "path": "2501-02783/v1/main.bbl",
+      "sha256": "3f54af66cd7c17751d4266665bdc2b8b2f1c44e9871b762025e17858e7b49e46",
+      "arxiv_id": "2501.02783",
+      "version": 1
+    },
+    "fixture_sha256": "0fb791a7213c9b272a38fb5a2d68bfd77033e722820a732fcd402ba5e89ffe87",
+    "extraction": "Giữ nguyên một raw entry; thêm wrapper thebibliography tối thiểu.",
+    "source_fragment_sha256": "46b0548906089fafd83346ae41d37fee32104ea23c814e6c260c4a149b8a7795",
+    "forbidden_commands": [
+      "\\mathrm"
+    ],
+    "expected_title_fragments": [
+      "Strong generators",
+      "perf",
+      "coh"
+    ]
+  },
+  {
+    "issue": 6,
+    "fixture": "issue6_1.bbl",
+    "key": "Cunningham23",
+    "source": {
+      "archive": "cohort_0163_corpus.tar.gz",
+      "path": "2501-03917/v1/liv2o5.bbl",
+      "sha256": "746e8dddc55fd8312b527222e574e1ed7f57685ece30c71b225b66ecfd3a730e",
+      "arxiv_id": "2501.03917",
+      "version": 1
+    },
+    "fixture_sha256": "b97b4274df627b86e96ca0607ac963cac0df8fd5f35d6179bde83bf91b69f96e",
+    "extraction": "Giữ nguyên một raw entry; thêm wrapper thebibliography tối thiểu.",
+    "source_fragment_sha256": "473ebabd704f50d2c58cc3458d9ff76e3c3d150c7d68c593c2268a5e9590b191",
+    "expected_title_source": "{$\\mathrm{QS}G\\stackrel{\\ifmmode\n  \\hat{}\\else \\^{}\\fi{}}{W}$: Quasiparticle self-consistent $GW$ with ladder\n  diagrams in $W$}",
+    "expected_title_fragments": [
+      "Quasiparticle self-consistent",
+      "with ladder",
+      "diagrams in"
+    ]
+  },
+  {
+    "issue": 6,
+    "fixture": "issue6_2.bbl",
+    "key": "Marston1980JASAa",
+    "source": {
+      "archive": "cohort_0168_corpus.tar.gz",
+      "path": "2501-04386/v2/acoustic_sorting.bbl",
+      "sha256": "57335cb9e869fc545f0e3837c05bd9d62be8e36283dd7df272b3ba950479f518",
+      "arxiv_id": "2501.04386",
+      "version": 2
+    },
+    "fixture_sha256": "3690e0f702bdacb964b13f92825dd6a928e47df99537f777ffbbeae34e495f7d",
+    "extraction": "Giữ nguyên một raw entry; thêm wrapper thebibliography tối thiểu.",
+    "source_fragment_sha256": "8f87b0df75700e590f230957b80534d1ffd6f1647972e286a9480faa8f7a6b82",
+    "expected_title_source": "{Shape oscillation and\n  static deformation of drops and bubbles driven by modulated radiation\n  stresses{\\ifmmode---\\else\\textemdash\\fi}Theory}",
+    "expected_title_fragments": [
+      "Shape oscillation and static deformation of drops and bubbles",
+      "Theory"
+    ]
+  },
+  {
+    "issue": 6,
+    "fixture": "issue6_3.bbl",
+    "key": "Marston1980JASAb",
+    "source": {
+      "archive": "cohort_0168_corpus.tar.gz",
+      "path": "2501-04386/v2/acoustic_sorting.bbl",
+      "sha256": "57335cb9e869fc545f0e3837c05bd9d62be8e36283dd7df272b3ba950479f518",
+      "arxiv_id": "2501.04386",
+      "version": 2
+    },
+    "fixture_sha256": "a9272166d989a308c67847e4b919000fbd301137e6d785c047e985bfff9558dd",
+    "extraction": "Giữ nguyên một raw entry; thêm wrapper thebibliography tối thiểu.",
+    "source_fragment_sha256": "4a8e58df81c49fc431fd7d74af6e8a649f39ff9a3eac186b7258816e25ee836a",
+    "expected_title_source": "{Quadrupole resonance of\n  drops driven by modulated acoustic radiation\n  pressure{\\ifmmode---\\else\\textemdash\\fi}Experimental properties}",
+    "expected_title_fragments": [
+      "Quadrupole resonance of drops",
+      "Experimental properties"
+    ]
+  },
+  {
+    "issue": 5,
+    "fixture": "issue5_1.bbl",
+    "key": "Butkevich_2017",
+    "source": {
+      "archive": "cohort_0173_corpus.tar.gz",
+      "path": "2501-04872/v1/titov.bbl",
+      "sha256": "f8f543453b7336050a2d9d3052a935e33546c7771febbc7e5f8e0786a232e54f",
+      "arxiv_id": "2501.04872",
+      "version": 1
+    },
+    "fixture_sha256": "fa7a6f6a0675f8c290d6f107abe87d37888265bb130f3134e94d0d6034e13fd3",
+    "extraction": "Giữ nguyên lệnh setup lỗi và một entry; thêm wrapper tối thiểu.",
+    "setup_source": "\\definecolor{darkblue}{rgb}{0,0,0.597656}",
+    "expected_key": "Butkevich_2017"
+  },
+  {
+    "issue": 5,
+    "fixture": "issue5_2.bbl",
+    "key": "Anninos:2017hhn",
+    "source": {
+      "archive": "cohort_0161_corpus.tar.gz",
+      "path": "2501-03724/v1/main.bbl",
+      "sha256": "359a44754445658683d5a6a17c46707385603c1b09cd6c249a7e65ccfe37add1",
+      "arxiv_id": "2501.03724",
+      "version": 1
+    },
+    "fixture_sha256": "f210bbf1956662396d50db96c58d9a9d556930d6bff4cd35c9f7c83b2ce7ff86",
+    "extraction": "Giữ nguyên lệnh setup lỗi và một entry; thêm wrapper tối thiểu.",
+    "setup_source": "\\setlength{\\itemsep}{0pt\n  plus 0.3ex}",
+    "expected_key": "Anninos:2017hhn"
+  },
+  {
+    "issue": 5,
+    "fixture": "issue5_3.bbl",
+    "key": "AEKS81",
+    "source": {
+      "archive": "cohort_0158_corpus.tar.gz",
+      "path": "2501-03379/v1/lococc.bbl",
+      "sha256": "43ef7148a6a46151a692f3d28b9f58b47d2e7b676b06526af95d15de5117dce9",
+      "arxiv_id": "2501.03379",
+      "version": 1
+    },
+    "fixture_sha256": "3538ae0a54cf0c4b099120dc1cc414e510b704cfed861e073c0a9fbe1ab3cd1c",
+    "extraction": "Giữ nguyên lệnh setup lỗi và một entry; thêm wrapper tối thiểu.",
+    "setup_source": "\\setlength\\itemsep{0pt}",
+    "expected_key": "AEKS81"
+  },
+  {
+    "issue": 1,
+    "fixture": "issue1_1.bbl",
+    "key": "Degen",
+    "source": {
+      "archive": "cohort_0152_corpus.tar.gz",
+      "path": "2501-02784/v1/Multi-parameters_sequential.bbl",
+      "sha256": "648641994111d9fa567af96e295940e000a63b7aa323ca72b53f4b759c47c238",
+      "arxiv_id": "2501.02784",
+      "version": 1
+    },
+    "fixture_sha256": "4e1c259a1c05bbe3d1ef7ac1da830d06660777657022f92172ea3601f3d28ee1",
+    "body_source": {
+      "path": "2501-02784/v1/Multi-parameters_sequential.tex",
+      "sha256": "47da2cc38ea2df562d1dc357af1d2c52facbb62c00676d1a294da375635c7be6",
+      "offset": 32005,
+      "token": "\\widetext"
+    },
+    "body": "\\widetext",
+    "extraction": "Giữ lệnh lỗi trong thân TeX và một entry BBL cùng phiên bản; wrapper article do test dựng.",
+    "newline_normalization": "CRLF → LF; nội dung giữ nguyên"
+  },
+  {
+    "issue": 1,
+    "fixture": "issue1_2.bbl",
+    "key": "ACP",
+    "source": {
+      "archive": "cohort_0154_corpus.tar.gz",
+      "path": "2501-02948/v1/alberti_rectifiable.bbl",
+      "sha256": "3a4a9bf63ea9008a1e092e46b0aa368cb11fd85d4f35a94f2245dc6148941132",
+      "arxiv_id": "2501.02948",
+      "version": 1
+    },
+    "fixture_sha256": "4d56748869b1964f8c7851f7e10e7a7dcaad416bd2eaed30d0256f983dac1b81",
+    "body_source": {
+      "path": "2501-02948/v1/alberti_rectifiable.tex",
+      "sha256": "37ece83ee8b2b8c0433d48cc560303d9ab8712012c06064ca7333030bf77f00e",
+      "offset": 8127,
+      "token": "\\lcnamecref{currents}"
+    },
+    "body": "\\lcnamecref{currents}",
+    "extraction": "Giữ lệnh lỗi trong thân TeX và một entry BBL cùng phiên bản; wrapper article do test dựng."
+  },
+  {
+    "issue": 1,
+    "fixture": "issue1_3.bbl",
+    "key": "2011ApJ...737...38H",
+    "source": {
+      "archive": "cohort_0155_corpus.tar.gz",
+      "path": "2501-03063/v1/stark_etal_2024_final.bbl",
+      "sha256": "3a01cf7c8966e56c4ac43924ea11821b95a5306430ad17c2968a7e33973801d6",
+      "arxiv_id": "2501.03063",
+      "version": 1
+    },
+    "fixture_sha256": "ee9b4cd49cc55812b7de91aeb2388946ff1a2652a43d50be500d6b586b5dc51d",
+    "body_source": {
+      "path": "2501-03063/v1/stark_etal_2024_final.tex",
+      "sha256": "98400147d4112522a9836889b66ed30ef6ab38effe4b134edc46d85db2dfcb63",
+      "offset": 46837,
+      "token": "\\ack"
+    },
+    "body": "\\ack",
+    "extraction": "Giữ lệnh lỗi trong thân TeX và một entry BBL cùng phiên bản; wrapper article do test dựng.",
+    "newline_normalization": "CRLF → LF; nội dung giữ nguyên"
+  },
+  {
+    "issue": 4,
+    "fixture": "issue4_4.bbl",
+    "key": "Rochester:1947mi",
+    "source": {
+      "archive": "cohort_0159_corpus.tar.gz",
+      "path": "2501-03476/v1/MesonPLB.bbl",
+      "sha256": "a8874ee85fc126077be1a76e5df6e489d1d2805bf085a7c72522efef420c917d",
+      "arxiv_id": "2501.03476",
+      "version": 1
+    },
+    "fixture_sha256": "e4de70472ff7e244d1f0b9063e4ceb6dbc90266461ce997470fd720b44783000",
+    "extraction": "Giữ nguyên raw entry chứa pathdoi; thêm wrapper tối thiểu.",
+    "forbidden_commands": [
+      "\\pathdoi"
+    ],
+    "expected_title_fragments": [
+      "Evidence for the Existence of New Unstable Elementary Particles"
+    ]
+  }
+]

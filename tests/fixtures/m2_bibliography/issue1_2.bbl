@@ -1,0 +1,32 @@
+\begin{thebibliography}{1}
+\bibitem{ACP}
+\entry{ACP}{incollection}{}
+      \name{author}{3}{}{         {{hash=0ebec9ef9354dca159f3ad8a30cd825d}{            family={Alberti},
+           familyi={A\bibinitperiod},
+           given={Giovanni},
+           giveni={G\bibinitperiod}}}         {{hash=de21bd7872748de58f216b8816992f0c}{            family={Csörnyei},
+           familyi={C\bibinitperiod},
+           given={Marianna},
+           giveni={M\bibinitperiod}}}         {{hash=7a10482cc3f3b658e8906a8a449a1f4e}{            family={Preiss},
+           familyi={P\bibinitperiod},
+           given={David},
+           giveni={D\bibinitperiod}}}       }
+      \list{publisher}{1}{         {Eur. Math. Soc., Zürich}       }
+      \strng{namehash}{55e3049170ec4b88132f24d3682ec128}
+      \strng{fullhash}{55e3049170ec4b88132f24d3682ec128}
+      \strng{bibnamehash}{55e3049170ec4b88132f24d3682ec128}
+      \strng{authorbibnamehash}{55e3049170ec4b88132f24d3682ec128}
+      \strng{authornamehash}{55e3049170ec4b88132f24d3682ec128}
+      \strng{authorfullhash}{55e3049170ec4b88132f24d3682ec128}
+      \field{labelalpha}{ACP05}
+      \field{sortinit}{A}
+      \field{sortinithash}{2f401846e2029bad6b3ecc16d50031e2}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{European {C}ongress of {M}athematics}
+      \field{title}{Structure of null sets in the plane and applications}
+      \field{year}{2005}
+      \field{pages}{3\bibrangedash 22}
+      \range{pages}{20}
+    \endentry
+\end{thebibliography}
