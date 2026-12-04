@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import copy
 import hashlib
 import io
@@ -189,6 +190,26 @@ class TestUnifiedNotebookContract(unittest.TestCase):
         self.assertIn("config=config", pinned_api)
         subprocess.run(["git", "cat-file", "-e", f"{expected}:src/m1/s2/batch.py"],
                        cwd=self.root, check=True, capture_output=True)
+
+    def test_m1_modules_do_not_import_excluded_m3(self):
+        for path in (self.root / "src").rglob("*.py"):
+            if path.relative_to(self.root / "src").parts[0] in {"m2", "m3"}:
+                continue
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
+                names = []
+                if isinstance(node, ast.Import):
+                    names = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    names = [node.module or ""]
+                    if node.module in {None, "src"}:
+                        names.extend(a.name for a in node.names)
+                elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
+                    func = node.func
+                    if ((isinstance(func, ast.Name) and func.id == "__import__")
+                            or (isinstance(func, ast.Attribute) and func.attr == "import_module")):
+                        names = [node.args[0].value]
+                self.assertFalse(any(isinstance(n, str) and (n in {"m3", "src.m3"}
+                    or n.startswith(("m3.", "src.m3."))) for n in names), str(path))
 
     def test_notebook_selects_batch_m1_and_isolates_experiment_data(self):
         setup = self.code[0]

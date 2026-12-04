@@ -1,0 +1,12 @@
+\begin{thebibliography}{1}
+\bibitem{Marston1980JASAb}
+\BibitemOpen
+  \bibfield  {author} {\bibinfo {author} {\bibfnamefont {P.~L.}\ \bibnamefont
+  {Marston}}\ and\ \bibinfo {author} {\bibfnamefont {R.~E.}\ \bibnamefont
+  {Apfel}},\ }\bibfield  {title} {\bibinfo {title} {{Quadrupole resonance of
+  drops driven by modulated acoustic radiation
+  pressure{\ifmmode---\else\textemdash\fi}Experimental properties}},\ }\href
+  {https://doi.org/10.1121/1.383738} {\bibfield  {journal} {\bibinfo  {journal}
+  {J. Acoust. Soc. Am.}\ }\textbf {\bibinfo {volume} {67}},\ \bibinfo {pages}
+  {27} (\bibinfo {year} {1980})}\BibitemShut {NoStop}
+\end{thebibliography}

@@ -1,0 +1,25 @@
+\begin{thebibliography}{10}
+\providecommand{\bibitemdeclare}[2]{}
+\providecommand{\surnamestart}{}
+\providecommand{\surnameend}{}
+\providecommand{\urlprefix}{Available at }
+\providecommand{\url}[1]{\texttt{#1}}
+\providecommand{\href}[2]{\texttt{#2}}
+\providecommand{\urlalt}[2]{\href{#1}{#2}}
+\providecommand{\doi}[1]{doi:\urlalt{https://doi.org/#1}{#1}}
+\providecommand{\eprint}[1]{arXiv:\urlalt{https://arxiv.org/abs/#1}{#1}}
+\providecommand{\bibinfo}[2]{#2}
+
+\bibitemdeclare{inproceedings}{Axelsen2011WhatDR}
+\bibitem{Axelsen2011WhatDR}
+\bibinfo{author}{Holger~Bock \surnamestart Axelsen\surnameend} \&
+  \bibinfo{author}{Robert \surnamestart Glück\surnameend}
+  (\bibinfo{year}{2011}): \emph{\bibinfo{title}{What Do Reversible Programs
+  Compute?}}
+\newblock In: {\slshape \bibinfo{booktitle}{Foundations of Software Science and
+  Computational Structures (FoSSaCS 2011)}}, {\slshape \bibinfo{series}{Lecture
+  Notes in Computer Science}} \bibinfo{volume}{6604},
+  \bibinfo{publisher}{Springer}, pp. \bibinfo{pages}{42--56},
+  \doi{10.1007/978-3-642-19805-2\_4}.
+
+\end{thebibliography}

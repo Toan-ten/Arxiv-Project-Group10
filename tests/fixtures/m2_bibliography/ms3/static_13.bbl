@@ -1,0 +1,40 @@
+\hyphenation{Post-Script Sprin-ger}
+\begin{thebibliography}{84}
+\expandafter\ifx\csname natexlab\endcsname\relax\def\natexlab#1{#1}\fi
+
+\bibitem[{{Abdo} {et~al.}(2009){Abdo}, {Ackermann}, {Ajello}, {Atwood},
+  {Axelsson}, {Baldini}, {Ballet}, {Band}, {Barbiellini}, {Bastieri},
+  {Battelino}, {Baughman}, {Bechtol}, {Bellazzini}, {Berenji}, {Bignami},
+  {Blandford}, {Bloom}, {Bonamente}, {Borgland}, {Bouvier}, {Bregeon}, {Brez},
+  {Brigida}, {Bruel}, {Burnett}, {Caliandro}, {Cameron}, {Caraveo},
+  {Casandjian}, {Cavazzuti}, {Cecchi}, {Charles}, {Chekhtman}, {Cheung},
+  {Chiang}, {Ciprini}, {Claus}, {Cohen-Tanugi}, {Cominsky}, {Conrad}, {Corbet},
+  {Costamante}, {Cutini}, {Davis}, {Dermer}, {de Angelis}, {de Luca}, {de
+  Palma}, {Digel}, {Dormody}, {do Couto e Silva}, {Drell}, {Dubois}, {Dumora},
+  {Farnier}, {Favuzzi}, {Fegan}, {Ferrara}, {Focke}, {Frailis}, {Fukazawa},
+  {Funk}, {Fusco}, {Gargano}, {Gasparrini}, {Gehrels}, {Germani}, {Giebels},
+  {Giglietto}, {Giommi}, {Giordano}, {Glanzman}, {Godfrey}, {Grenier},
+  {Grondin}, {Grove}, {Guillemot}, {Guiriec}, {Hanabata}, {Harding}, {Hartman},
+  {Hayashida}, {Hays}, {Healey}, {Horan}, {Hughes}, {J{\'o}hannesson},
+  {Johnson}, {Johnson}, {Johnson}, {Johnson}, {Kamae}, {Katagiri}, {Kataoka},
+  {Kawai}, {Kerr}, {Kn{\"o}dlseder}, {Kocevski}, {Kocian}, {Komin}, {Kuehn},
+  {Kuss}, {Lande}, {Latronico}, {Lee}, {Lemoine-Goumard}, {Longo}, {Loparco},
+  {Lott}, {Lovellette}, {Lubrano}, {Madejski}, {Makeev}, {Marelli},
+  {Mazziotta}, {McConville}, {McEnery}, {McGlynn}, {Meurer}, {Michelson},
+  {Mitthumsiri}, {Mizuno}, {Moiseev}, {Monte}, {Monzani}, {Moretti},
+  {Morselli}, {Moskalenko}, {Murgia}, {Nakamori}, {Nolan}, {Norris}, {Nuss},
+  {Ohno}, {Ohsugi}, {Omodei}, {Orlando}, {Ormes}, {Ozaki}, {Paneque},
+  {Panetta}, {Parent}, {Pelassa}, {Pepe}, {Pesce-Rollins}, {Piron}, {Porter},
+  {Poupard}, {Rain{\`o}}, {Rando}, {Ray}, {Razzano}, {Rea}, {Reimer}, {Reimer},
+  {Reposeur}, {Ritz}, {Rochester}, {Rodriguez}, {Romani}, {Roth}, {Ryde},
+  {Sadrozinski}, {Sanchez}, {Sander}, {Saz Parkinson}, {Scargle}, {Schalk},
+  {Sellerholm}, {Sgr{\`o}}, {Shaw}, {Shrader}, {Sierpowska-Bartosik},
+  {Siskind}, {Smith}, {Smith}, {Spandre}, {Spinelli}, {Starck}, {Stephens},
+  {Strickman}, {Strong}, {Suson}, {Tajima}, {Takahashi}, {Takahashi}, {Tanaka},
+  {Thayer}, {Thayer}, {Thompson}, {Tibaldo}, {Tibolla}, {Torres}, {Tosti},
+  {Tramacere}, {Uchiyama}, {Usher}, {Van Etten}, {Vilchez}, {Vitale}, {Waite},
+  {Wallace}, {Wang}, {Watters}, {Winer}, {Wood}, {Ylinen}, {Ziegler}, \&
+  {Fermi/LAT Collaboration}}]{2009ApJS..183...46A}
+{Abdo}, A.~A., {Ackermann}, M., {Ajello}, M., {et~al.} 2009, \apjs, 183, 46
+
+\end{thebibliography}

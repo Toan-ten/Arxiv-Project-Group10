@@ -1,0 +1,7 @@
+\setlength\itemsep{0pt}
+\begin{thebibliography}{1}
+\bibitem{AEKS81}
+M.~Ajtai, P.~Erd{\H o}s, J.~Koml{\'o}s and E.~Szemer{\'e}di, On {{Tur{\'a}n}}'s
+  theorem for sparse graphs, \emph{Combinatorica} {\bfseries 1} (1981),
+  313--317.
+\end{thebibliography}

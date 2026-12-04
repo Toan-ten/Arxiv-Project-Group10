@@ -9,11 +9,11 @@ import unittest
 import pytest
 from unittest.mock import patch
 
-from src.m2.bibliography import parse_bibitems, parse_bibtex, unify
+from src.m2.bbl_thebibliography import parse_bibitems
+from src.m2.bibliography import parse_bibtex, unify
 from src.m2.latex import Gatherer, ParseError, normalize, sentences, strip_comments
 from src.m2.parser import parse_versions
 from src.m2.runner import run, validate_tables, TABLE_COLUMNS
-from scripts.run_m2 import main
 
 
 AID = "2508.07872"
@@ -58,6 +58,17 @@ class M2Tests(unittest.TestCase):
     def parse(self, files, aid=AID):
         directory = self.paper({1: files}, aid=aid)
         return parse_versions(aid, [(1, directory / "v1")])
+
+    def assert_bibliography_only(self, result):
+        record = result["versions"][0]
+        self.assertEqual(record["status"], "bibliography_only", record)
+        self.assertTrue(record["error"])
+        self.assertEqual(record["body_parse_error"]["error"], record["error"])
+        self.assertEqual(result["elements"], [])
+        self.assertEqual(result["hierarchy"], [])
+        self.assertEqual([r["citation_key"] for r in result["bibtex"]], ["k"])
+        self.assertEqual(record["citation_aliases"], {"k": "k"})
+        self.assertTrue(record["bibliography_sources"])
 
     def test_realistic_two_versions_union_and_shared_sentence(self):
         p = self.paper({
@@ -1040,7 +1051,7 @@ class M2Tests(unittest.TestCase):
         self.assertEqual(result["versions"][0]["status"],"parse_error")
 
     def test_batch10_g3_jhep_bbl_wrapper_preserves_keys_raw_and_citations(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for prefix,suffix in ((r"\begingroup\raggedright",r"\endgroup"),(r"\providecommand{\href}[2]{#2}\begingroup\raggedright",r"\endgroup"),(r"\begingroup\raggedright",r"\endgroup\endinput")):
             with self.subTest(prefix=prefix,suffix=suffix):
                 bbl=prefix+r"\begin{thebibliography}{2}\bibitem{a}Alice.\newblock Real title.\newblock 2021.\bibitem{b}Bob.\newblock Other title.\end{thebibliography}"+suffix
@@ -1052,19 +1063,19 @@ class M2Tests(unittest.TestCase):
                     self.assertEqual(len(result["bibtex"]),2);validate_tables(result)
 
     def test_batch10_g3_unbalanced_layout_group_is_an_error(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for before,after in ((r"\begingroup\raggedright",""),("",r"\endgroup"),(r"\begingroup\raggedright",r"\endgroup Important text.")):
             with self.subTest(before=before,after=after),self.assertRaises(ParseError):
                 parse_bbl(before+r"\begin{thebibliography}{1}\bibitem{k}Evidence.\end{thebibliography}"+after)
 
     def test_batch10_g3_arbitrary_setup_or_structural_group_content_is_not_dropped(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for setup in (r"\begingroup\unknown",r"\begingroup\raggedright\input{other}",r"\begingroup\raggedright\renewcommand{\bibitem}[1]{}"):
             with self.subTest(setup=setup),self.assertRaises(ParseError):
                 parse_bbl(setup+r"\begin{thebibliography}{1}\bibitem{k}Evidence.\end{thebibliography}\endgroup")
 
     def test_batch10_g4_exact_identity_url_and_href_setup_keep_all_items(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         guards=[r"\expandafter\ifx\csname bibnamefont\endcsname\relax\def\bibnamefont#1{#1}\fi",
                 r"\expandafter\ifx\csname url\endcsname\relax\def\url#1{\texttt{#1}}\fi",
                 r"\expandafter\ifx\csname href\endcsname\relax\def\href#1#2{#2}\def\path#1{#1}\fi"]
@@ -1075,7 +1086,7 @@ class M2Tests(unittest.TestCase):
                 self.assertIn("a%20b",entries[0]["raw"])
 
     def test_batch10_g4_guard_cannot_hide_structural_changes_or_other_definitions(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for guard in (r"\expandafter\ifx\csname bibnamefont\endcsname\relax\def\bibitem#1{#1}\fi",r"\expandafter\ifx\csname url\endcsname\relax\def\url#1{\input{hidden}}\fi",r"\expandafter\ifx\csname href\endcsname\relax\bibitem{hidden}Hidden.\fi"):
             with self.subTest(guard=guard),self.assertRaises(ParseError):
                 parse_bbl(r"\begin{thebibliography}{1}"+guard+r"\bibitem{k}Kept.\end{thebibliography}")
@@ -1147,20 +1158,20 @@ class M2Tests(unittest.TestCase):
         self.assertIn(r"an\-ti",next(n["content"] for n in result["elements"] if n["kind"]=="verbatim"))
 
     def test_batch10_g8_exact_acm_bmc_metadata_defaults_do_not_change_item_count(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for guard in (r"\ifx\showDOI\undefined\def\showDOI#1{#1}\fi",r"\ifx\bvolume\undefined\def\bvolume#1{\textbf{#1}}\fi",r"\ifx\doiurl\undefined\def\doiurl#1{\url{https://doi.org/#1}}\fi"):
             with self.subTest(guard=guard):
                 entries=parse_bbl(r"\begin{thebibliography}{2}"+guard+r"\bibitem{k}Alice.\newblock Actual title.\bibitem{z}Bob.\newblock Other title.\end{thebibliography}")
                 self.assertEqual([e["key"] for e in entries],["k","z"]);self.assertEqual(entries[0]["title"],"Actual title")
 
     def test_batch10_g8_ifx_with_items_unknown_branch_or_changed_target_is_rejected(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for guard in (r"\ifx\showDOI\undefined\def\bibitem#1{#1}\fi",r"\ifx\showDOI\undefined\def\showDOI#1{\input{missing}}\fi",r"\ifx\showDOI\undefined\def\showDOI#1{#1}\else\bibitem{hidden}Hidden.\fi",r"\ifx\unknown\undefined\def\unknown#1{#1}\fi"):
             with self.subTest(guard=guard),self.assertRaises(ParseError):
                 parse_bbl(r"\begin{thebibliography}{1}"+guard+r"\bibitem{k}Evidence.\end{thebibliography}")
 
     def test_batch10_g8_style_macro_content_is_retained_raw_without_invented_fields(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         entries=parse_bbl(r"\begin{thebibliography}{1}\ifx\batitle\undefined\def\batitle#1{#1}\fi\bibitem{k}\batitle{Opaque title} \byear{2020}.\end{thebibliography}")
         self.assertIn(r"\batitle{Opaque title}",entries[0]["raw"]);self.assertIsNone(entries[0]["title"])
 
@@ -1488,36 +1499,37 @@ class M2Tests(unittest.TestCase):
         self.assertIn("Unsupported environment: credits",
                       rejected["versions"][0]["error"] or "")
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-        reason="Source acronym forms are not integrated: active-definition validation and first-use/reset/scope semantics are unimplemented.")
     def test_acro_declarations_expand_forms(self):
         source = (r"\documentclass{article}\usepackage{acro}"
                   r"\DeclareAcronym{ny}{short=NY, long=New York, short-plural=s, long-plural=s}"
                   r"\begin{document}"
                   r"\ac{ny} and \acs{ny} and \acl{ny}. "
-                  r"\acp{ny}.\end{document}")
+                  r"\acp{ny}. \acreset{ny}\acp{ny}.\end{document}")
         result = self.parse({"main.tex": source})
         self.assertEqual(result["versions"][0]["status"], "success", result["versions"])
         content = " ".join(n["content"] for n in result["elements"])
         self.assertIn("New York (NY)", content)
         self.assertIn("New Yorks (NYs)", content)
+        self.assertEqual([n["content"] for n in result["elements"] if n["kind"] == "sentence"],
+                         ["New York (NY) and NY and New York.", "NYs.", "New Yorks (NYs)."])
         self.assertIn("NY", content)
         self.assertIn("New York", content)
 
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-        reason="Glossary expansion is not integrated: first-use/reset/scope semantics and active declaration validation are unimplemented.")
     def test_glossaries_acronyms_expand_forms(self):
         source = (r"\documentclass{article}\usepackage{glossaries}"
                   r"\newacronym[longplural={machine learning models}, shortplural={MLs}]"
                   r"{mlm}{ML}{machine learning model}"
                   r"\begin{document}\gls{mlm} and \acrshort{mlm} and \acrlong{mlm}. "
-                  r"\glspl{mlm}.\end{document}")
+                  r"\glspl{mlm}. \glsreset{mlm}\glspl{mlm}.\end{document}")
         result = self.parse({"main.tex": source})
         self.assertEqual(result["versions"][0]["status"], "success", result["versions"])
         content = " ".join(n["content"] for n in result["elements"])
         self.assertIn("machine learning model (ML)", content)
         self.assertIn("machine learning models (MLs)", content)
+        self.assertEqual([n["content"] for n in result["elements"] if n["kind"] == "sentence"],
+                         ["machine learning model (ML) and ML and machine learning model.", "MLs.",
+                          "machine learning models (MLs)."])
         self.assertIn("ML", content)
         self.assertIn("machine learning model", content)
 
@@ -1570,21 +1582,21 @@ class M2Tests(unittest.TestCase):
                     record = result["versions"][0]
                     self.assertEqual(record["status"], "parse_error", record)
                     self.assertEqual(record["error"],
-                                     "Unsupported prose command: " + invocation.split("{", 1)[0])
+                                     "Unresolved acronym definition: " + package + ":ny")
                     self.assertEqual(result["elements"], [])
                     self.assertEqual(result["hierarchy"], [])
 
     def test_merge_unresolved_acronym_version_does_not_corrupt_valid_sibling_version(self):
         bad = (r"\documentclass{article}\usepackage{acro}"
                r"\DeclareAcronym{ny}{short=NY,long=New York}"
-               r"\begin{document}Before \ac{ny}. Then \ac{ny}."
+               r"\begin{document}Before \ac{undefined}. Then \ac{ny}."
                r"\acreset{ny}\ac{ny}.\end{document}")
         good = tex(r"\section{Intro}Verified sibling \cite{k}.\bibliography{refs}")
         p = self.paper({1: {"main.tex": bad},
                         2: {"main.tex": good, "refs.bib": "@article{k,title={Evidence}}"}})
         result = parse_versions(AID, [(1, p / "v1"), (2, p / "v2")])
         self.assertEqual([v["status"] for v in result["versions"]], ["parse_error", "success"])
-        self.assertEqual(result["versions"][0]["error"], r"Unsupported prose command: \ac")
+        self.assertEqual(result["versions"][0]["error"], "Unresolved acronym definition: acro:undefined")
         self.assertEqual({e["version"] for e in result["hierarchy"]}, {2})
         content = " ".join(n["content"] for n in result["elements"])
         self.assertIn(r"Verified sibling \cite{k}.", content)
@@ -2172,13 +2184,6 @@ class M2Tests(unittest.TestCase):
         result = self.parse({"main.tex": r"\documentclass{article}\newcommand{\loop}{\loop}\begin{document}\loop\end{document}"})
         self.assertIn("limit", result["versions"][0]["error"])
 
-    def test_explicit_selection_and_duplicate_rejection(self):
-        self.paper({1: {"main.tex": tex("One.")}, 2: {"main.tex": tex("Two.")}})
-        selected = [{"arxiv_id": AID, "version": "v2"}]
-        result = run(self.corpus, self.root / "out", selected_versions=selected)
-        self.assertEqual(result["versions"], 1)
-        with self.assertRaises(ParseError):
-            run(self.corpus, self.root / "out", selected_versions=selected + selected)
 
     def test_conditional_compilation_not_silently_followed(self):
         result = self.parse({"main.tex": r"\documentclass{article}\ifdefined\foo\input{wrong}\fi\begin{document}Body.\end{document}"})
@@ -2240,7 +2245,12 @@ class M2Tests(unittest.TestCase):
         self.assertEqual(r["versions"][0]["status"], "success")
         self.assertEqual(r["bibtex"][0]["citation_key"], "x")
         self.assertEqual(r["bibtex"][0]["title"], "Reference title")
-        self.assertEqual(r["bibtex"][0]["authors"], ["Alice"])
+        self.assertIsNone(r["bibtex"][0]["authors"])
+        from src.m2.bbl_thebibliography import parse_bbl
+        proof = parse_bbl(r"\begin{thebibliography}{1}\bibitem{x}Alice"
+                          r"\newblock Reference title\end{thebibliography}", enriched=True)[0]["field_evidence"]["authors"]
+        self.assertEqual(proof["rejected_value"], ["Alice"])
+        self.assertEqual(proof["suppressed"], "holdout_precision_below_0.95")
         self.assertEqual(r["bibtex"][0]["year"], 2021)
         self.assertTrue(any(r"\cite{x}" in n["content"] for n in r["elements"]))
         self.assertTrue(any(n["content"] == "After." for n in r["elements"]))
@@ -2406,7 +2416,7 @@ class M2Tests(unittest.TestCase):
         self.assertIn("Unbalanced .bbl", r["versions"][0]["error"])
 
     def test_bbl_diagnostics_do_not_mask_source_open_failure(self):
-        with patch("src.m2.parser.Gatherer", side_effect=OSError("source cannot be opened")):
+        with patch("src.m2.bbl_group_a.Gatherer", side_effect=OSError("source cannot be opened")):
             r = parse_versions(AID, [(1, self.root)])
         self.assertEqual(r["versions"][0]["status"], "parse_error")
         self.assertEqual(r["versions"][0]["error"], "source cannot be opened")
@@ -2454,12 +2464,6 @@ class M2Tests(unittest.TestCase):
             table = pq.read_table(path / "data" / name / "part-00000.parquet")
             self.assertEqual(table.column_names, list(TABLE_COLUMNS[name]))
 
-    def test_debug_selection_and_cli(self):
-        self.paper({1: {"main.tex": tex("One.")}, 2: {"main.tex": tex("Two.")}})
-        r = run(self.corpus, self.root / "output", paper=AID, version="v2")
-        self.assertEqual(r["versions"], 1)
-        self.assertEqual(r["statuses"], {"success": 1})
-        self.assertEqual(main(["--corpus", str(self.corpus), "--output", str(self.root / "out2"), "--paper", AID, "--version", "v2"]), 0)
 
     def test_corrupt_output_checkpoint_is_not_overwritten(self):
         self.paper({1: {"main.tex": tex("One.")}})
@@ -2471,13 +2475,11 @@ class M2Tests(unittest.TestCase):
             run(self.corpus, self.root / "output")
         self.assertEqual(p.read_bytes(), before)
 
-    def test_reject_input_output_overlap_and_invalid_selection(self):
+    def test_reject_input_output_overlap(self):
         self.paper({1: {"main.tex": tex("One.")}})
         for output in (self.corpus / "output", self.root):
             with self.assertRaises(ParseError):
                 run(self.corpus, output)
-        with self.assertRaises(ParseError):
-            run(self.corpus, self.root / "out", version="../v1")
 
     def test_dangling_hierarchy_is_rejected(self):
         tables = dict(elements=[], hierarchy=[dict(arxiv_id=AID, version=1, element_id="x", parent_id="y")], bibtex=[])
@@ -3391,7 +3393,7 @@ class M2Tests(unittest.TestCase):
 
 
     def test_125_biblatex_structured_fields_names_and_verbatim_url(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         data=r"\refsection{0}\datalist[entry]{none}\entry{k}{article}{}{}\name{author}{1}{}{{{hash=x}{family={Doe},given={Jane\bibnamedelima Q.}}}}\field{title}{Exact {Title}}\field{year}{2025}\field{journaltitle}{Journal}"+"\n"+r"\verb{url}"+"\n"+r"\verb https://example.org/a%20b"+"\n"+r"\endverb\endentry\enddatalist\endrefsection\endinput"
         e=parse_bbl(data)[0];self.assertEqual(e["key"],"k");self.assertEqual(e["authors"],["Jane Q. Doe"]);self.assertEqual(e["title"],"Exact Title");self.assertEqual(e["year"],2025);self.assertEqual(e["journal"],"Journal");self.assertEqual(e["url"],"https://example.org/a%20b")
 
@@ -3402,7 +3404,7 @@ class M2Tests(unittest.TestCase):
         c=" ".join(n["content"] for n in r["elements"]);self.assertIn(r"Body \cite{k}.",c);self.assertIn("After.",c);self.assertNotIn("Source reference title",c)
 
     def test_125_biblatex_unknown_structure_duplicates_and_scopes_stay_blocked(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         template=r"\refsection{0}\datalist[entry]{none}%s\enddatalist\endrefsection\endinput"
         for raw in [r"\entry{k}{article}{}{}\unknown{Value}\endentry",r"\entry{k}{article}{}{}\field{title}{One}\field{title}{Two}\endentry",r"\entry{k}{article}{}{}\field{title}{One}\endentry"*2]:
             with self.subTest(raw=raw),self.assertRaises(ParseError):parse_bbl(template%raw)
@@ -3454,7 +3456,7 @@ class M2Tests(unittest.TestCase):
                 p=Path(td);p.joinpath("main.tex").write_text(tex(body),encoding="utf-8");self.assertEqual(parse_versions(AID,[(1,p)])["versions"][0]["status"],"parse_error")
 
     def test_125_biblatex_missing_name_count_and_malformed_verb_do_not_pass(self):
-        from src.m2.bibliography import parse_bbl
+        from src.m2.bbl_thebibliography import parse_bbl
         for body in [r"\name{author}{2}{}{{{hash=x}{family={Doe}}}}",r"\verb{url}\verb broken\endverb"]:
             with self.subTest(body=body),self.assertRaises(ParseError):parse_bbl(r"\refsection{0}\datalist[entry]{none}\entry{k}{article}{}{}"+body+r"\endentry\enddatalist\endrefsection")
 
@@ -3701,8 +3703,12 @@ class M2Tests(unittest.TestCase):
     def test_batch01_ac_without_first_use_semantics_remains_explicit_error(self):
         r = self._batch01_parse(r"\ac{TM} After.",
             preamble=r"\usepackage{acronym}\begin{acronym}\acro{TM}{Tsetlin Machine}\end{acronym}")
-        self.assertEqual(r["versions"][0]["status"],"parse_error")
-        self.assertEqual(r["versions"][0]["error"],r"Unsupported prose command: \ac")
+        # Historical test name retained: B2 now has provider-specific first-use
+        # semantics for a literal definition. Undefined/ambiguous forms stay guarded.
+        self.assertEqual(r["versions"][0]["status"], "success", r["versions"])
+        content = " ".join(node["content"] or "" for node in r["elements"])
+        self.assertIn("Tsetlin Machine (TM) After.", content)
+        self.assertNotIn(r"\ac{TM}", content)
 
     def test_batch01_new_commands_keep_versioned_hierarchy_and_shared_content(self):
         source = r"\documentclass{revtex4-2}\begin{document}\baselineskip=12pt\pagenumbering{arabic}\section{Intro}Shared.\twocolumngrid\[a=b\]After.\end{document}"
@@ -3916,9 +3922,10 @@ class M2Tests(unittest.TestCase):
             ("gls",r"\usepackage{glossaries}\newacronym{TM}{TM}{Tsetlin Machine}")]:
             with self.subTest(command=command):
                 r=self._batch01_parse("\\"+command+"{TM} After.",preamble=preamble)
-                self.assertEqual(r["versions"][0]["status"],"parse_error")
-                self.assertIn("Unsupported prose command",r["versions"][0]["error"])
-                self.assertEqual(r["elements"],[])
+                self.assertEqual(r["versions"][0]["status"],"success",r["versions"])
+                content=" ".join(n["content"] for n in r["elements"])
+                self.assertIn("Tsetlin Machine (TM) After.",content)
+                self.assertNotIn("\\"+command+"{TM}",content)
 
     def test_batch02_b_roman_literal_int_lowercase_and_existing_uppercase(self):
         for number,expected in [(1,"i"),(4,"iv"),(9,"ix"),(49,"xlix"),(3999,"mmmcmxcix"),(0,""),(-1,"")]:
@@ -4924,7 +4931,7 @@ class M2Tests(unittest.TestCase):
         r=self._batch01_parse(body,document_class="aastex631")
         self.assertEqual(r["versions"][0]["status"],"success",r["versions"])
         self.assertIn(r"Keep $x$ \cite{k}."," ".join(n["content"] for n in r["elements"]))
-        self.assertEqual(self._batch01_parse(body)["versions"][0]["status"],"parse_error")
+        self.assert_bibliography_only(self._batch01_parse(body))
 
     def test_batch06_aastex_dataset_accepts_url_and_doi_keeps_label(self):
         for target in ("https://doi.org/10.17909/example","10.17909/example"):
@@ -5012,7 +5019,7 @@ class M2Tests(unittest.TestCase):
         self.assertEqual(r["versions"][0]["status"],"success",r["versions"])
         text=" ".join(n["content"] for n in r["elements"]);self.assertIn("Evidence",text);self.assertIn(r"\cite{k}",text)
         self.assertTrue(any(n["kind"]=="block_formula" and "x=y" in n["content"] for n in r["elements"]))
-        self.assertEqual(self._batch01_parse(body)["versions"][0]["status"],"parse_error")
+        self.assert_bibliography_only(self._batch01_parse(body))
 
     def test_batch06_layout_increments_and_page_enlargement_are_bounded(self):
         r=self._batch01_parse(r"\addtolength{\textheight}{-12cm}\addtolength{\topmargin}{.03in}"
@@ -5492,7 +5499,7 @@ class M2Tests(unittest.TestCase):
         self.assertEqual(r["versions"][0]["status"],"success",r["versions"])
         for x in ("Before.","After.",r"\cite{k}","x=y"):self.assertIn(x,self._batch07_content(r))
         for pre in ("",r"\usepackage{framed}\renewcommand{\FrameCommand}[1]{Lost #1}"):
-            self.assertEqual(self._batch01_parse(body,preamble=pre,files={"r.bib":"@article{k,title={Evidence}}"})["versions"][0]["status"],"parse_error")
+            self.assert_bibliography_only(self._batch01_parse(body,preamble=pre,files={"r.bib":"@article{k,title={Evidence}}"}))
 
     def test_exhaustive_compact_lists_keep_all_items_and_reject_options(self):
         for env in ("compactitem","compactenum"):
@@ -5509,7 +5516,7 @@ class M2Tests(unittest.TestCase):
         self.assertEqual(r["versions"][0]["status"],"success",r["versions"])
         text=self._batch07_content(r)
         for token in (r"{.9\textwidth}{lX}",r"$x$ \cite{k}",r"B & C","After."):self.assertIn(token,text)
-        self.assertEqual(self._batch01_parse(body,files={"r.bib":"@article{k,title={Evidence}}"})["versions"][0]["status"],"parse_error")
+        self.assert_bibliography_only(self._batch01_parse(body,files={"r.bib":"@article{k,title={Evidence}}"}))
 
     def test_exhaustive_ieeeeqnarray_keeps_formula_and_provider_guard(self):
         body=r"\begin{IEEEeqnarray}{rCl}a&=&b+c\\d&=&e\label{eq:a}\end{IEEEeqnarray}After."
@@ -5585,14 +5592,14 @@ class M2Tests(unittest.TestCase):
         heading=next(n["element_id"] for n in r["elements"] if n["kind"]=="heading" and n["content"]=="Inside")
         after=next(n["element_id"] for n in r["elements"] if n["content"]=="After.")
         self.assertTrue(any(e["element_id"]==after and e["parent_id"]==heading for e in r["hierarchy"]))
-        self.assertEqual(self._batch01_parse(body.replace("{2cm}",r"{\dynamic}"),preamble=r"\usepackage{changepage}",files={"r.bib":"@article{k,title={Evidence}}"})["versions"][0]["status"],"parse_error")
+        self.assert_bibliography_only(self._batch01_parse(body.replace("{2cm}",r"{\dynamic}"),preamble=r"\usepackage{changepage}",files={"r.bib":"@article{k,title={Evidence}}"}))
 
     def test_exhaustive_displayquote_preserves_quote_and_citation(self):
         body=r"\begin{displayquote}Scientific quotation \cite{k}.\end{displayquote}After.\bibliography{r}"
         r=self._batch01_parse(body,preamble=r"\usepackage{csquotes}",files={"r.bib":"@article{k,title={Evidence}}"})
         self.assertEqual(r["versions"][0]["status"],"success",r["versions"])
         self.assertIn("Scientific quotation",self._batch07_content(r));self.assertIn(r"\cite{k}",self._batch07_content(r))
-        self.assertEqual(self._batch01_parse(body.replace("{displayquote}","{displayquote}[citation]",1),preamble=r"\usepackage{csquotes}",files={"r.bib":"@article{k,title={Evidence}}"})["versions"][0]["status"],"parse_error")
+        self.assert_bibliography_only(self._batch01_parse(body.replace("{displayquote}","{displayquote}[citation]",1),preamble=r"\usepackage{csquotes}",files={"r.bib":"@article{k,title={Evidence}}"}))
 
 
     def test_exhaustive_algorithm_preamble_bindings_keep_input_and_program_bodies(self):
@@ -5779,8 +5786,16 @@ class M2Tests(unittest.TestCase):
                           2:{'main.tex':tex(r'Valid \cite{'+key+r'}.\bibliography{refs}'),
                               'refs.bib':'@article{'+key+',title={Other version evidence}}'}},aid=f'2508.0{index+1:04d}')
             result=parse_versions(f'2508.0{index+1:04d}',[(1,d/'v1'),(2,d/'v2')])
-            self.assertEqual([v['status'] for v in result['versions']], ['parse_error','success'])
-            self.assertIn('after expansion', result['versions'][0]['error'])
+            if key == 'Missing':
+                self.assertEqual([v['status'] for v in result['versions']], ['parse_error','success'])
+                self.assertIn('after expansion', result['versions'][0]['error'])
+                continue
+            # BibTeX cổ điển tra khóa .bib không phân biệt hoa thường (cảnh báo case
+            # mismatch): v1 dùng ExactKey của chính v1, không mượn exactkey của v2.
+            self.assertEqual([v['status'] for v in result['versions']], ['success','success'])
+            self.assertEqual(result['versions'][0]['source_citation_aliases'], {'exactkey': 'ExactKey'})
+            self.assertEqual(sorted((b['citation_key'], b['title']) for b in result['bibtex']),
+                             [('ExactKey', 'Evidence'), ('exactkey', 'Other version evidence')])
 
     def test_cont03_late_citation_conflicting_duplicate_is_still_rejected(self):
         result=self.parse({'main.tex':r'\documentclass{article}\newcommand{\late}{\cite{key}}\begin{document}\late\bibliography{refs}\end{document}',

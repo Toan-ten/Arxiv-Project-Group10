@@ -1,0 +1,9 @@
+\newif\ifabfull\abfulltrue
+\begin{thebibliography}{10}
+
+\bibitem{einstein1905erzeugung}
+Albert Einstein.
+\newblock {\"U}ber einen die erzeugung und verwandlung des lichtes betreffenden
+  heuristischen gesichtspunkt, 1905.
+
+\end{thebibliography}
