@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-04). Rule 1 applies in tolerant mode only (ADR-003 switch); strict
+Accepted (2026-12-04). Rule 1 applies in tolerant mode only (the pipeline runs tolerant); strict
 behavior is unchanged. Rule 2 changes the release quality policy
 (`b2-bibliography-semantic-quarantine-v3`). The parser fingerprint changes, so every
 member reruns M2.
@@ -63,5 +63,5 @@ version order; the quarantine only refused to call that value certified.
 - The earliest-version value may be the older, not the corrected, value. All values
   remain in `quality.json` for review; the choice is a documented rule, not an
   adjudication of which value is true.
-- Tests: `tests/test_m2_adr006_unresolved_and_conflicts.py`; release, workflow and
+- Tests: `tests/test_m2_adr006_unresolved_and_conflicts.py`; release and
   no-TeX tests updated to the new policy.
