@@ -93,19 +93,23 @@ def test_arxiv_policy_preserves_stop_and_resume_boundaries(
         )
     factory.assert_called_once()
     s2.assert_not_called()
+    # time.sleep is the process-wide function: subprocess.Popen.wait(timeout=...)
+    # also polls it with 0.001 s steps (e.g. the git runtime probe). Only the
+    # cooldown sleep belongs to the policy under test.
+    cooldown_sleeps = [c.args for c in sleep.call_args_list if c.args and c.args[0] >= 1]
     assert len(calls) == expected_calls
     assert result["m1_complete"] is False
     assert not list((drive / ".locks").glob("phase_writer_*.lock"))
     if expected_calls == 2:
         assert result["stopped"] is False
         assert result["auto_resume_429"]["resume_attempts"] == 1
-        assert sleep.call_args.args == (450.0,)
+        assert cooldown_sleeps == [(450.0,)]
         events = result["cohorts"][str(selection["cohorts"][0])]["auto_resume_429"]["events"]
         assert events[0]["outcome"] == "resumed"
     else:
         assert result["stopped"] is True
         assert result["stop_reason"] == reason
-        sleep.assert_not_called()
+        assert cooldown_sleeps == []
         if deferred:
             events = result["cohorts"][str(selection["cohorts"][0])]["auto_resume_429"]["events"]
             assert events[-1]["deferred_reason"] == deferred

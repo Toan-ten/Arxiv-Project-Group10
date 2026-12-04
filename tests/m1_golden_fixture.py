@@ -279,4 +279,7 @@ def run():
 
 
 if __name__ == '__main__':
+    # Tar members carry file permission bits. The golden was recorded with umask 002;
+    # CI runners use 022, which changes every archive checksum. Pin it here.
+    os.umask(0o002)
     Path(sys.argv[1]).write_text(json.dumps(run(), ensure_ascii=False, sort_keys=True, indent=2) + '\n')
