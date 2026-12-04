@@ -146,7 +146,7 @@ def test_effective_sampler_and_metadata_branch_are_not_marked_unused():
 def test_source_scan_hashes_match_current_inventory_sources():
     text = (OPERATIONS / "m1_parameters.md").read_text(encoding="utf-8")
     hashes = dict(re.findall(r"\| `([^`]+)` \| `([a-f0-9]{64})` \|", text))
-    expected = {str(path.relative_to(ROOT)) for path in (ROOT / "src").rglob("*.py")}
+    expected = {path.relative_to(ROOT).as_posix() for path in (ROOT / "src").rglob("*.py")}
     expected.add("notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb")
     assert set(hashes) == expected
     for path, digest in hashes.items():
