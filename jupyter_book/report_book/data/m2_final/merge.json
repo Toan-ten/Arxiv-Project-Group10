@@ -1,0 +1,43 @@
+{
+  "verified": true,
+  "dataset_ready": false,
+  "created_utc": "2026-12-04T15:40:12.377021+00:00",
+  "tables": {
+    "bibtex": 869318,
+    "elements": 8925857,
+    "hierarchy": 12776891
+  },
+  "version_rows": 32257,
+  "verification_scope": "source marker and metadata, schema, row counts, CSV/JSON counts, copied byte-for-byte SHA-256",
+  "warning": "Group export validation only. Cohort-ZIP SHA verification inherited from member merge/finalize, not independently rerun.",
+  "cohort_ranges": [
+    {
+      "name": "Khoi",
+      "start": 1,
+      "end": 50
+    },
+    {
+      "name": "Dat",
+      "start": 51,
+      "end": 100
+    },
+    {
+      "name": "Toan",
+      "start": 101,
+      "end": 150
+    },
+    {
+      "name": "TuanAnh",
+      "start": 151,
+      "end": 200
+    }
+  ],
+  "consolidated_parquet_bytes": 1033706871,
+  "parquet_profiles": {
+    "elements": {
+      "rows": 8925857,
+      "row_groups": 20000,
+      "full_sha256_verified": true
+    }
+  }
+}

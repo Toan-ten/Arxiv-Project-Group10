@@ -210,11 +210,12 @@ def test_retryable_timeout_never_creates_completion_and_can_resume(environment,m
 
 def test_m3_consumes_only_the_verified_b2_native_tables(environment):
     import pyarrow.parquet as pq
-    from src.m3.corpus import load_bibtex,join_publications
+    from src.m3.data import Publication,read_rows
     result,receipt,_,_,_=native(environment)
     assert result["release_ready"]
     attempt=audit.read(receipt["attempt_path"]);data=Path(attempt["run_root"])/"data"
-    entries=load_bibtex(str(data))
+    entries=read_rows(data/"bibtex")
     assert entries==pq.read_table(data/"bibtex/part-00000.parquet").to_pylist()
     assert len(entries)==1 and entries[0]["citation_key"]=="k"
-    assert join_publications([],entries)["2508.00001"]==(entries,[])
+    publication=Publication("2508.00001","24120010",tuple(entries),())
+    assert publication.entries==tuple(entries) and publication.references==() and not publication.eligible

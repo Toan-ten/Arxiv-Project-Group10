@@ -1,0 +1,153 @@
+{
+  "group": {
+    "name": "Group10",
+    "cohorts": 200,
+    "publications": 20000,
+    "versions": 32257,
+    "total_cohort_wall_seconds": 59824.112752118985,
+    "mean_wall_seconds_per_publication": 2.9912056376059493,
+    "active_parsing_wall_seconds_summed": 53393.92827152197,
+    "peak_observed_process_tree_rss_bytes": 962330624,
+    "peak_observed_process_tree_rss_mib": 917.75,
+    "ram_measurement_scope": "100ms process-tree RSS sampling; shared pages may be double counted",
+    "statuses": {
+      "strict_success": 16402,
+      "partial_success": 11064,
+      "failed": 4655,
+      "diagnostic_only": 136
+    },
+    "strict_success_rate": 0.5084787797997334,
+    "body_export_coverage_proxy_rate": 0.8514740986452553,
+    "table_rows": {
+      "bibtex": 869318,
+      "elements": 8925857,
+      "hierarchy": 12776891
+    },
+    "final_member_outputs_storage_bytes_summed": 1033518985,
+    "final_member_outputs_storage_mib_summed": 985.6405115127563,
+    "before_dedup_element_count": "not_measured",
+    "before_dedup_bibtex_count": "not_measured",
+    "version_coverage_by_publication": "requires version-level cross-check against M1/version_results; not inferred from cohort counts",
+    "CPU_only_verified": "not independently verified from resource JSON; check notebook/runtime setup",
+    "wall_time_interpretation": "Sum of per-cohort end-to-end time, not elapsed time of four parallel workers"
+  },
+  "members": {
+    "Khoi": {
+      "name": "Khoi",
+      "cohorts": 50,
+      "publications": 5000,
+      "versions": 7885,
+      "total_cohort_wall_seconds": 10416.611950466993,
+      "mean_wall_seconds_per_publication": 2.083322390093399,
+      "active_parsing_wall_seconds_summed": 9333.638397707964,
+      "peak_observed_process_tree_rss_bytes": 960544768,
+      "peak_observed_process_tree_rss_mib": 916.046875,
+      "ram_measurement_scope": "100ms process-tree RSS sampling; shared pages may be double counted",
+      "statuses": {
+        "strict_success": 4312,
+        "partial_success": 2458,
+        "failed": 1091,
+        "diagnostic_only": 24
+      },
+      "strict_success_rate": 0.546861128725428,
+      "body_export_coverage_proxy_rate": 0.8585922637920101,
+      "table_rows": {
+        "bibtex": 214602,
+        "elements": 2198129,
+        "hierarchy": 3072290
+      },
+      "final_output_storage_bytes": 253037638,
+      "final_output_storage_mib": 241.31549644470215
+    },
+    "Dat": {
+      "name": "Dat",
+      "cohorts": 50,
+      "publications": 5000,
+      "versions": 7629,
+      "total_cohort_wall_seconds": 14177.227437273996,
+      "mean_wall_seconds_per_publication": 2.835445487454799,
+      "active_parsing_wall_seconds_summed": 12525.273582514006,
+      "peak_observed_process_tree_rss_bytes": 820064256,
+      "peak_observed_process_tree_rss_mib": 782.07421875,
+      "ram_measurement_scope": "100ms process-tree RSS sampling; shared pages may be double counted",
+      "statuses": {
+        "strict_success": 3888,
+        "partial_success": 2646,
+        "failed": 1074,
+        "diagnostic_only": 21
+      },
+      "strict_success_rate": 0.5096342902084152,
+      "body_export_coverage_proxy_rate": 0.8564687377113646,
+      "table_rows": {
+        "bibtex": 216007,
+        "elements": 2194262,
+        "hierarchy": 3037916
+      },
+      "final_output_storage_bytes": 255790830,
+      "final_output_storage_mib": 243.9411449432373
+    },
+    "Toan": {
+      "name": "Toan",
+      "cohorts": 50,
+      "publications": 5000,
+      "versions": 8645,
+      "total_cohort_wall_seconds": 18083.77071616,
+      "mean_wall_seconds_per_publication": 3.6167541432320003,
+      "active_parsing_wall_seconds_summed": 16145.626035659981,
+      "peak_observed_process_tree_rss_bytes": 919883776,
+      "peak_observed_process_tree_rss_mib": 877.26953125,
+      "ram_measurement_scope": "100ms process-tree RSS sampling; shared pages may be double counted",
+      "statuses": {
+        "strict_success": 4134,
+        "partial_success": 3204,
+        "failed": 1258,
+        "diagnostic_only": 49
+      },
+      "strict_success_rate": 0.4781954887218045,
+      "body_export_coverage_proxy_rate": 0.8488143435511857,
+      "table_rows": {
+        "bibtex": 223605,
+        "elements": 2321338,
+        "hierarchy": 3447839
+      },
+      "final_output_storage_bytes": 270872626,
+      "final_output_storage_mib": 258.3242664337158
+    },
+    "TuanAnh": {
+      "name": "TuanAnh",
+      "cohorts": 50,
+      "publications": 5000,
+      "versions": 8098,
+      "total_cohort_wall_seconds": 17146.502648217996,
+      "mean_wall_seconds_per_publication": 3.429300529643599,
+      "active_parsing_wall_seconds_summed": 15389.390255640015,
+      "peak_observed_process_tree_rss_bytes": 962330624,
+      "peak_observed_process_tree_rss_mib": 917.75,
+      "ram_measurement_scope": "100ms process-tree RSS sampling; shared pages may be double counted",
+      "statuses": {
+        "strict_success": 4068,
+        "partial_success": 2756,
+        "failed": 1232,
+        "diagnostic_only": 42
+      },
+      "strict_success_rate": 0.5023462583353915,
+      "body_export_coverage_proxy_rate": 0.8426772042479624,
+      "table_rows": {
+        "bibtex": 215104,
+        "elements": 2212128,
+        "hierarchy": 3218846
+      },
+      "final_output_storage_bytes": 253817891,
+      "final_output_storage_mib": 242.05960369110107
+    }
+  },
+  "methodology": {
+    "source": "resource logs matched against completion receipts",
+    "runtime": "sum of measured cohort wall times",
+    "avg_time": "total cohort wall time / publications",
+    "ram": "maximum sampled process-tree RSS; not summed",
+    "storage": "sum of final three Parquet files per member",
+    "dedup_before_counts": "not independently measured",
+    "cpu_only": "requires independent Colab runtime verification"
+  }
+}

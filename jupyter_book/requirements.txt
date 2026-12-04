@@ -1,0 +1,67 @@
+# Requirements for the Arxiv-Project-Group10-Report repository.
+#
+# This checkout produces two deliverables:
+#   1. the Jupyter Book report in report_book/   (HTML, deployed to GitHub Pages)
+#   2. the A2 portrait poster in poster/         (PPTX, then PDF and PNG for review)
+#
+# Install everything with:  python -m pip install --requirement requirements.txt
+#
+# The GitHub Pages workflow does NOT read this file. It installs
+# report_book/requirements.txt, which is the pinned book toolchain only, because
+# the book build renders the notebooks from their stored outputs and never
+# executes them. This root file is for a local environment in which the
+# notebooks are re-run and the poster is rebuilt.
+
+# --- Report: Jupyter Book toolchain ------------------------------------
+# Single source of truth for the book build. Pinned exactly because the page
+# output and the --strict build are version sensitive.
+-r report_book/requirements.txt
+
+# --- Report: notebook execution ---------------------------------------
+# Needed only to re-run the analysis notebooks locally. The build does not do
+# this, so these floors do not affect the deployed site.
+ipykernel>=6.29
+pandas>=2.2
+numpy>=1.26
+seaborn>=0.13
+matplotlib==3.10.6
+
+# --- Poster: generator and render checker -----------------------------
+# poster/build_poster.py    builds poster_a2.pptx and formula_mrr.png
+# poster/verify_render.py   measures poster_preview.png against the PPTX
+# These three pins are the ones poster/CHECKLIST.md already records as the
+# versions the shipped deck was built and measured with. matplotlib is shared
+# with the notebooks above and matters here because it rasterises the MRR@5
+# formula through mathtext, and the printed size of that image is derived from
+# the renderer.
+python-pptx==1.0.2
+Pillow==10.4.0
+
+# --- Environment prerequisites (not installable with pip) --------------
+# The report and the poster also depend on things outside the Python package
+# index, so a clean pip install alone does not reproduce either artefact:
+#
+#   Node.js 22      the book-theme template. The Pages workflow pins 22.17.0.
+#                   Builds set JB_ALLOW_NODEENV=no.
+#   Python          the Pages workflow pins 3.14.1. The poster was verified on
+#                   3.12.10. Anything satisfying the pins above works.
+#   LibreOffice     soffice --headless --convert-to pdf, for PPTX to PDF.
+#                   Must be documented when it changes: the raster and the PDF
+#                   bytes differ between LibreOffice releases, so record the
+#                   version used for any figure taken from the poster.
+#                   Portable build used so far:
+#                   D:/root/PortableApps/LibreOfficePortable/App/libreoffice/program/soffice.exe
+#   Poppler         pdftoppm -r 110 -png -singlefile, for PDF to PNG.
+#   Calibri         the poster and its formula were laid out with Calibri
+#                   installed. Substitution changes metrics and can break the
+#                   measured layout gates.
+#
+# Rebuild the poster in this order, because verify_render.py refuses to measure
+# a PDF or PNG older than the PPTX it should describe:
+#
+#   python poster/build_poster.py
+#   soffice --headless --convert-to pdf --outdir poster poster/poster_a2.pptx
+#   pdftoppm -r 110 -png -singlefile poster/poster_a2.pdf poster/poster_preview
+#   python poster/verify_render.py
+#
+# poster/CHECKLIST.md holds the gate list and the human-judgement items.

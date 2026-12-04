@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "status": "INCOMPLETE",
+  "rule": "median wall time; >=2 confirmation runs; complete matching multisets; no increased 429/errors; <5% keeps current",
+  "selections": {
+    "e2": {
+      "selected": "100",
+      "status": "INCOMPLETE",
+      "reason": "baseline_needs_two_complete_runs",
+      "rule": "median wall time; >=2 confirmation runs; complete matching multisets; no increased 429/errors; <5% keeps current"
+    },
+    "e2_metadata": {
+      "selected": "50",
+      "status": "INCOMPLETE",
+      "reason": "baseline_needs_two_complete_runs",
+      "rule": "median wall time; >=2 confirmation runs; complete matching multisets; no increased 429/errors; <5% keeps current"
+    },
+    "e2_enrichment": {
+      "selected": "100",
+      "status": "INCOMPLETE",
+      "reason": "baseline_needs_two_complete_runs",
+      "rule": "median wall time; >=2 confirmation runs; complete matching multisets; no increased 429/errors; <5% keeps current"
+    }
+  },
+  "note": "COMPLETE describes observed trials, not all planned trials; batch sizes 250 and 500 both have effective_batch_size=200 on the 200-ID sample.",
+  "sample": {
+    "count": 200,
+    "first_id": "2501.02642",
+    "last_id": "2501.02841",
+    "sample_sha256": "3f2b7794780cc096d826201569117a91f5053c5e81e4c550196100b66f85409b"
+  },
+  "design": {
+    "planned_batch_sizes": [
+      20,
+      50,
+      100,
+      250,
+      500
+    ],
+    "planned_order": [
+      20,
+      50,
+      100,
+      250,
+      500,
+      500,
+      250,
+      100,
+      50,
+      20
+    ],
+    "s2_primary_requests_planned": 72,
+    "auto_resume_policy": {
+      "max_per_cohort": 1,
+      "max_per_session": 2,
+      "cooldown_min_seconds": 300.0,
+      "cooldown_max_seconds": 600.0
+    }
+  },
+  "execution": {
+    "captured_at_utc": "2026-12-02T08:11:58.434017Z",
+    "trials_recorded": 9,
+    "trials_completed": 8,
+    "aborted": true,
+    "campaign_auto_resume_count": 2,
+    "s2_requests_total": 177,
+    "completed_content_sha256": [
+      "f950dfc9860d1662f81e555f899b620e39c7cdfd810a27e79ca007643310c31a"
+    ],
+    "environment": {
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+      "cpu_count": 2,
+      "ram_bytes": 13605818368,
+      "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+      "platform": "Linux-6.6.159+-x86_64-with-glibc2.39"
+    }
+  }
+}

@@ -1,0 +1,47 @@
+scope,kind,metric,unit,n,population,missing,sum,p50,p90,p99,p99.9,max,limit,equal_count,over_count,equal_ids,over_ids,versioned_id,status,content_type,error
+group,distribution,archive_bytes,byte/phiên bản,32132,32260,128,130703718236,1224289.5,11211815.5,39282480.93999998,50755252.90399978,97956212,104857600,0,0,[],[],,,,
+group,distribution,extracted_bytes,byte/phiên bản,32129,32260,131,163369834991,1628085.0,13713609.4,46483476.52000001,66185410.023998,374295210,1073741824,0,0,[],[],,,,
+group,distribution,kept_bytes,byte/phiên bản,32255,32260,5,12287297872,101860.0,254228.2,1277570.2199999997,49045781.11199997,96161218,,,,,,,,,
+group,distribution,kept_files,tệp/phiên bản,32260,32260,0,139495,2.0,11.0,32.0,61.48199999999633,319,,,,,,,,,
+group,distribution,removed_files,tệp/phiên bản,32129,32260,131,502932,9.0,31.0,121.72000000000116,462.8719999999994,1052,,,,,,,,,
+group,distribution,source_files_lower_bound,tệp/phiên bản,32129,32260,131,658930,13.0,41.0,134.72000000000116,494.77599999997983,1073,10000,0,0,[],[],,,,
+group,distribution,archive_members,member/phiên bản,0,32260,32260,0,,,,,,10000,0,0,[],[],,,,
+group,exception,,,,,,,,,,,,,,,,,2508.08121v1,unsafe_archive,application/gzip,"{""stage"": ""source"", ""type"": ""unsafe_archive"", ""message"": ""Conflicting path: 'Samples.tex'""}"
+group,exception,,,,,,,,,,,,,,,,,2508.08121v2,unsafe_archive,application/gzip,"{""stage"": ""source"", ""type"": ""unsafe_archive"", ""message"": ""Conflicting path: 'Samples.tex'""}"
+group,exception,,,,,,,,,,,,,,,,,2508.11805v1,size_limit,application/gzip,"{""stage"": ""source"", ""type"": ""size_limit"", ""message"": ""Source exceeds the download-size limit""}"
+group,exception,,,,,,,,,,,,,,,,,2508.11805v2,size_limit,application/gzip,"{""stage"": ""source"", ""type"": ""size_limit"", ""message"": ""Source exceeds the download-size limit""}"
+group,exception,,,,,,,,,,,,,,,,,2502.11724v1,unsafe_archive,application/gzip,"{""stage"": ""source"", ""type"": ""unsafe_archive"", ""message"": ""Conflicting path: 'Main.bbl'""}"
+24120010,distribution,archive_bytes,byte/phiên bản,7852,7888,36,30584349623,1231332.5,10549640.700000001,37860398.59999996,50073649.27200003,92234119,104857600,0,0,[],[],,,,
+24120010,distribution,extracted_bytes,byte/phiên bản,7850,7888,38,37065365509,1589178.0,12524901.700000007,43617124.23000007,61595556.27199905,92996858,1073741824,0,0,[],[],,,,
+24120010,distribution,kept_bytes,byte/phiên bản,7884,7888,4,1981911310,97456.5,236197.19999999998,961447.2000000033,45499809.17400016,50410316,,,,,,,,,
+24120010,distribution,kept_files,tệp/phiên bản,7888,7888,0,32672,2.0,11.0,30.0,59.113000000000284,145,,,,,,,,,
+24120010,distribution,removed_files,tệp/phiên bản,7850,7888,38,104386,9.0,26.0,90.0,349.72099999998863,1052,,,,,,,,,
+24120010,distribution,source_files_lower_bound,tệp/phiên bản,7850,7888,38,140680,12.0,34.0,99.0,440.60399999999936,1073,10000,0,0,[],[],,,,
+24120010,distribution,archive_members,member/phiên bản,0,7888,7888,0,,,,,,10000,0,0,[],[],,,,
+24120010,exception,,,,,,,,,,,,,,,,,2508.08121v1,unsafe_archive,application/gzip,"{""stage"": ""source"", ""type"": ""unsafe_archive"", ""message"": ""Conflicting path: 'Samples.tex'""}"
+24120010,exception,,,,,,,,,,,,,,,,,2508.08121v2,unsafe_archive,application/gzip,"{""stage"": ""source"", ""type"": ""unsafe_archive"", ""message"": ""Conflicting path: 'Samples.tex'""}"
+24120010,exception,,,,,,,,,,,,,,,,,2508.11805v1,size_limit,application/gzip,"{""stage"": ""source"", ""type"": ""size_limit"", ""message"": ""Source exceeds the download-size limit""}"
+24120010,exception,,,,,,,,,,,,,,,,,2508.11805v2,size_limit,application/gzip,"{""stage"": ""source"", ""type"": ""size_limit"", ""message"": ""Source exceeds the download-size limit""}"
+24120035,distribution,archive_bytes,byte/phiên bản,7603,7629,26,28327281711,1094672.0,10271778.8,37644859.03999997,55971789.88400013,82681470,104857600,0,0,[],[],,,,
+24120035,distribution,extracted_bytes,byte/phiên bản,7603,7629,26,34994140203,1461888.0,11969342.600000001,42793583.51999999,82834588.43400054,157436057,1073741824,0,0,[],[],,,,
+24120035,distribution,kept_bytes,byte/phiên bản,7629,7629,0,1655220445,100543.0,245300.0,941363.0800000102,43752783.532,50685251,,,,,,,,,
+24120035,distribution,kept_files,tệp/phiên bản,7629,7629,0,29742,2.0,10.0,28.720000000000255,52.7440000000006,75,,,,,,,,,
+24120035,distribution,removed_files,tệp/phiên bản,7603,7629,26,104466,9.0,26.0,109.0,365.39800000000014,711,,,,,,,,,
+24120035,distribution,source_files_lower_bound,tệp/phiên bản,7603,7629,26,137795,12.0,35.0,121.0,368.0,719,10000,0,0,[],[],,,,
+24120035,distribution,archive_members,member/phiên bản,0,7629,7629,0,,,,,,10000,0,0,[],[],,,,
+24120232,distribution,archive_bytes,byte/phiên bản,8606,8645,39,36832492932,1345405.5,11814080.0,40877285.25,49474522.76000002,97956212,104857600,0,0,[],[],,,,
+24120232,distribution,extracted_bytes,byte/phiên bản,8605,8645,40,47183472573,1760925.0,15114985.6,49223676.55999997,63102773.940000236,106341095,1073741824,0,0,[],[],,,,
+24120232,distribution,kept_bytes,byte/phiên bản,8644,8645,1,5523083200,108737.0,270022.1,37286123.65,49141306.785,92843208,,,,,,,,,
+24120232,distribution,kept_files,tệp/phiên bản,8645,8645,0,43984,2.0,14.0,37.0,61.0679999999993,71,,,,,,,,,
+24120232,distribution,removed_files,tệp/phiên bản,8605,8645,40,159175,10.0,37.0,135.95999999999913,734.7520000000077,999,,,,,,,,,
+24120232,distribution,source_files_lower_bound,tệp/phiên bản,8605,8645,40,208101,15.0,49.0,147.0,793.7520000000077,1031,10000,0,0,[],[],,,,
+24120232,distribution,archive_members,member/phiên bản,0,8645,8645,0,,,,,,10000,0,0,[],[],,,,
+24120232,exception,,,,,,,,,,,,,,,,,2502.11724v1,unsafe_archive,application/gzip,"{""stage"": ""source"", ""type"": ""unsafe_archive"", ""message"": ""Conflicting path: 'Main.bbl'""}"
+24120260,distribution,archive_bytes,byte/phiên bản,8071,8098,27,34959593970,1246793.0,12146772.0,39456954.20000006,49539308.09000019,83987512,104857600,0,0,[],[],,,,
+24120260,distribution,extracted_bytes,byte/phiên bản,8071,8098,27,44126856706,1676613.0,15410004.0,46369942.80000001,55593279.77000061,374295210,1073741824,0,0,[],[],,,,
+24120260,distribution,kept_bytes,byte/phiên bản,8098,8098,0,3127082917,100718.0,260086.00000000003,1415458.3499999898,48400710.605000004,96161218,,,,,,,,,
+24120260,distribution,kept_files,tệp/phiên bản,8098,8098,0,33097,2.0,11.0,32.0,71.8060000000005,319,,,,,,,,,
+24120260,distribution,removed_files,tệp/phiên bản,8071,8098,27,134905,9.0,34.0,143.5000000000009,450.5500000000102,1047,,,,,,,,,
+24120260,distribution,source_files_lower_bound,tệp/phiên bản,8071,8098,27,172354,13.0,44.0,169.0,465.2300000000032,1049,10000,0,0,[],[],,,,
+24120260,distribution,archive_members,member/phiên bản,0,8098,8098,0,,,,,,10000,0,0,[],[],,,,
+s2,distribution,response_bytes,byte/trường đo phản hồi trong checkpoint (không khử trùng request),0,0,0,0,,,,,,10000000,0,0,,,,chưa có bằng chứng,,

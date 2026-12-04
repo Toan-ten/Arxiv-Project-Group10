@@ -1,0 +1,38 @@
+{
+  "is_placeholder": true,
+  "status": "pending_execution",
+  "note": "Khung lược đồ dữ liệu tổng hợp Giai đoạn 2. Giá trị thực tế sẽ cập nhật sau khi hoàn thành bộ phân tích cú pháp.",
+  "parsing_overview": {
+    "total_publications_processed": null,
+    "total_versions_processed": null,
+    "successful_parsed_versions": null,
+    "empty_records_versions": null,
+    "failed_parsing_versions": null,
+    "parsing_success_rate_percent": null
+  },
+  "deduplication_metrics": {
+    "elements_before_dedup": null,
+    "elements_after_dedup": null,
+    "element_reduction_percent": null,
+    "bibtex_entries_before_dedup": null,
+    "bibtex_entries_after_dedup": null,
+    "bibtex_reduction_percent": null
+  },
+  "hierarchy_distribution": {
+    "avg_tree_depth": null,
+    "max_tree_depth": null,
+    "element_kinds": {
+      "sentence": null,
+      "block_formula": null,
+      "figure": null,
+      "table": null,
+      "item": null
+    }
+  },
+  "parse_errors_analysis": {
+    "unconventional_macros": null,
+    "unbalanced_delimiters": null,
+    "non_standard_bib_style": null,
+    "encoding_and_foreign_chars": null
+  }
+}
