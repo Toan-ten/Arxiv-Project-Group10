@@ -33,8 +33,8 @@ from scripts import m2_final_export as external, m2_colab_benchmark as discovery
 from scripts import m2_coverage_first as cf
 from scripts.m2_best_effort import recover_body, sha
 
-PARSER_SHA='ca032b193a4419093a459859b9fff4f02f3bc670'
-PARSER_FP='ff8e58b40af6021d74867e1c5704964a533c62ade33dd9c63df3d2c3cf5db7ac'
+PARSER_SHA='7c1482b5006eadf09f37575dc276cb92336ebc8e'
+PARSER_FP='94b3cdd49f7d6a482f0fa0d406d2ad65fb135a7ccfd9221a70bb220f465ffa46'
 WORKFLOW='coverage-first-live-v1'
 REPO=Path(__file__).resolve().parents[1]
 
@@ -210,7 +210,7 @@ def publication_worker(job):
     parsed={r['version']:r for r in payload.pop('versions')}
     for rec in records:rec.update(parsed.get(rec['version'],{}))
     payload['versions']=records;payload,proof=coverage.audit_publication(payload,rows)
-    quality=release.bibliography_policy([payload],source_versions={(a,v):d/f'v{v}' for a,_,v,d,_ in rows})
+    quality=release.bibliography_policy([payload],source_versions={(a,v):d/f'v{v}' for a,_,v,d,_ in rows},artifact_root=job['artifact_root'])
     strict=dict(payload=payload,audit=proof,quality=quality,parser_fingerprint=PARSER_FP,source_fingerprint=before)
     recovery_started=time.perf_counter();phases['native_audit']=(native_ended,recovery_started)
     recovered={};outcomes=[]

@@ -65,3 +65,5 @@ python -B -m scripts.m2_coverage_colab --config /content/candidate-config.json -
 ```
 
 Parser fingerprint: `94b3cdd49f7d6a482f0fa0d406d2ad65fb135a7ccfd9221a70bb220f465ffa46`.
+
+Parser source commit: `7c1482b5006eadf09f37575dc276cb92336ebc8e`. The final helper commit is the immutable runtime SHA; it is recorded in the external release identity after commit to avoid a self-reference.
