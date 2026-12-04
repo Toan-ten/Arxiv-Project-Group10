@@ -80,12 +80,15 @@ def test_complete_sums_sessions_but_not_stages_and_excludes_gaps(corpus):
     result, rows = bench.aggregate(base)
     assert result["status"] == "COMPLETE"
     assert len(rows) == 5
-    assert result["group"]["wall_seconds"] == 150
-    assert result["members"][MEMBER]["session_gaps_seconds"] == 280
+    # Benchmark thu thập chỉ cộng arXiv và S2; ba pha sau thu thập báo riêng.
+    assert result["group"]["wall_seconds"] == 60
+    assert result["group"]["out_of_scope"]["wall_seconds"] == 90
+    assert result["phases"]["normalization"]["in_benchmark_scope"] is False
+    assert result["members"][MEMBER]["session_gaps_seconds"] == 70
     assert result["group"]["sampled_peak_rss_bytes"] == 150
     assert result["group"]["sampled_peak_disk_bytes"] == 15000
     assert result["group"]["end_to_end_seconds_per_assigned_id"] == {
-        "value": 150, "numerator": 150, "denominator": 1, "unit": "seconds/assigned ID"}
+        "value": 60, "numerator": 60, "denominator": 1, "unit": "seconds/assigned ID"}
     assert result["group"]["paper_timings"]["average_seconds"] == 11
     assert result["group"]["discovery_timings"]["wall_seconds"] == 22
     size = result["group"]["output_size"]
@@ -102,9 +105,9 @@ def test_sample_mean_and_time_weight_are_distinct(corpus):
     arxiv = next(r for r in rows if r["phase"] == "arxiv")
     assert arxiv["sample_average_rss_bytes"] == pytest.approx((100 * 20 + 400 * 2) / 22)
     weighted = result["group"]["time_weighted_average_rss"]
-    assert weighted["numerator_byte_seconds"] == 8000
-    assert weighted["denominator_sample_span_seconds"] == 65
-    assert weighted["value"] == pytest.approx(8000 / 65)
+    assert weighted["numerator_byte_seconds"] == 5000
+    assert weighted["denominator_sample_span_seconds"] == 35
+    assert weighted["value"] == pytest.approx(5000 / 35)
 
 
 def test_duplicates_do_not_inflate_time_resources_or_papers(corpus):
@@ -114,7 +117,7 @@ def test_duplicates_do_not_inflate_time_resources_or_papers(corpus):
     envelope = reports / "03_sessions" / "arxiv" / "session.json"
     write(envelope.with_name("copy.json"), json.loads(envelope.read_text()))
     result, rows = bench.aggregate(base)
-    assert result["group"]["wall_seconds"] == 150
+    assert result["group"]["wall_seconds"] == 60
     assert next(r for r in rows if r["phase"] == "arxiv")["rss_sample_count"] == 30
     assert len(result["group"]["paper_timings"]["papers"]) == 1
 
@@ -139,10 +142,10 @@ def test_union_overlap_preserves_monotonic_and_never_merges_distinct_sessions(co
     write(reports / "03_sessions" / "arxiv_part2" / "session.json", env)
     result, rows = bench.aggregate(base)
     assert next(r for r in rows if r["phase"] == "arxiv")["wall_seconds"] == 40
-    assert result["group"]["wall_seconds"] == 160
+    assert result["group"]["wall_seconds"] == 70
 
 
-def test_missing_samples_and_unfinished_session_remain_null(corpus):
+def test_unfinished_session_is_recovered_but_missing_ram_blocks(corpus):
     base, reports = corpus
     path = reports / "03_sessions" / "s2" / "session.json"
     env = json.loads(path.read_text())
@@ -154,13 +157,29 @@ def test_missing_samples_and_unfinished_session_remain_null(corpus):
     write(path, row)
     result, rows = bench.aggregate(base)
     s2 = next(r for r in rows if r["phase"] == "s2")
-    assert s2["wall_seconds"] is None
-    assert s2["known_wall_seconds"] == 10
+    # Envelope chưa đóng: dựng lại tới observation cuối đã ghi (100 → 110).
+    assert s2["wall_source"] == "recovered_last_durable_event"
+    assert s2["wall_seconds"] == 10
+    assert "recovered_from_logs" in s2["flags"]
+    # Phiên có làm việc nhưng không có mẫu RAM nào: số đo RAM không dùng được.
     assert s2["sample_average_rss_bytes"] is None
-    assert "missing_rss_samples" in s2["flags"]
-    assert result["group"]["wall_seconds"] is None
-    assert result["group"]["known_wall_seconds"] == 130
+    assert s2["blocking_flags"] == ["missing_rss_evidence"]
+    assert result["group"]["wall_seconds"] == 40
+    assert result["status"] == "INCOMPLETE"
     assert result["group"]["end_to_end_seconds_per_assigned_id"]["value"] is None
+
+
+def test_unfinished_session_without_any_durable_event_stays_null(corpus):
+    base, reports = corpus
+    path = reports / "03_sessions" / "s2" / "session.json"
+    env = json.loads(path.read_text())
+    env.update(finished_at=None, wall_seconds=None, status="running", started_at=None)
+    write(path, env)
+    (reports / "03_sessions" / "observed" / "stages" / "s2_s2.json").unlink()
+    result, rows = bench.aggregate(base)
+    s2 = next(r for r in rows if r["session_id"] == "s2")
+    assert s2["wall_seconds"] is None and "unrecoverable_envelope" in s2["blocking_flags"]
+    assert result["group"]["wall_seconds"] is None and result["status"] == "INCOMPLETE"
 
 
 @pytest.mark.parametrize("env,expected", [
@@ -219,7 +238,7 @@ def test_retry_wait_is_inside_session_wall(corpus):
                      "trigger_stage": "s2_references", "trigger_http_status": 429, "affected_ids": [AID]}
     write(reports / "03_sessions" / "observed" / "stages" / "cooldown.json", row)
     result, rows = bench.aggregate(base)
-    assert result["group"]["wall_seconds"] == 150
+    assert result["group"]["wall_seconds"] == 60
     assert result["group"]["paper_timings"]["papers"][0]["total_seconds"] == 16
     assert next(r for r in rows if r["phase"] == "s2")["retry_wait_seconds"] == 5
 
@@ -274,7 +293,7 @@ def test_logs_attach_http_wait_by_batch_and_interval(corpus):
     result, rows = bench.aggregate(base)
     arxiv = next(r for r in rows if r["phase"] == "arxiv")
     assert arxiv["http_wait_seconds"] == 2.5
-    assert result["group"]["wall_seconds"] == 150
+    assert result["group"]["wall_seconds"] == 60
     assert result["members"][MEMBER]["unassigned_log_files"] == []
 
 
@@ -349,3 +368,101 @@ def test_cli_gate_rejects_failed_or_malformed_copy(corpus, tmp_path, line):
     (base / "evidence_copy.log").write_text(line + "\n")
     assert bench.main(["--base-dir", str(base), "--output-dir", str(output)]) == 2
     assert not output.exists()
+
+
+def test_interrupted_arxiv_session_recovers_from_running_attempt_log(corpus):
+    """VM dừng giữa cohort: envelope và observation source chưa đóng, attempt log đã checkpoint."""
+    base, reports = corpus
+    path = reports / "03_sessions" / "arxiv" / "session.json"
+    env = json.loads(path.read_text())
+    env.update(finished_at=None, wall_seconds=None, status="running")
+    write(path, env)
+    stages = reports / "03_sessions" / "observed" / "stages"
+    running = observation("arxiv", "running-source", "source", 25, 0)
+    running.update(cohort=2, execution_status="running", finished_at=None, wall_seconds=None,
+                   result=None, resources=None)
+    write(stages / "arxiv_running.json", running)
+    second = "2501.02643"
+    write(reports / "04_arxiv_batches" / "logs" / "cohort_0002_x" / "attempts" / "crash.json",
+          {"batch_id": "cohort_0002_x", "attempt_id": "crash", "status": "running",
+           "started_at": at(26), "ended_at": None, "wall_seconds": 30,
+           "papers": [{"arxiv_id": second, "state": "processed", "ended_at": at(40)}],
+           "arxiv_http_requests": [{"request_started_at_utc": at(60).replace("+00:00", "Z"),
+                                    "response_received_at_utc": at(61).replace("+00:00", "Z")}]})
+    result, rows = bench.aggregate(base)
+    arxiv = next(r for r in rows if r["session_id"] == "arxiv")
+    # Mốc cuối là phản hồi HTTP lúc 61 s, muộn hơn wall checkpoint (26 + 30 = 56 s).
+    assert arxiv["wall_source"] == "recovered_last_durable_event"
+    assert arxiv["wall_seconds"] == 61
+    assert arxiv["processed_papers"] == 2
+    assert arxiv["blocking_flags"] == []
+    cleanup = result["members"][MEMBER]["timing_cleanup"]
+    assert cleanup["running_source_observations_without_result"] == 1
+    assert result["members"][MEMBER]["discovery_timings"]["components"][
+        "arxiv_discovery_and_version_history"]["status"] == "complete"
+
+
+def test_interrupted_and_blocked_intervals_do_not_void_per_id_timings(corpus):
+    base, reports = corpus
+    path = reports / "03_sessions" / "observed" / "stages" / "arxiv_source.json"
+    row = json.loads(path.read_text())
+    intervals = row["result"]["timing_metrics"]["paper_intervals"]
+    intervals[0]["revision_action"], intervals[0]["revision_seconds"] = "blocked", None
+    intervals.insert(0, {"attempt_id": "crashed", "arxiv_id": AID, "state": "in_progress",
+                         "wall_seconds": None, "discovery_action": "not_attempted",
+                         "discovery_status": None, "discovery_seconds": None,
+                         "revision_action": "not_attempted", "revision_seconds": None})
+    write(path, row)
+    result, _ = bench.aggregate(base)
+    member = result["members"][MEMBER]
+    assert member["timing_cleanup"]["in_progress_intervals_without_wall"] == 1
+    assert member["timing_cleanup"]["blocked_revision_without_request"] == 1
+    assert member["paper_timings"]["status"] == "complete"
+    assert member["paper_timings"]["papers"][0]["total_seconds"] == 11
+    assert member["discovery_timings"]["components"]["arxiv_discovery_and_version_history"]["wall_seconds"] == 2
+
+
+def test_out_of_scope_phases_do_not_block_or_add_time(corpus):
+    base, reports = corpus
+    for phase in ("normalization", "export"):
+        (reports / "03_sessions" / phase / "session.json").unlink()
+        (reports / "03_sessions" / "observed" / "stages" / f"{phase}_{phase}.json").unlink()
+    result, _ = bench.aggregate(base)
+    assert result["status"] == "COMPLETE"
+    assert result["members"][MEMBER]["missing_phases"] == []
+    assert result["phases"]["export"]["status"] == "NOT_MEASURED"
+    assert result["group"]["wall_seconds"] == 60
+
+
+def test_session_closed_without_work_counts_time_and_zero_papers(corpus):
+    base, reports = corpus
+    write(reports / "03_sessions" / "blink" / "session.json",
+          {"session_id": "blink", "mssv": MEMBER, "stage": "arxiv", "status": "finished",
+           "started_at": at(500), "finished_at": at(501), "wall_seconds": 1,
+           "runtime_commit": bench.RUNTIMES.member_runtime(MEMBER),
+           "environment": {"is_colab": True, "accelerator": "cpu"}})
+    result, rows = bench.aggregate(base)
+    blink = next(r for r in rows if r["session_id"] == "blink")
+    assert blink["processed_papers"] == 0 and blink["status"] == "COMPLETE"
+    assert "no_work_session" in blink["flags"]
+    assert result["group"]["wall_seconds"] == 61
+
+
+def test_archive_size_from_drive_listing_when_manifest_lacks_it(corpus, tmp_path):
+    base, reports = corpus
+    manifest = next((base / MEMBER / "official").rglob("manifest.json"))
+    value = json.loads(manifest.read_text())
+    value.pop("source_archives")
+    write(manifest, value)
+    write(reports / "05_checkpoints" / "selection" / "selection.json", {"mssv": MEMBER, "cohorts": [1]})
+    listing = tmp_path.parent / (tmp_path.name + "-listing")
+    files = [{"Name": f"cohort_0001_{kind}{ext}", "Size": 10, "IsDir": False}
+             for kind in ("corpus", "bbl_artifacts") for ext in (".tar.gz", ".manifest.json", ".tar.gz.sha256")]
+    files.append({"Name": "cohort_0001_corpus.tar.gz.bak_1", "Size": 999, "IsDir": False})
+    write(listing / f"{MEMBER}.json", files)
+    size = bench.aggregate(base, listing)[0]["members"][MEMBER]["output_size"]
+    assert size["source_archives_bytes"] == 60 and size["source_archives_source"] == "drive_archive_listing"
+    assert size["final_output_storage_bytes"] == size["official_export_bytes"] + 60
+    write(listing / f"{MEMBER}.json", files[1:])
+    size = bench.aggregate(base, listing)[0]["members"][MEMBER]["output_size"]
+    assert size["source_archives_bytes"] is None
