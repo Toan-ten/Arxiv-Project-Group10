@@ -4,6 +4,7 @@ from __future__ import annotations
 from ._parser_layout import color_frame_projection
 from ._parser_layout import literal_case_projection
 from ._parser_layout import roman_numeral
+from ._parser_state import ParseFrame
 from ._parser_specs import FONT_SIZE_ENVS
 from ._parser_specs import FORMATTING
 from ._parser_specs import KEEP_COMMANDS
@@ -267,6 +268,48 @@ class FormattedLeaves:
                                     value += " "
                                 out.append(value)
                                 self.gatherer.math_aliases_used.add("Caption literal macro from source: " + name)
+                    elif name == "endnote" and "endnotes" in self.gatherer.packages:
+                        start = skip_space(raw, end)
+                        marker = ""
+                        if raw[start:start + 1] == "[":
+                            number, start = group(raw, start, "[", "]")
+                            if not re.fullmatch(r"[0-9]+", number.strip()):
+                                raise ParseError("Nonliteral caption endnote marker")
+                            marker = "[" + number + "]"
+                        visible, end = group(raw, start)
+                        if re.search(r"\\(?:endnote|endnotemark|endnotetext)\b", visible):
+                            raise ParseError("Nested/split caption endnote requires note-state semantics")
+                        out.append(r"\footnote" + marker + "{" + prose(visible, depth + 1) + "}")
+                        self.warnings.append("Caption endnote normalized at call site; complete content retained")
+                    elif name == "looseness":
+                        number = re.match(r"\s*=?\s*([+-]?[0-9]+)(?![A-Za-z0-9.])", raw[end:])
+                        if not number:
+                            raise ParseError("Unsupported nonliteral caption looseness")
+                        end += number.end()
+                        out.append(raw[pos:end])
+                        self.gatherer.math_aliases_used.add("Caption paragraph layout retained: looseness")
+                    elif name in {"unskip", "hfill", "vfill", "hfil", "vfil", "relax",
+                                  "normalfont", "nobreak", "leavevmode", "raggedbottom",
+                                  "flushbottom", "selectfont", "upshape", "rmfamily",
+                                  "sffamily", "ttfamily", "mdseries", "slshape", "scshape"}:
+                        # These kernel declarations consume no argument. A
+                        # following group remains visible scientific content.
+                        out.append(" ")
+                        self.gatherer.math_aliases_used.add("Caption presentation declaration normalized: " + name)
+                    elif (name in {"scalebox", "rotatebox", "resizebox"}
+                          and self.gatherer.packages & {"graphicx", "graphics"}):
+                        # Reuse prose signature validation, then normalize only
+                        # the displayed argument. Do not lex dimensions as prose.
+                        frame = ParseFrame(self, raw, self.root, depth)
+                        frame.pos, frame.end, frame.name = pos, end, name
+                        handler = {"scalebox": self._command_scale_box,
+                                   "rotatebox": self._command_rotate_box,
+                                   "resizebox": self._command_resize_box}[name]
+                        handler(frame)
+                        end = frame.end
+                        stop = frame.text.index(frame.scope_end, pos)
+                        out.append("{" + prose(frame.text[pos:stop], depth + 1) + "}")
+                        self.gatherer.math_aliases_used.add("Caption graphics presentation normalized: " + name)
                     elif (name in {"hyperlink", "hypertarget"}
                           and "hyperref" in self.gatherer.packages):
                         target, start = group(raw, end)

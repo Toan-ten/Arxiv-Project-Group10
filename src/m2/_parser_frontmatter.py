@@ -1,6 +1,8 @@
 """Provider-specific author, affiliation and frontmatter grammars."""
 from __future__ import annotations
 
+from ._parser_specs import INFORMS_ARTICLE_CLASSES
+
 from ._parser_specs import LEVELS
 from .latex import ParseError
 from .latex import command
@@ -264,7 +266,7 @@ class FrontmatterContent:
             self.frontmatter_depth -= 1
 
     def _command_informs_metadata(self, frame):
-        if (frame.name in {"ARTICLEAUTHORS", "HISTORY"}
+        if (frame.name in {"ARTICLEAUTHORS", "HISTORY", "FUNDING"}
                 and self.gatherer.class_options & {"blindrev", "dblanonrev"}):
             raise ParseError("INFORMS blinded metadata requires visibility semantics")
         if self.informs_author_depth:
@@ -274,7 +276,7 @@ class FrontmatterContent:
         labels = {"ARTICLEAUTHORS":"authors", "TITLE":"title", "ABSTRACT":"abstract",
                   "KEYWORDS":"keywords", "HISTORY":"history", "MSCCLASS":"MSC classification",
                   "ORMSCCLASS":"OR/MS classification", "SUBJECTCLASS":"subject classification",
-                  "AREAOFREVIEW":"area of review"}
+                  "AREAOFREVIEW":"area of review", "FUNDING":"funding"}
         container = self.add("component", labels[frame.name], frame.current())
         if frame.name == "ARTICLEAUTHORS":
             self.informs_authors(raw, container, frame.depth+1)
@@ -557,7 +559,7 @@ class FrontmatterContent:
             raise ParseError("Local proof declaration requires command semantics")
         start = skip_space(frame.text, frame.end)
         title = None
-        if self.gatherer.document_class in {"informs3", "informs4"}:
+        if self.gatherer.document_class in INFORMS_ARTICLE_CLASSES:
             title, start = group(frame.text, start)
         elif frame.text[start:start+1] == "[":
             title, start = group(frame.text, start, "[", "]")

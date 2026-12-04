@@ -6,6 +6,10 @@ import re
 
 _CITATION_RE = re.compile(r"(?:[cC]ite[a-zA-Z]*|[tT]extcite|[pP]arencite|[aA]utocite|onlinecite)")
 _COUNTER_PRINT_RE = re.compile(r"the[A-Za-z]+")
+# Source-used INFORMS template variants share ARTICLEAUTHORS/AFF grammar.
+INFORMS_ARTICLE_CLASSES = {"informs3", "informs4", "informs3noheader",
+                          "informs3_ssrn", "informs4_supp", "informs4_arXiv"}
+
 FONT_SIZE_ENVS = {"tiny", "large", "Large", "LARGE", "huge", "Huge"}
 
 LEVELS = {"part": 0, "chapter": 1, "section": 2, "subsection": 3,
@@ -20,11 +24,15 @@ FIGURE_ENVS = {"figure", "figure*", "table", "table*", "longtable", "tabular", "
 # reparsed into the current parent instead of becoming a component of its own.
 LAYOUT_ONLY_ENVS = {"tiny", "scriptsize", "footnotesize", "small", "normalsize",
                     "large", "Large", "LARGE", "huge", "Huge", "singlespace"}
+# A finite M2 structural vocabulary, not transparent unknown environments.
+# Numbering/style execution is unnecessary; all body tokens and nesting remain.
+STRUCTURAL_ENVS = {"assumption", "claim", "conjecture", "problem", "fact",
+                   "observation", "condition", "notation"}
 CONTAINERS = {"abstract", "abstract*", "center", "quote", "quotation", "flushleft", "flushright",
               "keywords", "keyfindingbox",
               "theorem", "lemma", "proof", "proposition", "corollary", "definition",
               "remark", "example", "algorithm", "algorithmic", "algorithmicx",
-              "acknowledgments", "acknowledgements", "acks", "appendices", "appendix"}
+              "acknowledgments", "acknowledgements", "acks", "appendices", "appendix"} | STRUCTURAL_ENVS
 KEEP_COMMANDS = {"url", "href", "path", "ref", "eqref", "autoref", "cref", "Cref",
                  "footnote", "footnotetext", "thanks", "textsuperscript", "textsubscript", "ensuremath",
                  "tikz", "collaboration", "IEEEaftertitletext", "lefttitle"}

@@ -112,15 +112,26 @@ class DeclarationsMixin:
         return 'continue'
 
     def _expand_primitive_declaration(self, frame):
-        # Parameterized TeX primitives are not expanded as LaTeX macros.
+        # Only consecutive undelimited parameters admit static substitution.
         start = skip_space(frame.text, frame.end)
         macro, start = command(frame.text, start)
         brace = frame.text.find("{", start)
         if brace < 0:
             raise ParseError("Malformed TeX macro definition")
         body, frame.end = group(frame.text, brace, inline_literals=False)
-        if not frame.text[start:brace].strip():
+        parameters = frame.text[start:brace].strip()
+        if not parameters:
             self.macros[macro] = (0, None, body)
+        elif (frame.name == "def" and not self.document_started
+              and not frame.scope_depth and not self.environment_depth
+              and re.fullmatch(r"(?:#[1-9])+", parameters)
+              and parameters == "".join("#" + str(i) for i in range(1, len(parameters) // 2 + 1))
+              and not re.search(r"##|#(?![1-9])", body)
+              and all(int(n) <= len(parameters) // 2 for n in re.findall(r"#([1-9])", body))):
+            # Undelimited consecutive TeX parameters have the same balanced
+            # argument substitution as the existing LaTeX macro handler.
+            # Delimited, expanded, global and scoped declarations stay opaque.
+            self.macros[macro] = (len(parameters) // 2, None, body)
         else:
             self.macros[macro] = (None, None, body)
         self.record_caption_macro(macro, frame.name, self.macros[macro], frame.path, frame.scope_depth)

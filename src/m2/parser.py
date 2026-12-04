@@ -18,7 +18,7 @@ from .bbl_group_a import prepare_version, _read_bbl_entries, _collect_bbl_key_al
 from ._parser_specs import (
     CONTAINERS, CVPR_ABBREVIATIONS, DROP, DROP_ARGUMENT,
     FIGURE_ENVS, FONT_SIZE_ENVS, FORMATTING, KEEP_COMMANDS,
-    KERNEL_COUNTER_MARKERS, LAYOUT_ONLY_ENVS, LEVELS, MATH_ENVS,
+    KERNEL_COUNTER_MARKERS, LAYOUT_ONLY_ENVS, LEVELS, MATH_ENVS, INFORMS_ARTICLE_CLASSES,
     SIAM_ARTICLE_CLASSES, SI_BASE_UNITS, SI_PREFIXES, SI_UNIT_COMMANDS,
     VISION_EXAMPLES, VISION_PACKAGES, _CITATION_RE, _COUNTER_PRINT_RE,
 )
@@ -491,11 +491,11 @@ class Tree(LayoutCommands, InlineContent, EnvironmentContent, FormattedLeaves, H
                 frame.text = splice_tokens(frame.text, frame.pos, replacement, after)
                 continue
             if (frame.name in {"ARTICLEAUTHORS", "TITLE", "ABSTRACT", "KEYWORDS", "HISTORY",
-                         "MSCCLASS", "ORMSCCLASS", "SUBJECTCLASS", "AREAOFREVIEW"}
-                    and self.gatherer.document_class in {"informs3", "informs4"} and frame.name not in self.gatherer.macros):
+                         "MSCCLASS", "ORMSCCLASS", "SUBJECTCLASS", "AREAOFREVIEW", "FUNDING"}
+                    and self.gatherer.document_class in INFORMS_ARTICLE_CLASSES and frame.name not in self.gatherer.macros):
                 self._command_informs_metadata(frame)
             elif (frame.name == "EMAIL" and self.informs_author_depth
-                    and self.gatherer.document_class in {"informs3", "informs4"} and frame.name not in self.gatherer.macros):
+                    and self.gatherer.document_class in INFORMS_ARTICLE_CLASSES and frame.name not in self.gatherer.macros):
                 value, frame.end = group(frame.text, frame.end)
                 frame.text = splice_tokens(frame.text, frame.pos, value, frame.end)
                 continue
@@ -916,7 +916,7 @@ class Tree(LayoutCommands, InlineContent, EnvironmentContent, FormattedLeaves, H
             elif frame.name == "hrule" and frame.name not in self.gatherer.macros:
                 self._command_horizontal_rule(frame)
             elif frame.name == "proof" and frame.name not in self.gatherer.macros and "endproof" not in self.gatherer.macros and (
-                    "amsthm" in self.gatherer.packages or self.gatherer.document_class in {"amsart", "amsproc", "amsbook", "informs3", "informs4"}):
+                    "amsthm" in self.gatherer.packages or self.gatherer.document_class in {"amsart", "amsproc", "amsbook"} | INFORMS_ARTICLE_CLASSES):
                 self._command_proof_command(frame)
             elif (frame.name == "bmsection" and self.optica_backmatter_depth
                   and self.gatherer.document_class in {"opticajnl", "optica-article", "osa-article"}
@@ -1178,9 +1178,9 @@ class Tree(LayoutCommands, InlineContent, EnvironmentContent, FormattedLeaves, H
             elif frame.name == "textcircled" and frame.name not in self.gatherer.macros:
                 self._command_circled_text(frame)
             elif (frame.name == "text" and frame.name not in self.gatherer.macros
-                  and (self.gatherer.packages & {"amsmath", "amstext", "mathtools"}
+                  and (self.gatherer.packages & {"amsmath", "amstext", "mathtools", "cvpr", "iccv"}
                        or self.gatherer.document_class in {"amsart", "amsproc", "amsbook", "acmart",
-                           "wlscirep", "optica-article", "informs3", "informs4"})):
+                           "wlscirep", "optica-article"} | INFORMS_ARTICLE_CLASSES)):
                 if self._command_text_wrapper(frame):
                     continue
             elif frame.name == "raisebox" and frame.name not in self.gatherer.macros:
@@ -1303,7 +1303,7 @@ class Tree(LayoutCommands, InlineContent, EnvironmentContent, FormattedLeaves, H
                 self._command_counter_relation(frame)
             elif (frame.name == "numberwithin" and frame.name not in self.gatherer.macros
                   and ("amsmath" in self.gatherer.packages
-                       or self.gatherer.document_class in {"amsart", "amsproc", "amsbook", "informs3", "informs4", "optica-article", "wlscirep"})):
+                       or self.gatherer.document_class in {"amsart", "amsproc", "amsbook", "optica-article", "wlscirep"} | INFORMS_ARTICLE_CLASSES)):
                 self._command_number_within(frame)
             elif (frame.name == "bstctlcite" and self.gatherer.document_class in {"IEEEtran","IEEEtai","ieeecolor"}
                   and frame.name not in self.gatherer.macros):

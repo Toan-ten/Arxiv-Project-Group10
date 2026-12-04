@@ -27,6 +27,51 @@ class ListContent:
             if re.search(r"\\(?:if[A-Za-z]*|else|fi|def|gdef|edef|xdef|let|newcommand|renewcommand|providecommand|newenvironment|renewenvironment|setcounter|addtocounter|lstset|SetKw[A-Za-z]*|begingroup|endgroup)(?![A-Za-z@])", probe):
                 raise ParseError("List item group requires scoped TeX semantics")
             return self.list_item_projection(value, depth + 1)
+        def transparent(value, chain=()):
+            """Prove identity/font/color wrappers, never arbitrary macro effects."""
+            if len(chain) > 16:
+                return False
+            value = value.strip()
+            if value.startswith("{"):
+                inner, end = group(value, 0)
+                if end == len(value):
+                    return transparent(inner, chain)
+            if value == "#1":
+                return True
+            if not value.startswith("\\"):
+                return False
+            token, end = command(value, 0)
+            if token in self.gatherer.macros:
+                definition = self.gatherer.macros[token]
+                evidence = self.gatherer.caption_macro_declarations.get(token, [])
+                stable = (len(evidence) == 1 and evidence[0]["unscoped"]
+                          and evidence[0]["definition"] == definition
+                          and evidence[0]["ordinal"] < self.gatherer.caption_first_uses.get(token, -1))
+                if not stable or token in chain or definition[:2] != (1, None):
+                    return False
+                if value[skip_space(value, end):skip_space(value, end) + 1] != "{":
+                    return False
+                inner, stop = group(value, end)
+                return (stop == len(value) and transparent(inner, chain)
+                        and transparent(definition[2], (*chain, token)))
+            fonts = {"textbf", "textit", "emph", "textrm", "textsf", "texttt",
+                     "textnormal", "textsc", "textup", "textsl", "underline", "mbox"}
+            if token in {"color", "textcolor"}:
+                if not self.gatherer.packages & {"color", "xcolor"}:
+                    return False
+                if value[skip_space(value, end):skip_space(value, end) + 1] != "{":
+                    return False
+                color, end = group(value, end)
+                if not re.fullmatch(r"[A-Za-z][A-Za-z0-9!._:-]*", color):
+                    return False
+                if token == "color":
+                    return transparent(value[end:], chain)
+            elif token not in fonts:
+                return False
+            if value[skip_space(value, end):skip_space(value, end) + 1] != "{":
+                return False
+            inner, stop = group(value, end)
+            return stop == len(value) and transparent(inner, chain)
         while cursor < len(text):
             if text[cursor] == "{":
                 value, end = group(text, cursor)
@@ -58,11 +103,17 @@ class ListContent:
                     body, stop = group(normalized, 0)
                     if stop == len(normalized):normalized = body.strip()
                 formatting = re.fullmatch(r"\\color\s*\{([A-Za-z][A-Za-z0-9!._:-]*)\}\s*#1", normalized)
-                if argc == 1 and default is None and formatting and "color" not in self.gatherer.macros:
+                evidence = self.gatherer.caption_macro_declarations.get(name, [])
+                stable = (len(evidence) == 1 and evidence[0]["unscoped"]
+                          and evidence[0]["definition"] == self.gatherer.macros[name]
+                          and evidence[0]["ordinal"] < self.gatherer.caption_first_uses.get(name, -1))
+                if (argc == 1 and default is None
+                        and (formatting and "color" not in self.gatherer.macros
+                             or stable and transparent(normalized, (name,)))):
                     argument, stop = group(text, end)
                     if has_item(argument):
                         out.append(safe_group(argument));cursor = stop
-                        self.layout_metadata.append(dict(command="list_item_color_wrapper", macro=name, color=formatting[1]))
+                        self.layout_metadata.append(dict(command="list_item_color_wrapper", macro=name, color=formatting[1] if formatting else None))
                         continue
             # Các argument của command vẫn opaque. Riêng color/font là declaration
             # không lấy body; scanner sẽ gặp item theo sau nó như bình thường.

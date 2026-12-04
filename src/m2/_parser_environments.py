@@ -4,7 +4,7 @@ from __future__ import annotations
 from ._parser_layout import ieee_list_layout
 from ._parser_layout import literal_layout_glue
 from ._parser_layout import literal_list_layout
-from ._parser_specs import CONTAINERS
+from ._parser_specs import CONTAINERS, STRUCTURAL_ENVS
 from ._parser_specs import DROP
 from ._parser_specs import DROP_ARGUMENT
 from ._parser_specs import FIGURE_ENVS
@@ -282,7 +282,7 @@ class EnvironmentContent:
             self._environment_keyword(frame, env, optional_title, raw)
         elif (env == "IEEEkeywords" and self.gatherer.document_class in {"IEEEtran", "IEEEtai", "ieeecolor"}
               or env in {"keyword", "keywords"} and (
-              self.gatherer.document_class in {"elsarticle", "IEEEtran", "ceurart", "mnras", "cas-dc", "cas-sc", "interact", "l4dc2025", "autart", "imsart", "siamltex", "siamart1116", "JFM-FLM_Au", "ifacconf"}
+              self.gatherer.document_class in {"elsarticle", "IEEEtran", "ceurart", "mnras", "cas-dc", "cas-sc", "interact", "l4dc2025", "autart", "imsart", "siamltex", "siamart1116", "JFM-FLM_Au", "jfm", "ifacconf"}
               or env == "keywords" and (
                   self.gatherer.packages & {"spconf", "jmlr2e"}
                   or self.gatherer.document_class == "jmlr"
@@ -383,14 +383,15 @@ class EnvironmentContent:
                 raise ParseError("Unsupported subequations options")
             container = self.add("component", env, frame.current())
             self.parse(raw, container, frame.depth + 1)
-        elif env in {"defn", "thm", "lem", "pf", "rem"} and self.gatherer.document_class == "ifacconf":
+        elif (env in {"defn", "thm", "lem", "pf", "rem"} and self.gatherer.document_class == "ifacconf"
+              or env == "pf" and self.gatherer.document_class == "autart"):
             if env in self.gatherer.local_environments:
                 raise ParseError("Locally redefined IFAC theorem/proof environment")
             container = self.add("component", {"defn":"definition", "thm":"theorem", "lem":"lemma", "pf":"proof", "rem":"remark"}[env], frame.current())
             if optional_title is not None:
                 self.parse(optional_title, container, frame.depth + 1)
             self.parse(raw, container, frame.depth + 1)
-        elif env in CONTAINERS - {"keywords"} or env in self.gatherer.theorems:
+        elif env in CONTAINERS or env in self.gatherer.theorems:
             self._environment_container(frame, env, layout_override, optional_title, raw)
         else:
             raise ParseError(f"Unsupported environment: {env}")
@@ -605,6 +606,10 @@ class EnvironmentContent:
         self.add("figure", raw, frame.current())
 
     def _environment_container(self, frame, env, layout_override, optional_title, raw):
+        if env == "keywords" and optional_title is not None:
+            raise ParseError("Unverified keyword environment options")
+        if env in STRUCTURAL_ENVS or env == "keywords":
+            self.warnings.append("M2 structural container retained; style/numbering not executed: " + env)
         if env in {"appendices", "appendix"} and frame.depth == 0:
             # An explicit appendix division is not a child of the
             # last main-text section (e.g. Springer Declarations).
@@ -619,9 +624,9 @@ class EnvironmentContent:
                 raw += r" $\Box$"
         # Optional theorem/proof headings contain visible prose and
         # citations; unlike float placement, they are not layout.
-        if optional_title is not None and (env == "proof" or env in self.gatherer.theorems):
+        if optional_title is not None and (env == "proof" or env in STRUCTURAL_ENVS or env in self.gatherer.theorems):
             self.parse(optional_title, container, frame.depth + 1)
-        if ((env == "proof" or env in self.gatherer.theorems)
+        if ((env == "proof" or env in STRUCTURAL_ENVS or env in self.gatherer.theorems)
                 and ("amsthm" in self.gatherer.packages
                      or self.gatherer.document_class in {"amsart", "amsproc", "amsbook"})
                 and env not in self.gatherer.local_environments):
