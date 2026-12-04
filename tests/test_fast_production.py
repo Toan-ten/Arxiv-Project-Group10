@@ -1,4 +1,5 @@
 """Tests for high-throughput fast production runner."""
+import sys
 import ast
 import hashlib
 import json
@@ -892,11 +893,15 @@ class TestFastProduction(unittest.TestCase):
         ss_key = "SEMANTIC_SCHOLAR" + "_API_KEY"
         val = "offline" + "-response-secret-key"
         text = f'cfg = {{"{ss_key}": "{val}"}}'
-        for rel_path in ("tests/test_s2_integration.py", r"tests\test_s2_integration.py"):
-            with self.subTest(rel_path=rel_path):
-                self.assertEqual(scan_credential_text(text, rel_path=rel_path), [])
-        # A different file must still be reported.
-        self.assertNotEqual(scan_credential_text(text, rel_path="src/other.py"), [])
+        # The global allowlist is intentionally empty, so the exemption mechanism is
+        # exercised with a temporary entry rather than a repository-wide exception.
+        allowlisted = {("tests/test_s2_integration.py", ss_key, val)}
+        with patch.object(sys.modules[__name__], "ALLOWED_TEST_FIXTURE_ASSIGNMENTS", allowlisted):
+            for rel_path in ("tests/test_s2_integration.py", r"tests\test_s2_integration.py"):
+                with self.subTest(rel_path=rel_path):
+                    self.assertEqual(scan_credential_text(text, rel_path=rel_path), [])
+            # A different file must still be reported.
+            self.assertNotEqual(scan_credential_text(text, rel_path="src/other.py"), [])
 
     def test_credential_scanner_regression(self):
         """Phase 0 / Regression: Verify shared scan_credential_text detects all forms and never exempts real-looking keys."""
