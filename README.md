@@ -27,8 +27,8 @@ Chạy lần lượt `run_m1_arxiv_member()` → `run_m1_s2_member()` →
 `run_m1_validation_member()` → `run_m1_normalization_member()` →
 `run_m1_official_export_member()` (bật `RUN_OFFICIAL_EXPORT` khi đủ điều kiện).
 Bảng chính thức và manifest nằm ở `<drive_root>/07_tables/<phạm vi>/official/` (bố cục Drive: `docs/operations/m1_production.md`);
-bảng làm việc ở `working/` chưa chứng nhận bàn giao. Runtime chốt là `54e13ad`,
-commit ghim notebook là `014ea31`; xem [bảng chính sách](docs/operations/m1_production.md#runtime-chốt-m1).
+bảng làm việc ở `working/` chưa chứng nhận bàn giao. Notebook ghim runtime `f08804f`; bộ official cuối của nhóm
+chạy ở `1fb4f6f`/`f08804f` theo `config/m1_final_runtimes.json`; xem [bảng chính sách](docs/operations/m1_production.md#runtime-chốt-m1).
 
 Quy trình Colab nằm trong [sổ tay M1](notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb). Mỗi thành viên dùng danh sách ID xác định theo MSSV và thực hiện theo thứ tự: thu thập arXiv, thu thập Semantic Scholar, kiểm định bằng chứng rồi tạo bảng làm việc. Hai pha thu thập lưu điểm khôi phục riêng; kiểm định lưu báo cáo tiến độ; chuẩn hóa tạo lại bảng từ bằng chứng đã lưu.
 

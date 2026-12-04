@@ -23,9 +23,11 @@ if str(ROOT) not in sys.path:
 
 from src.m1.storage.layout import DriveLayout
 from src.id_ranges import iter_assigned_ids, load_config
+from src.m1.runtime.final_runtimes import load_final_runtimes
 from src.m1.runtime.sessions import summarize_discovery_timings, summarize_paper_timings
 
-RUNTIME = "54e13ad6ef806546e8c720341c5d502f3f306f35"
+# Runtime official theo MSSV và tập runtime phiên được chấp nhận (config/m1_final_runtimes.json).
+RUNTIMES = load_final_runtimes()
 PHASES = ("arxiv", "s2", "validation", "normalization", "export")
 ALIASES = {"source": "arxiv", "snapshot_prepare": "arxiv", "kaggle_index": "arxiv",
            "arxiv_retry_wait": "arxiv", "s2_retry_wait": "s2", "official_export": "export"}
@@ -235,7 +237,7 @@ def session_row(member: str, sid: str, envelopes: list[dict], rows: list[dict],
                       if isinstance(c := r.get("commit") or r.get("runtime_commit"), str)})
     if not commits:
         flags.add("runtime_unknown")
-    elif any(not (len(c) >= 7 and RUNTIME.startswith(c)) for c in commits):
+    elif any(not RUNTIMES.accepts_session_commit(c) for c in commits):
         flags.add("runtime_mismatch")
     if len(commits) > 1:
         flags.add("mixed_runtime")
@@ -391,6 +393,10 @@ def output_sizes(base: Path, member: str, evidence: Evidence) -> dict:
     manifest = evidence.read(path)
     if manifest is None or manifest.get("mssv") != member or manifest.get("status") != "official":
         return {"status": "INCOMPLETE", "reason": "invalid_official_manifest",
+                "official_export_bytes": None, "source_archives_bytes": None,
+                "final_output_storage_bytes": None}
+    if manifest.get("code_commit") != RUNTIMES.member_runtime(member):
+        return {"status": "INCOMPLETE", "reason": "official_runtime_mismatch",
                 "official_export_bytes": None, "source_archives_bytes": None,
                 "final_output_storage_bytes": None}
     shard_rows = [r for rows in (manifest.get("shards") or {}).values() for r in rows]
@@ -554,6 +560,10 @@ def aggregate(base: Path) -> tuple[dict, list[dict]]:
                    "finished_at": r["finished_at_utc"], "wall_seconds": r["wall_seconds"]}))]
         calendar_union = union_seconds([(a, b, b - a) for a, b, _ in windows])
         gaps = max(b for _, b, _ in windows) - min(a for a, _, _ in windows) - calendar_union if windows else None
+        # Một thành viên có thể chạy phiên ở nhiều runtime chấp nhận (24120035: 1fb4f6f rồi f08804f).
+        session_runtimes = sorted({c for r in own for c in (r["runtime_commit"] or "").split(";") if c})
+        member_data.update(official_runtime=RUNTIMES.member_runtime(member),
+                           session_runtime_commits=session_runtimes)
         member_data.update(mssv=member, expected_id_count=len(assigned), missing_phases=missing_phases,
                            session_gaps_seconds=gaps, flags=member_flags, output_size=sizes,
                            paper_timings=paper, discovery_timings=discovery,
@@ -615,7 +625,7 @@ def aggregate(base: Path) -> tuple[dict, list[dict]]:
         phase_summaries[p] = summary
     payload = {"schema_version": "m1-group-benchmark-v1", "status": group["status"],
                "generated_at_utc": datetime.now(timezone.utc).isoformat(),
-               "expected_runtime_commit": RUNTIME, "base_dir": str(base),
+               "expected_runtimes": RUNTIMES.provenance(), "base_dir": str(base),
                "group": group, "members": members,
                "phases": phase_summaries,
                "sessions": sessions, "evidence_files": evidence.files, "errors": evidence.errors,

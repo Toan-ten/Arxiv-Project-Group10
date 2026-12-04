@@ -5,7 +5,10 @@ import json
 import pytest
 
 from scripts import m1_group_statistics as stats
+from src.m1.runtime.final_runtimes import load_final_runtimes
 from src.m1.tables.projection import write_table, write_table_shards
+
+RUNTIMES = load_final_runtimes()
 
 
 def dump(path, value):
@@ -58,7 +61,7 @@ def campaign(tmp_path, monkeypatch):
             coverage.append({"arxiv_id": aid, "venue_source": "s2_venue" if pos == 0 else ""})
         shards = {table: write_table_shards(rows, table, official / "data", rows_per_shard=2)
                   for table, rows in [("papers", papers), ("references", references)]}
-        manifest = {"status": "official", "mssv": mssv, "code_commit": stats.RUNTIME_COMMIT,
+        manifest = {"status": "official", "mssv": mssv, "code_commit": RUNTIMES.member_runtime(mssv),
                     "tables_contract": "m1-tables-v3", "evidence_fingerprint": fingerprint,
                     "selection_fingerprint": fingerprint, "created_at": "2026-12-01T00:00:00Z",
                     "rows": {"papers": len(papers), "references": len(references)}, "shards": shards}
@@ -66,7 +69,7 @@ def campaign(tmp_path, monkeypatch):
         dump(manifest_path, manifest)
         report = {"status": "completed", "mssv": mssv, "rules_version": "m1-validation-v2",
                   "scope": "member_full_assignment", "expected_id_count": len(ids),
-                  "code_commit": stats.RUNTIME_COMMIT, "selection_fingerprint": fingerprint,
+                  "code_commit": RUNTIMES.member_runtime(mssv), "selection_fingerprint": fingerprint,
                   "evidence_fingerprint": {"sha256": fingerprint}, "papers": statuses,
                   "cohorts": {str(index): {"integrity": {"papers": integrity}}}, "issues": [],
                   "updated_at": "2026-12-01T00:00:00Z"}
@@ -435,3 +438,20 @@ def test_working_cli_and_output_guard(working_campaign, tmp_path):
     assert stats.main(args + ['--out-dir', str(tmp_path / 'out')]) == 1
     with pytest.raises(SystemExit):
         stats.main(args + ['--out-dir', str(wr / 'out')])
+
+
+def test_official_must_match_member_runtime_not_any_accepted(campaign):
+    """Runtime chấp nhận cho phiên khác chưa đủ: official phải đúng runtime của chính MSSV."""
+    root, paths, _ = campaign
+    mssv = "24120010"
+    other = next(sha for sha in RUNTIMES.accepted_session_runtimes
+                 if sha != RUNTIMES.member_runtime(mssv))
+    mp, rp = paths[mssv]
+    manifest, report = stats._json(mp), stats._json(rp)
+    manifest["code_commit"] = report["code_commit"] = other
+    dump(mp, manifest)
+    dump(rp, report)
+    summary, _ = stats.build_statistics(root)
+    assert mssv in summary["invalid_members"]
+    assert summary["status"] == "INCOMPLETE"
+    assert summary["provenance"]["runtimes"]["member_runtimes"][mssv] == RUNTIMES.member_runtime(mssv)

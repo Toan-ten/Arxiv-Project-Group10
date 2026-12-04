@@ -16,7 +16,17 @@ from typing import Any
 
 
 REPO = Path(__file__).resolve().parents[1]
-RUNTIME = "54e13ad6ef806546e8c720341c5d502f3f306f35"
+# Đọc thẳng JSON để giữ cam kết không nhập mô-đun runtime; cùng nguồn với
+# src/m1/runtime/final_runtimes.py.
+FINAL_RUNTIMES = json.loads((REPO / "config" / "m1_final_runtimes.json").read_text(encoding="utf-8"))
+
+
+def member_runtime(member: str) -> str:
+    """Runtime official khai báo cho thành viên; thiếu khai báo là lỗi."""
+    try:
+        return FINAL_RUNTIMES["member_runtimes"][str(member)]
+    except KeyError as exc:
+        raise ValueError(f"Chưa khai báo runtime chốt cho {member}") from exc
 LIMITS = {"archive_bytes": 100 * 1024**2, "extracted_bytes": 1024**3,
           "archive_members": 10000, "response_bytes": 10_000_000}
 METRICS = ("archive_bytes", "extracted_bytes", "kept_bytes", "kept_files",
@@ -193,7 +203,7 @@ def build_report(root: Path, config: Path = REPO / "config/group10_id_ranges.jso
                        "selection_fingerprint": report.get("selection_fingerprint"),
                        "evidence_fingerprint": report.get("evidence_fingerprint", {}).get("sha256"),
                        "other_reports_not_combined": [str(p) for p in candidates if p != path]})
-        if (str(report.get("mssv")) != member or report.get("code_commit") != RUNTIME
+        if (str(report.get("mssv")) != member or report.get("code_commit") != member_runtime(member)
                 or report.get("status") != "completed"
                 or report.get("scope") != "member_full_assignment"):
             issues.append({"mssv": member, "issue": "validation_identity_runtime_scope_status"})
@@ -204,7 +214,7 @@ def build_report(root: Path, config: Path = REPO / "config/group10_id_ranges.jso
         all_rows.extend(rows)
     return {"schema_version": 1, "experiment": "E5", "status": "INCOMPLETE" if missing or issues else "COMPLETE",
             "generated_at": datetime.now(timezone.utc).isoformat(),
-            "runtime_commit": RUNTIME, "script_sha256": _sha(Path(__file__)),
+            "runtimes": FINAL_RUNTIMES["member_runtimes"], "script_sha256": _sha(Path(__file__)),
             "root": str(root), "config_sha256": _sha(config),
             "expected_members": expected, "missing_members": missing, "issues": issues,
             "inputs": inputs, "selection_policy": "latest updated_at then filename; no fallback; no combining reports",

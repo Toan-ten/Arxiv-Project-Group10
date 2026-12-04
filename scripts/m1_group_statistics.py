@@ -15,9 +15,9 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.id_ranges import iter_assigned_ids
+from src.m1.runtime.final_runtimes import FinalRuntimes, load_final_runtimes
 from src.m1.tables.projection import TABLES_CONTRACT, validate_tables
 
-RUNTIME_COMMIT = "54e13ad6ef806546e8c720341c5d502f3f306f35"
 TABLES = ("papers", "references")
 
 
@@ -99,7 +99,9 @@ def _read_tables(official: Path, manifest: dict) -> tuple[dict, str]:
 
 
 def _load_member(root: Path, mssv: str, assigned: set[str],
-                 working: Path | None = None, runtime: str = RUNTIME_COMMIT) -> dict:
+                 working: Path | None = None, runtime: str | None = None) -> dict:
+    if runtime is None:
+        runtime = load_final_runtimes().member_runtime(mssv)
     candidates = (list(working.glob("07_tables/*/working/normalization_report.json"))
                   if working else list((root / mssv / "official").glob("**/official/manifest.json")))
     direct = root / mssv / "official" / "manifest.json"
@@ -374,9 +376,14 @@ def _distribution_rows(mssv: str, distributions: dict[str, Counter]) -> list[dic
     return rows
 
 
-def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | None = None
-                     ) -> tuple[dict, list[dict]]:
-    """Đối chiếu từng thành viên rồi tính lại chỉ số nhóm từ số đếm hợp lệ."""
+def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | None = None,
+                     runtimes: FinalRuntimes | None = None) -> tuple[dict, list[dict]]:
+    """Đối chiếu từng thành viên rồi tính lại chỉ số nhóm từ số đếm hợp lệ.
+
+    Official của mỗi thành viên phải đúng runtime khai báo trong
+    ``config/m1_final_runtimes.json``; working dùng runtime truyền tường minh.
+    """
+    runtimes = runtimes or load_final_runtimes()
     assigned = defaultdict(set)
     for mssv, aid in iter_assigned_ids():
         assigned[mssv].add(aid)
@@ -387,7 +394,7 @@ def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | 
     if set(working_members) - set(assigned):
         raise ValueError("Thành viên working ngoài phân công")
     for mssv, ids in sorted(assigned.items()):
-        working, runtime = working_members.get(mssv, (None, RUNTIME_COMMIT))
+        working, runtime = working_members.get(mssv, (None, runtimes.member_runtime(mssv)))
         data = _load_member(root, mssv, ids, working, runtime)
         info = {k: v for k, v in data.items()
                 if k not in {"report", "tables", "integrity", "coverage"}}
@@ -430,7 +437,7 @@ def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | 
         "provisional_members": provisional, "missing_members": missing, "invalid_members": invalid,
         "unavailable_members": sorted(missing + invalid),
         "provenance": {"generated_at": datetime.now(timezone.utc).isoformat(),
-                       "root": str(root.resolve()), "runtime_commit": RUNTIME_COMMIT,
+                       "root": str(root.resolve()), "runtimes": runtimes.provenance(),
                        "statistics_script_sha256": _sha(Path(__file__)),
                        "python_version": sys.version.split()[0],
                        "assignment_source": "config/group10_id_ranges.json",
@@ -477,7 +484,7 @@ def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | 
         long_rows.extend(_distribution_rows("GROUP_PROVISIONAL", temporary_distributions))
         summary["notes"].append(
             "group chỉ gồm thành viên official runtime chốt; group_provisional cộng đủ 4 khi có dữ liệu. "
-            "Khôi dùng working runtime cũ, giữ issues S2; kích thước thiếu archive manifest là null. "
+            "Thành viên working dùng runtime truyền tường minh, giữ issues; kích thước thiếu archive manifest là null. "
             "INCOMPLETE chỉ việc chưa chốt official; is_placeholder chỉ việc thiếu dữ liệu thành viên.")
     return summary, long_rows
 

@@ -71,7 +71,10 @@ Nhóm chỉ có tổng chính thức khi đủ cả bốn thành viên; `known_*
 
 ## Cờ và giới hạn
 
-Runtime khác `54e13ad` hoặc không xác định đều có cờ theo phiên. Bằng chứng
+Runtime chốt khai báo ở `config/m1_final_runtimes.json`: bộ official của mỗi
+thành viên phải đúng `member_runtimes[MSSV]`, mỗi phiên phải có commit thuộc
+`accepted_session_runtimes` (24120035 có phiên ở cả `1fb4f6f` và `f08804f`).
+Runtime ngoài tập này hoặc không xác định đều có cờ theo phiên. Bằng chứng
 Colab và chế độ CPU phải được ghi tường minh trong `environment`; Linux,
 `cpu_count=2` và đường dẫn `/content` chưa chứng minh Colab CPU. Log được ghép
 theo session ID hoặc khoảng attempt nằm trọn trong observation của đúng batch;

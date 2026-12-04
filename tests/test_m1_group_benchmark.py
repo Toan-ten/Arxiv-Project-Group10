@@ -38,7 +38,7 @@ def observation(sid="arxiv", oid="source", stage="source", start=0, wall=10) -> 
     if stage == "snapshot_prepare":
         result = {"status": "ready"}
     return {"session_id": sid, "observation_id": oid, "stage": stage, "cohort": 1,
-            "commit": bench.RUNTIME, "started_at": at(start), "finished_at": at(start + wall),
+            "commit": bench.RUNTIMES.member_runtime(MEMBER), "started_at": at(start), "finished_at": at(start + wall),
             "wall_seconds": wall, "execution_status": "returned", "result": result,
             "configuration": {"mssv": MEMBER, "resume": True},
             "environment": {"is_colab": True, "gpu_count": 0, "cpu_count": 2},
@@ -62,7 +62,7 @@ def corpus(tmp_path, monkeypatch):
             write(reports / "03_sessions" / "observed" / "stages" / f"{phase}_{stage}.json",
                   observation(phase, stage, stage, start + 10 * i))
     manifest = tmp_path / MEMBER / "official" / MEMBER / "07_tables" / "selection" / "official" / "manifest.json"
-    write(manifest, {"status": "official", "mssv": MEMBER, "code_commit": bench.RUNTIME,
+    write(manifest, {"status": "official", "mssv": MEMBER, "code_commit": bench.RUNTIMES.member_runtime(MEMBER),
                      "shards": {"papers": [{"path": "data/papers/part.parquet", "bytes": 20}]},
                      "source_archives": [{"path": "archives/cohort_1.tar.gz", "bytes": 1000}]})
     (manifest.parent / "papers.parquet").write_bytes(b"a" * 20)
@@ -309,3 +309,32 @@ def test_malformed_record_structure_is_reported(corpus):
     result, _ = bench.aggregate(base)
     assert result["errors"][0]["error"] == "invalid_record_shape"
     assert result["status"] == "INCOMPLETE"
+
+
+def test_other_accepted_runtime_session_is_not_a_mismatch(corpus):
+    """24120035 chạy phiên ở cả 1fb4f6f và f08804f; cả hai thuộc tập chấp nhận."""
+    base, reports = corpus
+    other = next(sha for sha in bench.RUNTIMES.accepted_session_runtimes
+                 if sha != bench.RUNTIMES.member_runtime(MEMBER))
+    path = reports / "03_sessions" / "observed" / "stages" / "s2_s2.json"
+    row = json.loads(path.read_text())
+    row["commit"] = other[:7]
+    write(path, row)
+    result, rows = bench.aggregate(base)
+    assert result["status"] == "COMPLETE"
+    assert not any("runtime_mismatch" in r["flags"] for r in rows)
+    member = result["members"][MEMBER]
+    assert member["official_runtime"] == bench.RUNTIMES.member_runtime(MEMBER)
+    assert other[:7] in member["session_runtime_commits"]
+
+
+def test_official_manifest_from_wrong_member_runtime_is_incomplete(corpus):
+    base, _ = corpus
+    manifest = next((base / MEMBER / "official").rglob("manifest.json"))
+    value = json.loads(manifest.read_text())
+    value["code_commit"] = next(sha for sha in bench.RUNTIMES.accepted_session_runtimes
+                                if sha != bench.RUNTIMES.member_runtime(MEMBER))
+    write(manifest, value)
+    result, _ = bench.aggregate(base)
+    assert result["status"] == "INCOMPLETE"
+    assert result["members"][MEMBER]["output_size"]["reason"] == "official_runtime_mismatch"

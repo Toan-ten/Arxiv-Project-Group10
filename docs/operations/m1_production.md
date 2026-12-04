@@ -12,6 +12,11 @@ không mở lại bản ghi theo chính sách cũ, Kaggle chỉ nhận provenanc
 log và corpus cũ bị từ chối thay vì chuyển đổi; mỗi thành viên chạy lại M1 vào thư mục Drive mới rồi kiểm
 bằng `python -m scripts.m1_readiness` (xem `m1_readiness.md`). Dữ liệu M1 nhóm đã xuất trước đó vẫn ghi
 `code_commit` `54e13ad`.
+
+Bộ official cuối (03–04/12/2026) chạy trên bố cục mới: 24120010, 24120232, 24120260 ở runtime
+`1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf`; 24120035 ở `f08804fbcfeb2850c0306eb8cff173930ed47fe5`
+(thêm khôi phục corpus của lô trước khi xét alias danh tính S2). Ánh xạ này nằm ở
+`config/m1_final_runtimes.json` và được các script thống kê, benchmark, giới hạn an toàn dùng chung.
 Bảng sau được đối chiếu bằng `git log -S '<tên chính sách>' -- src`
 và `git show <commit>` trên lịch sử dẫn tới mốc chốt.
 
