@@ -82,3 +82,17 @@ def test_failsoft_notebook_five_cells_and_dynamic_range():
     assert [n.targets[0].id for n in first.body]==['STUDENT_ID','START_COHORT','END_COHORT','INPUT_ROOT','OUTPUT_ROOT']
     assert '--start-cohort' in cells[1].source and '--end-cohort' in cells[1].source
     assert 'START_COHORT, END_COHORT' in cells[1].source
+
+
+def test_empty_version_is_exported_as_failed_not_diagnostic(cfg):
+    root=Path(cfg['input_roots'][0]).parent/'fixture'
+    publication=next(root.glob('2508-07872'));source=publication/'v1/main.tex'
+    source.write_text(r'\documentclass{article}\begin{document}\end{document}',encoding='utf-8')
+    for name in ['manifest.json','metadata.json']:
+        value=m.read(publication/name);value['versions']['v1']['file_checksums']['main.tex']=m.filehash(source)
+        (publication/name).write_bytes(m.encoded(value))
+    job=dict(path=str(publication),artifact_root=None,seconds=300,identity='test-identity',source_fingerprint=m.runner.source_fingerprint(publication)[0])
+    result=m.publication_worker(job);tables,versions,_=m.cf.adapt_publication(result['strict'],result['recovery'])
+    assert versions[0]['status']=='failed' and versions[0]['original_status']=='parse_error'
+    assert versions[1]['status']=='partial_success'
+    assert not any(r['version']==1 for r in tables['hierarchy'])

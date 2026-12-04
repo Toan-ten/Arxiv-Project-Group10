@@ -288,7 +288,8 @@ def _publication_worker(job):
     recovered={};outcomes=[]
     for rec in records:
         v=rec['version'];outcomes.append(dict(version=v))
-        if rec['status'] in {'success','source_unavailable','empty_no_tex','input_error'}:continue
+        if (rec['status'] in {'success','source_unavailable','empty_no_tex','input_error'} or
+                rec.get('error') == 'Rendered version has no hierarchy output'):continue
         remaining=job['seconds']-executor.spent.get(v,0)
         if remaining<=0:continue
         try:
