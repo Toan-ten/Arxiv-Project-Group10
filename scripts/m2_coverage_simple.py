@@ -14,7 +14,7 @@ import tempfile
 import uuid
 import zipfile
 
-RUNTIME_SHA = "59abfa0d37729a0ff076808654face21872e3934"
+RUNTIME_SHA = "7fe6c84967bdf4871c848e41498ccbf334e908b9"
 PARSER_SHA = "7c1482b5006eadf09f37575dc276cb92336ebc8e"
 PARSER_FP = "94b3cdd49f7d6a482f0fa0d406d2ad65fb135a7ccfd9221a70bb220f465ffa46"
 
@@ -100,16 +100,21 @@ def discover_inputs(drive, student, start, end):
     return sorted({str(p) for p in found.values()})
 
 
-def configure(student, input_root, output_root, scratch="/content/m2-coverage-first-scratch"):
+def configure(student, input_root, output_root, scratch="/content/m2-coverage-first-scratch", *, start_cohort=None, end_cohort=None):
     """Use only the explicitly selected roots; never discover an alternative.
 
-    Validate all 50 manifests/ownership/sidecars and archive hashes before any
+    Validate selected manifests/ownership/sidecars and archive hashes before any
     parse. The frozen engine retains its own source checks and all audit gates.
     The shared root must already exist; only a unique temporary permission probe
     is written here. Member/campaign directories are created by the engine.
     """
     m = engine()
-    start, end = member_range(student)
+    assigned_start, assigned_end = member_range(student)
+    start = assigned_start if start_cohort is None else start_cohort
+    end = assigned_end if end_cohort is None else end_cohort
+    if (type(start) is not int or type(end) is not int or
+            not assigned_start <= start <= end <= assigned_end):
+        raise ValueError(f'Selected range must belong to {student}: {assigned_start:04d}-{assigned_end:04d}')
     paths = {}
     for label, value in [('INPUT_ROOT', input_root), ('OUTPUT_ROOT', output_root)]:
         if not isinstance(value, str) or not value.strip() or not Path(value).is_absolute():
@@ -332,10 +337,12 @@ def main():
     cli.add_argument('--student')
     cli.add_argument('--input-root')
     cli.add_argument('--output-root')
+    cli.add_argument('--start-cohort', type=int)
+    cli.add_argument('--end-cohort', type=int)
     args = cli.parse_args()
     m = engine()
     if args.action == 'configure':
-        config = configure(args.student, args.input_root, args.output_root)
+        config = configure(args.student, args.input_root, args.output_root, start_cohort=args.start_cohort, end_cohort=args.end_cohort)
         args.config.write_bytes(m.encoded(config))
         m.operate(config, 'plan')
     else:

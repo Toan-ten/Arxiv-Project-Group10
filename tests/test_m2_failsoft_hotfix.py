@@ -56,3 +56,29 @@ def test_storage_integrity_failure_still_stops_without_completion(cfg,monkeypatc
     monkeypatch.setattr(m,'_publication_worker',Mock(side_effect=error))
     with pytest.raises(type(error)):m.operate(cfg,'resume')
     assert not (m.context(cfg)['campaign']/'completed/0001.json').exists()
+
+
+@pytest.mark.parametrize('student,start,end',[('24120010',19,50),('24120035',87,100),('24120232',111,150),('24120260',175,190)])
+def test_selected_member_range_and_two_workers(tmp_path,student,start,end):
+    from scripts import m2_coverage_simple as simple
+    root=tmp_path/'archives';root.mkdir();output=tmp_path/'shared';output.mkdir()
+    for n in range(start,end+1):
+        _,ids=m.archive.expected_ids(n);stem=f'cohort_{n:04d}_corpus';p=root/(stem+'.tar.gz');p.write_bytes(b'small-preflight-fixture')
+        digest=m.filehash(p)
+        (root/(stem+'.manifest.json')).write_bytes(m.encoded(dict(cohort_number=n,archive_filename=p.name,archive_sha256=digest,expected_ids=ids,expected_count=100,included_ids=[],included_count=0,omitted_count=100)))
+        (root/(stem+'.tar.gz.sha256')).write_text(digest+'  '+p.name,encoding='utf-8')
+    config=simple.configure(student,str(root),str(output),start_cohort=start,end_cohort=end)
+    assert (config['start_cohort'],config['end_cohort'],config['workers'])==(start,end,2)
+    with pytest.raises(ValueError,match='Selected range'):
+        simple.configure(student,str(root),str(output),start_cohort=start,end_cohort=201)
+
+
+def test_failsoft_notebook_five_cells_and_dynamic_range():
+    import nbformat,ast
+    nb=nbformat.read(m.REPO/'notebooks/m2/M2_FailSoft_Colab.ipynb',as_version=4);nbformat.validate(nb)
+    cells=[c for c in nb.cells if c.cell_type=='code'];assert len(cells)==5
+    for cell in cells:ast.parse(cell.source)
+    first=ast.parse(cells[0].source)
+    assert [n.targets[0].id for n in first.body]==['STUDENT_ID','START_COHORT','END_COHORT','INPUT_ROOT','OUTPUT_ROOT']
+    assert '--start-cohort' in cells[1].source and '--end-cohort' in cells[1].source
+    assert 'START_COHORT, END_COHORT' in cells[1].source
