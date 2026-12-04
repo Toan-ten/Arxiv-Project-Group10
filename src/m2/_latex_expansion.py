@@ -28,6 +28,10 @@ class ExpansionFrame:
     end: int = 0
     rel: str = ""
 
+# ADR-005: number of arguments of preamble patch commands (target included).
+PATCH_COMMAND_ARITY = {"patchcmd": 5, "xpatchcmd": 5, "apptocmd": 4, "pretocmd": 4,
+                       "xapptocmd": 4, "xpretocmd": 4}
+
 
 class ExpansionMixin:
     """Ordered expansion behavior; mutable state belongs to Gatherer/frame."""
@@ -196,6 +200,21 @@ class ExpansionMixin:
             elif (frame.name == "IfFileExists" and getattr(self, "tolerant", False)
                   and frame.name not in self.macros):
                 action = self._expand_if_file_exists(frame)
+            elif (frame.name in PATCH_COMMAND_ARITY and getattr(self, "tolerant", False)
+                  and not self.document_started and frame.name not in self.macros):
+                # ADR-005: etoolbox/xpatch patches of package internals in the
+                # preamble change typesetting, never paper text. Their arguments
+                # hold unbalanced \else/\fi tokens that must not be scanned.
+                cursor = skip_space(frame.text, frame.end)
+                if frame.text[cursor:cursor + 1] == "{":
+                    target, cursor = group(frame.text, cursor)
+                else:
+                    target, cursor = command(frame.text, cursor)
+                for _ in range(PATCH_COMMAND_ARITY[frame.name] - 1):
+                    _, cursor = group(frame.text, skip_space(frame.text, cursor))
+                frame.end = cursor
+                self.math_aliases_used.add("ADR-005 preamble patch skipped: \\" + frame.name + " " + target.strip())
+                frame.out.append(" ")
             elif frame.name in {"iftrue", "iffalse"}:
                 action = self._expand_literal_condition(frame)
             elif frame.name in {"input", "include", "subfile"}:

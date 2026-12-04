@@ -219,6 +219,34 @@ def bibliography_citation_probe(body, gatherer):
 LARGE_BIB_LIMIT = 256 * 1024 * 1024
 
 
+def _parse_bib(gatherer, text, strings, **kwargs):
+    """parse_bibtex with the ADR-005 tolerant fallback to BibTeX's brace counting.
+
+    The escape-aware scan stays first. Only when it cannot close a delimiter is
+    the same file read again the way BibTeX reads it (a backslash does not
+    escape a brace); partial results of the failed attempt are discarded.
+    """
+    conflicts = kwargs.get("duplicate_conflicts")
+    skipped = kwargs.get("skipped_entries")
+    marks = (len(conflicts) if conflicts is not None else 0, len(skipped) if skipped is not None else 0)
+    saved_strings = dict(strings)
+    try:
+        return parse_bibtex(text, strings, **kwargs)
+    except ParseError as exc:
+        if (not getattr(gatherer, "tolerant", False) or not str(exc).startswith(
+                ("Unclosed balanced argument", "Unclosed BibTeX quoted value"))):
+            raise
+    if conflicts is not None:
+        del conflicts[marks[0]:]
+    if skipped is not None:
+        del skipped[marks[1]:]
+    strings.clear()
+    strings.update(saved_strings)
+    entries = parse_bibtex(text, strings, raw_braces=True, **kwargs)
+    gatherer.math_aliases_used.add("ADR-005 .bib read with BibTeX brace counting (backslash does not escape braces)")
+    return entries
+
+
 def _read_bib(gatherer, path, citations):
     """Read a .bib; ADR-003 tolerant mode filters an oversized one to cited entries.
 
@@ -328,7 +356,7 @@ def bibliography(gatherer, body):
             body = body[:start] + r"\citeyear" + body[end:]
         if edits:
             gatherer.math_aliases_used.add("Source shortcite normalized to citeyear; citation keys unchanged")
-    citations = citation_keys(bibliography_citation_probe(body, gatherer))
+    citations = citation_keys(bibliography_citation_probe(body, gatherer), allow_empty=getattr(gatherer, "tolerant", False))
     inline_keys = {e["key"] for e in entries}
     strings, unresolved_strings, resolution_state = {}, set(), {}
     gatherer.multibib_scoped_keys = {None: set(inline_keys)}
@@ -341,9 +369,10 @@ def bibliography(gatherer, body):
             scope_strings, scope_state, parsed = {}, {}, []
             for path in gatherer.bib_files:
                 if path in paths:
-                    batch = parse_bibtex(_read_bib(gatherer, path, citations), scope_strings,
+                    batch = _parse_bib(gatherer, _read_bib(gatherer, path, citations), scope_strings,
                                          resolution_state=scope_state,
-                                         duplicate_conflicts=getattr(gatherer, "bibtex_duplicate_conflicts", None))
+                                         duplicate_conflicts=getattr(gatherer, "bibtex_duplicate_conflicts", None),
+                                         skipped_entries=getattr(gatherer, "bibtex_skipped_entries", None))
                     for entry in batch:
                         entry["source_file"] = gatherer.source_label(path)
                         entry["bibliography_scope"] = scope
@@ -362,10 +391,11 @@ def bibliography(gatherer, body):
     else:
         for path in gatherer.bib_files:
             # BibTeX percentages inside a braced URL/abstract are data, not TeX comments.
-            entries.extend(parse_bibtex(_read_bib(gatherer, path, citations), strings,
+            entries.extend(_parse_bib(gatherer, _read_bib(gatherer, path, citations), strings,
                                         unresolved_strings=unresolved_strings,
                                         resolution_state=resolution_state,
-                                        duplicate_conflicts=getattr(gatherer, "bibtex_duplicate_conflicts", None)))
+                                        duplicate_conflicts=getattr(gatherer, "bibtex_duplicate_conflicts", None),
+                                         skipped_entries=getattr(gatherer, "bibtex_skipped_entries", None)))
     missing = set(citations) - {"*"} - {e["key"] for e in entries}
     # An absent bibliography file may contain shared @string definitions rather
     # than entries. It is unnecessary only when every explicit key is already
@@ -1637,7 +1667,7 @@ def validate_multibib_citations(gatherer, nodes):
             start = end + int(text[end:end + 1] == "*")
             start = options(text, options(text, start))
             _, after = group(text, start)
-            keys = set(citation_keys(text[pos:after]))
+            keys = set(citation_keys(text[pos:after], allow_empty=getattr(gatherer, "tolerant", False)))
             if "*" in keys:
                 raise ParseError("Multibib wildcard requires source-scoped bibliography selection")
             scope = None
@@ -1819,6 +1849,9 @@ def parse_versions(aid, sources, *, version_executor=None, bbl_fallback=False, a
         if getattr(gatherer, "bibtex_duplicate_conflicts", None):
             # ADR-003 sidecar: first value kept (BibTeX semantics), ignored ones listed.
             record["bibtex_duplicate_field_conflicts"] = gatherer.bibtex_duplicate_conflicts
+        if getattr(gatherer, "bibtex_skipped_entries", None):
+            # ADR-005 sidecar: entries BibTeX itself would skip.
+            record["bibtex_skipped_entries"] = gatherer.bibtex_skipped_entries
         if unverified:
             # ADR-003: success with constructs kept verbatim (or layout dropped);
             # reported separately from clean success in coverage statistics.
@@ -1848,6 +1881,7 @@ def _prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None,
     def reader(gatherer, body):
         if tolerant:
             gatherer.bibtex_duplicate_conflicts = []
+            gatherer.bibtex_skipped_entries = []
         return bibliography(gatherer, body)
     return prepare_version(
         aid, version, path, bbl_fallback, artifact_root,

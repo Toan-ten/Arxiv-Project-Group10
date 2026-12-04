@@ -9,6 +9,7 @@ from ._parser_specs import CAPTION_SOURCE_TOKENS
 from ._parser_specs import FONT_SIZE_ENVS
 from ._parser_specs import FORMATTING
 from ._parser_specs import KEEP_COMMANDS
+from ._parser_specs import UNVERIFIED_REFUSED_COMMANDS
 from ._parser_specs import _CITATION_RE
 from .latex import FORMATTING_BINDINGS
 from .latex import ParseError
@@ -374,6 +375,15 @@ class FormattedLeaves:
                         start = skip_space(raw, end)
                         value, end = group(raw, start)
                         out.append(raw[pos:start] + "{" + prose(value, depth + 1) + "}")
+                    elif (getattr(self, "tolerant", False) and name not in UNVERIFIED_REFUSED_COMMANDS
+                          and not name.startswith(("if", "else", "fi")) and "@" not in name
+                          and re.fullmatch(r"[A-Za-z]+\*?", name)):
+                        # ADR-005: the caption is kept as raw source in its figure
+                        # leaf; an uninterpreted command keeps its exact span there
+                        # and is counted like ADR-003 prose commands.
+                        end = opaque_arguments(raw, end)
+                        out.append(raw[pos:end])
+                        self.unverified["caption:" + name] += 1
                     else:
                         raise ParseError("Unverified caption command: " + name)
                 else:

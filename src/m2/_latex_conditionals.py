@@ -41,6 +41,10 @@ class ConditionalsMixin:
         # Only two literal character tokens. Control sequences may
         # expand during TeX's comparison, so never assume if0 is false.
         chars = frame.text[start:start + 2]
+        if re.fullmatch(r"[A-Za-z0-9{}][\t\r\n]", chars):
+            # End of line (or a tab) after the first character is a TeX space
+            # token: the common "\if0<newline>" idiom compares 0 with a space.
+            chars = chars[0] + " "
         if not re.fullmatch(r"[A-Za-z0-9{} ]{2}", chars):
             raise ParseError("Unsupported conditional/dynamic compilation command: if")
         selected, after = self._branch(frame.text, frame.pos, frame.name, truth=chars[0] == chars[1], known=self.booleans, operand_end=start + 2)

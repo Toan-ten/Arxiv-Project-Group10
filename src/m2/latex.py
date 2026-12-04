@@ -290,4 +290,33 @@ class Gatherer(ExpansionMixin, DeclarationsMixin, AcronymSourcesMixin, Condition
             if "tcbset" in self.macros:
                 raise ParseError("Locally redefined tcbset requires TeX semantics")
             self.box_styles = box_styles(preamble)
-        return roots[0].relative_to(self.root).as_posix(), text[starts[0].end():ends[0].start()]
+        body = text[starts[0].end():ends[0].start()]
+        if self.tolerant:
+            body = self._close_groups_at_document_end(body)
+        return roots[0].relative_to(self.root).as_posix(), body
+
+    def _close_groups_at_document_end(self, body):
+        """ADR-005: brace groups still open at ``\\end{document}`` end there.
+
+        TeX only warns ("\\end occurred inside a group at level N") and the text
+        is typeset as usual, typically ``{\\color{black} ...`` left open by a
+        revision marker. Escapes and literal regions are not counted; any
+        closing brace without an opener keeps the source unchanged.
+        """
+        lexical, depth, cursor = mask_literals(body), 0, 0
+        while cursor < len(lexical):
+            char = lexical[cursor]
+            if char == "\\":
+                cursor += 2
+                continue
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth < 0:
+                    return body
+            cursor += 1
+        if depth <= 0:
+            return body
+        self.math_aliases_used.add(f"ADR-005 {depth} brace group(s) open at end of document closed there")
+        return body + "}" * depth

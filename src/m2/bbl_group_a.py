@@ -470,7 +470,7 @@ def prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None, 
                 # Never certify a tree whose cited keys lack bibliography evidence.
                 if citation_validator is not None:
                     citation_validator(gatherer, tree.nodes)
-                expanded_citations = {key for node in tree.nodes for key in citation_keys(node["content"])}
+                expanded_citations = {key for node in tree.nodes for key in citation_keys(node["content"], allow_empty=getattr(gatherer, "tolerant", False))}
                 used = expanded_citations - {"*"}
                 _register_bibtex_case_aliases(used, [*entries, *gatherer.bibliography_candidates], gatherer)
                 bbl_key_aliases = getattr(gatherer, "bbl_key_aliases", {})
@@ -696,7 +696,7 @@ def bibliography(gatherer, body):
             body = body[:start] + r"\citeyear" + body[end:]
         if edits:
             gatherer.math_aliases_used.add("Source shortcite normalized to citeyear; citation keys unchanged")
-    citations = citation_keys(bibliography_citation_probe(body, gatherer))
+    citations = citation_keys(bibliography_citation_probe(body, gatherer), allow_empty=getattr(gatherer, "tolerant", False))
     inline_keys = {e["key"] for e in entries}
     strings = {}
     for path in gatherer.bib_files:

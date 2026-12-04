@@ -726,7 +726,7 @@ class FrontmatterContent:
         frame.flush()
         start = skip_space(frame.text, frame.end)
         declaration = (frame.name in {"acknowledgments", "acknowledgements"} and frame.text[start:start + 1] != "{"
-                       and ((self.gatherer.document_class or "").startswith("revtex") or ((self.gatherer.document_class or "").startswith(("aastex", "ametsocV6")) or self.gatherer.document_class == "spie" or self.gatherer.packages & {"jheppub", "jcappub"})))
+                       and ((self.gatherer.document_class or "").startswith("revtex") or ((self.gatherer.document_class or "").startswith(("aastex", "ametsocV6")) or self.gatherer.document_class == "spie" or self.gatherer.packages & {"jheppub", "jcappub", "pos"})))
         if not declaration:
             raw, frame.end = group(frame.text, frame.end)
         if frame.depth == 0:

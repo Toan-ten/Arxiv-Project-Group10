@@ -27,6 +27,14 @@ TEX_DISTRIBUTION_INPUTS = {
     "psfig", "psfig.tex", "pstricks", "pstricks.tex", "texnansi.enc",
 }
 
+# ADR-005: M1 keeps only .tex/.bib/.bbl (src/m1/arxiv/source.py KEPT_SUFFIXES).
+# A literal input naming one of these suffixes was a drawing or package file
+# that M1 removed by contract, like an image; it carries no prose.
+M1_EXCLUDED_INPUT_SUFFIXES = {
+    ".tikz", ".pgf", ".pdf_tex", ".pdf_t", ".pdftex_t", ".eps_tex", ".tpx", ".tikzstyles",
+    ".sty", ".cls", ".def", ".fd", ".clo", ".cfg",
+}
+
 
 def safe_path(root, relative, parent=None):
     if not isinstance(relative, str) or not relative or "\x00" in relative:
@@ -285,6 +293,30 @@ class SourceIncludesMixin:
             self.packages.add(name.split(".")[0].lower())
         return True
 
+    def _absent_input_without_content(self, frame, target):
+        """ADR-005 (tolerant only): absent files that carry no recoverable prose.
+
+        * ``\\input``/``\\include`` of a literal name whose own suffix is one M1
+          removes by contract (drawings, package files): omitted like an image.
+        * ``\\include`` of an absent ``.tex``: LaTeX itself only warns ("No file")
+          and typesets nothing, so the compiled paper has no text from it.
+
+        Runs only after exact resolution failed; never applies to ``\\input`` of a
+        missing ``.tex`` (LaTeX reports an error), BibTeX or a ``.bbl``. Each use
+        is recorded in ``normalization_notes`` with the requested name.
+        """
+        if not getattr(self, "tolerant", False) or frame.name not in {"input", "include"}:
+            return False
+        name = target.strip()
+        suffix = PurePosixPath(name).suffix.lower()
+        if suffix in M1_EXCLUDED_INPUT_SUFFIXES:
+            self.math_aliases_used.add("ADR-005 input removed by M1 source policy: " + name)
+            return True
+        if frame.name == "include" and suffix in {"", ".tex"}:
+            self.math_aliases_used.add("ADR-005 absent include typeset as empty by LaTeX: " + name)
+            return True
+        return False
+
     def _expand_source_input(self, frame):
         if frame.name == "subfile" and frame.name in self.macros:
             raise ParseError("Locally redefined subfile requires TeX semantics")
@@ -314,6 +346,10 @@ class SourceIncludesMixin:
                         self.packages.add(library)
                     self.math_aliases_used.add(
                         "TeX distribution library preamble input: " + target)
+                    frame.out.append(" ")
+                    frame.pos = frame.end
+                    return 'continue'
+                if self._absent_input_without_content(frame, target):
                     frame.out.append(" ")
                     frame.pos = frame.end
                     return 'continue'

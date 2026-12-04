@@ -40,8 +40,12 @@ def grouped_natbib_keys(text):
     return text
 
 
-def citation_keys(text):
-    """Read literal citation keys with balanced notes; never expand key macros."""
+def citation_keys(text, *, allow_empty=False):
+    """Read literal citation keys with balanced notes; never expand key macros.
+
+    ``allow_empty`` (ADR-005, tolerant mode): an empty item such as ``\\cite{a,}``
+    requests no entry, as in LaTeX, instead of refusing the version.
+    """
     result, pos = [], 0
     while pos < len(text):
         if text[pos] != "\\":
@@ -65,7 +69,7 @@ def citation_keys(text):
                         raw_options, cursor = group(text, cursor, "[", "]")
                         caption = listing_options(raw_options).get("caption")
                         if caption:
-                            result.extend(citation_keys(caption))
+                            result.extend(citation_keys(caption, allow_empty=allow_empty))
                 closing = r"\end{" + env + "}"
                 stop = text.find(closing, after)
                 if stop < 0:
@@ -84,8 +88,14 @@ def citation_keys(text):
                 # match downstream; do not expand macros or invent empty keys.
                 # Repeated/non-ASCII whitespace is outside this bounded subset
                 # because prose normalization must not change key identity.
+                if not key and allow_empty:
+                    # LaTeX only warns for an empty item (\cite{a,} or \cite{})
+                    # and prints "?": no bibliography entry is requested.
+                    continue
                 literal_key = re.fullmatch(r"[^{}\\\s]+(?: [^{}\\\s]+)*", key)
-                if not literal_key or ("*" in key and (name != "nocite" or key != "*")):
+                # "*" is a legal BibTeX key character; only the bare "*" is the
+                # \nocite wildcard and stays reserved to \nocite.
+                if not literal_key or (key == "*" and name != "nocite"):
                     raise ParseError("Unsupported/empty citation key syntax: " + repr(key))
                 result.append(key)
         pos = end

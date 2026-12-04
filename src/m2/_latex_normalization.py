@@ -33,7 +33,7 @@ def normalize(text, aliases=None, *, inline=True):
         def cite(m):
             # A nocite wildcard selects the entire bibliography, never an alias.
             keys = [("*" if k.strip() == "*" and m[1] == r"\nocite" else aliases.get(k.strip(), k.strip()))
-                    for k in m[2].split(",")]
+                    for k in m[2].split(",") if k.strip()]
             return m[1] + "{" + ",".join(dict.fromkeys(keys)) + "}"
         text = re.sub(r"(\\(?:[cC]ite[a-zA-Z]*|[tT]extcite|[pP]arencite|[aA]utocite|onlinecite|nocite)\*?(?:\s*\[[^\]]*\]){0,2})\s*\{([^{}]*)\}", cite, text)
     pieces, cursor = [], 0

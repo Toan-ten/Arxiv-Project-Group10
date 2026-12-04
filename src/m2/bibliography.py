@@ -32,18 +32,42 @@ def authors(value):
     return [p for p in parts if p] or None
 
 
-def _value(text, pos, strings, unresolved_strings=None, string_dependencies=None):
+def bibtex_group(text, pos, opening="{", closing="}"):
+    """BibTeX's own delimiter matching: every brace counts, backslash or not.
+
+    ADR-005 fallback only. BibTeX does not treat ``\\}`` as an escaped brace, so
+    ``{Temkin, H.\\}`` ends the field at that brace.
+    """
+    pos = skip_space(text, pos)
+    if pos >= len(text) or text[pos] != opening:
+        raise ParseError(f"Expected {opening!r} near {text[pos:pos + 70]!r}")
+    depth, cursor = 0, pos + 1
+    while cursor < len(text):
+        char = text[cursor]
+        if char == closing and depth == 0:
+            return text[pos + 1:cursor], cursor + 1
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth < 0:
+                raise ParseError("Unbalanced BibTeX braces")
+        cursor += 1
+    raise ParseError(f"Unclosed BibTeX entry near {text[pos:pos + 70]!r}")
+
+
+def _value(text, pos, strings, unresolved_strings=None, string_dependencies=None, raw_braces=False):
     chunks = []
     while True:
         pos = skip_space(text, pos)
         if pos >= len(text):
             raise ParseError("Missing BibTeX field value")
         if text[pos] == "{":
-            chunk, pos = group(text, pos)
+            chunk, pos = (bibtex_group if raw_braces else group)(text, pos)
         elif text[pos] == '"':
             start, pos, depth = pos + 1, pos + 1, 0
             while pos < len(text):
-                if text[pos] == "\\":
+                if text[pos] == "\\" and not raw_braces:
                     pos += 2
                     continue
                 depth += int(text[pos] == "{") - int(text[pos] == "}")
@@ -72,10 +96,13 @@ def _value(text, pos, strings, unresolved_strings=None, string_dependencies=None
 
 
 def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_state=None,
-                 duplicate_conflicts=None):
+                 duplicate_conflicts=None, skipped_entries=None, raw_braces=False):
     # duplicate_conflicts (ADR-003): when a list is given, a conflicting repeated field
     # keeps its FIRST value, as BibTeX itself does ("I'm ignoring ... extra field"),
     # and the discarded value is appended there; by default the conflict refuses.
+    # skipped_entries (ADR-005): when a list is given, an entry whose citation key
+    # is missing, empty or unsafe is skipped and listed there, as BibTeX itself
+    # does ("I'm skipping whatever remains of this entry"); by default it refuses.
     entries, pos = [], 0
     strings = {} if strings is None else strings
     # Working dependency evidence only; exported entries/schema stay unchanged.
@@ -96,7 +123,7 @@ def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_stat
             continue
         typ = m[1].lower()
         opening = pos + m.end() - 1
-        body, pos = group(text, opening, m[2], "}" if m[2] == "{" else ")")
+        body, pos = (bibtex_group if raw_braces else group)(text, opening, m[2], "}" if m[2] == "{" else ")")
         if typ in {"comment", "preamble"}:
             continue
         if typ == "string":
@@ -104,18 +131,23 @@ def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_stat
             if not match:
                 raise ParseError("Invalid BibTeX @string")
             unknown = set() if dependencies is not None else unresolved_strings
-            strings[match[1].lower()], _ = _value(body, match.end(), strings, unknown, dependencies)
+            strings[match[1].lower()], _ = _value(body, match.end(), strings, unknown, dependencies, raw_braces)
             if dependencies is not None:
                 dependencies[match[1].lower()] = unknown
                 if unresolved_strings is not None:
                     unresolved_strings.update(unknown)
             continue
-        if "," not in body:
+        if "," not in body and skipped_entries is None:
             raise ParseError("BibTeX entry has no citation key separator")
-        key, body = body.split(",", 1)
+        # BibTeX accepts "@misc{key}": a key closed by the entry delimiter, no fields.
+        key, rest = body.split(",", 1) if "," in body else (body, "")
         key = key.strip()
         if not key or re.search(r"[\s{}\\]", key):
+            if skipped_entries is not None:
+                skipped_entries.append(dict(entry_type=typ, reason="unsafe_or_empty_key", text=body[:80]))
+                continue
             raise ParseError("Unsafe/empty BibTeX citation key")
+        body = rest
         fields, cursor = {}, 0
         unknown = set() if entry_dependencies is not None else unresolved_strings
         local_fields = {} if field_dependencies is not None else None
@@ -135,7 +167,7 @@ def parse_bibtex(text, strings=None, *, unresolved_strings=None, resolution_stat
                 raise ParseError(f"Malformed BibTeX fields for {key}: {body[cursor:cursor+40]!r}")
             field = match[1].lower()
             field_unknown = set() if local_fields is not None else unknown
-            value, cursor = _value(body, cursor + match.end(), strings, field_unknown, dependencies)
+            value, cursor = _value(body, cursor + match.end(), strings, field_unknown, dependencies, raw_braces)
             if local_fields is not None:
                 local_fields.setdefault(field, set()).update(field_unknown)
                 unknown.update(field_unknown)
