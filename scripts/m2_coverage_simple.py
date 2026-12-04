@@ -14,7 +14,7 @@ import tempfile
 import uuid
 import zipfile
 
-RUNTIME_SHA = "36c47d174c604177054fb9d2f260e0ccaad1b001"
+RUNTIME_SHA = "4348ceeefd92cda7971a07b866e318e2fcf83eb6"
 PARSER_SHA = "7c1482b5006eadf09f37575dc276cb92336ebc8e"
 PARSER_FP = "94b3cdd49f7d6a482f0fa0d406d2ad65fb135a7ccfd9221a70bb220f465ffa46"
 
