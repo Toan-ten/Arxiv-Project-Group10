@@ -39,6 +39,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from src.id_ranges import iter_assigned_ids  # noqa: E402
+from src.m3.schemas import canonical_schemas  # noqa: E402
 
 CONTRACT = "m3-input-contract-v1"
 M2_TABLES = ("elements", "hierarchy", "bibtex")
@@ -49,27 +50,6 @@ DIFF_CHANGES = {"added", "removed", "renamed", "merged", "split", "content_chang
 VERSION_STATUSES = {"success", "parse_error", "empty_no_tex", "source_unavailable", "input_error",
                     "timeout", "checksum_error"}
 
-
-def canonical_schemas() -> dict[str, pa.Schema]:
-    """Schema chuẩn của 5 bảng đầu vào M3 (papers/references theo m1-tables-v3)."""
-    string, dictionary = pa.string(), pa.dictionary(pa.int32(), pa.string())
-    names = pa.list_(string)
-    return {
-        "papers": pa.schema([pa.field("arxiv_id", string, False), pa.field("title", string),
-                             pa.field("authors", names), pa.field("submission_date", string),
-                             pa.field("revised_dates", names), pa.field("venue", string)]),
-        "references": pa.schema([pa.field("arxiv_id", string, False), pa.field("ref_arxiv_id", string, False),
-                                 pa.field("ref_title", string), pa.field("ref_authors", names),
-                                 pa.field("ref_submission_date", string), pa.field("ref_s2_id", string)]),
-        "elements": pa.schema([pa.field("element_id", string, False), pa.field("arxiv_id", string, False),
-                               pa.field("kind", dictionary, False), pa.field("content", string)]),
-        "hierarchy": pa.schema([pa.field("arxiv_id", string, False), pa.field("version", pa.int64(), False),
-                                pa.field("element_id", string, False), pa.field("parent_id", string, False)]),
-        "bibtex": pa.schema([pa.field("arxiv_id", string, False), pa.field("citation_key", string, False),
-                             pa.field("entry_type", dictionary, False), pa.field("title", string),
-                             pa.field("authors", names), pa.field("year", pa.int64()), pa.field("doi", string),
-                             pa.field("journal", string), pa.field("url", string)]),
-    }
 
 
 def schema_signature(schema: pa.Schema) -> list[tuple[str, str, bool]]:

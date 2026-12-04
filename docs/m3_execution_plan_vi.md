@@ -1,3 +1,7 @@
+# Kế hoạch M3 trước khi chuyển sang pipeline nhóm
+
+Tài liệu này ghi lại kế hoạch cũ. Lệnh chạy, quota và giao thức đánh giá hiện hành nằm trong [hướng dẫn M3](m3.md); dùng `python -m scripts.m3 --help`.
+
 # Kế hoạch thực hiện M3 cho MSSV 24120260
 
 ## 1. Phạm vi và điều kiện đầu vào
