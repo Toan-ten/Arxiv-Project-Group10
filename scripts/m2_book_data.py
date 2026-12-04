@@ -157,6 +157,10 @@ def build(reports):
                        max_depth=max(depths, default=None),
                        mean_depth=(sum(depths) / len(depths)) if depths else None),
         error_families=dict(families.most_common()),
+        # ADR-006 quality indicators: reported, not quarantined.
+        quality=dict(versions_with_unresolved_citations=total_of("versions_with_unresolved_citations"),
+                     unresolved_citation_keys=total_of("unresolved_citation_keys"),
+                     resolved_field_conflicts=total_of("resolved_field_conflicts")),
         external_bbl=dict(bbl),
     )
     metrics = [m for _, s, _, _ in loaded for m in s["cohort_metrics"]]

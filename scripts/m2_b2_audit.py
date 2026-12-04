@@ -129,6 +129,12 @@ def audit_attempt(attempt, rows, runner, *, expected_parser_commit):
                     raise ValueError("Hierarchy reaches a different version root")
             aliases = record.get("citation_aliases", {})
             own = {b["key"] for b in record.get("bibliography_evidence", [])}
+            # ADR-006: a cited key with no entry in any bibliography of this version is
+            # kept literal (LaTeX prints "?") and must be declared on the version.
+            unresolved = set(record.get("unresolved_citation_keys", []))
+            if unresolved & own:
+                raise ValueError("Declared unresolved citation has bibliography evidence")
+            keys -= unresolved
             if not keys <= bib or any(not any(k in own and v == key for k, v in aliases.items()) for key in keys):
                 raise ValueError("Citation lacks bibliography evidence in its own version")
         for name in TABLES:
@@ -238,6 +244,12 @@ def audit_publication(payload, rows):
                 raise ValueError("Hierarchy reaches a different version root")
         aliases = rec.get("citation_aliases", {})
         own = {b["key"] for b in rec.get("bibliography_evidence", [])}
+        # ADR-006: a cited key with no entry in any bibliography of this version is
+        # kept literal (LaTeX prints "?") and must be declared on the version.
+        unresolved = set(rec.get("unresolved_citation_keys", []))
+        if unresolved & own:
+            raise ValueError("Declared unresolved citation has bibliography evidence")
+        keys -= unresolved
         if not keys <= bib or any(not any(k in own and value == key for k, value in aliases.items()) for key in keys):
             raise ValueError("Citation lacks bibliography evidence in its own version")
     if any(e["version"] not in {r["version"] for r in records} for e in normalized["hierarchy"]):

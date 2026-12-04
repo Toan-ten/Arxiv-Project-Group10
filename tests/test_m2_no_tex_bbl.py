@@ -153,6 +153,6 @@ def test_bibliography_policy_compares_no_tex_values_with_tex_versions(tmp_path):
     payload, _ = _payload(tmp_path, {1: {"main.tex": TEX, "main.bbl": BBL_BIBITEM},
                                      2: {"output.bbl": other}}, [2])
     policy = release.bibliography_policy([payload])
-    fields = {(i["canonical_key"], i["field"]) for i in policy["issues"]}
-    # Cùng tài liệu, khác năm giữa hai phiên bản: phải được nêu để rà, không tự chọn.
-    assert policy["status"] == "UNRESOLVED" and any(f == "year" for _, f in fields)
+    fields = {(i["canonical_key"], i["field"]) for i in policy["resolved_field_conflicts"]}
+    # Cùng tài liệu, khác năm giữa hai phiên bản: được ghi lại, giữ giá trị phiên bản sớm nhất (ADR-006).
+    assert any(f == "year" for _, f in fields)

@@ -83,8 +83,8 @@ def test_suppressed_fields_cannot_erase_source_conflict(tmp_path,body_success):
     assert all(r["bibliography_evidence"][0]["authors"] is None for r in payload["versions"])
     assert all(r["bibliography_evidence"][0]["_identity_fields"]["authors"] for r in payload["versions"])
     proof=release.bibliography_policy([payload])
-    assert proof["status"]=="UNRESOLVED",proof
-    assert any(i["field"]=="authors" for i in proof["issues"])
+    # Suppressed exported fields still surface the source conflict (ADR-006: settled by rule).
+    assert any(i["field"]=="authors" for i in proof["resolved_field_conflicts"]),proof
 
 
 def test_multi_bbl_union_preserves_original_key_and_file():

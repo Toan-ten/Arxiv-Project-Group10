@@ -628,7 +628,11 @@ def statistics(records,quality):
         raw_body_success_fraction_eligible=raw/eligible if eligible else None,
         gate_accepted_fraction_all=(raw-quarantined)/total if total else None,
         parse_error_versions=statuses["parse_error"],
-        rejected_body_with_bibliography=statuses["bibliography_only"]+statuses["bbl_fallback"])
+        rejected_body_with_bibliography=statuses["bibliography_only"]+statuses["bbl_fallback"],
+        # ADR-006 quality indicators (reported, not quarantined).
+        resolved_field_conflicts=len(quality.get("resolved_field_conflicts",[])),
+        versions_with_unresolved_citations=sum(bool(r.get("unresolved_citation_keys")) for r in records),
+        unresolved_citation_keys=sum(len(r.get("unresolved_citation_keys",[])) for r in records))
 
 
 def csv_write(path,fields,rows):
@@ -673,6 +677,7 @@ def snapshot(ctx,*,consolidate=False,allow_partial=False,stop_reason=None):
         processing_status="COMPLETE" if done==numbers else "PARTIAL",dataset_ready=False,
         versions=0,publications=0,statuses={},tables={n:0 for n in TABLES},raw_body_success_versions=0,
         gate_accepted_body_versions=0,quarantined_body_versions=0,eligible_body_versions=0,
+        resolved_field_conflicts=0,versions_with_unresolved_citations=0,unresolved_citation_keys=0,
         expected_publication_slots=100*len(numbers),omitted_publications=0,cohort_metrics=[],unresolved_publications=[],table_output_bytes=0,
         performance_scope="original cohort attempt measurements; resumed attempts are not a cold end-to-end benchmark",
         external_bbl_usage=[],bibliography_before_dedup=None)
@@ -696,7 +701,7 @@ def snapshot(ctx,*,consolidate=False,allow_partial=False,stop_reason=None):
                 except sqlite3.IntegrityError as exc:raise ValueError("Duplicate publication across cohort outputs; no split-version union") from exc
             if checked.get("external_bbl_usage"):summary["external_bbl_usage"].append(dict(cohort=n,**checked["external_bbl_usage"]))
             q=checked["quality"];stats=statistics(checked["records"],q);cohorts.append(dict(cohort=n,**stats))
-            for key in ("versions","publications","raw_body_success_versions","gate_accepted_body_versions","quarantined_body_versions","eligible_body_versions"):
+            for key in ("versions","publications","raw_body_success_versions","gate_accepted_body_versions","quarantined_body_versions","eligible_body_versions","resolved_field_conflicts","versions_with_unresolved_citations","unresolved_citation_keys"):
                 summary[key]+=stats[key]
             summary["omitted_publications"]+=len(checked["marker"]["input_evidence"]["omitted_ids"])
             counts.update(stats["statuses"]);summary["unresolved_publications"].extend(q["unresolved_publications"])
@@ -885,7 +890,7 @@ def audit_member(path,config,*,expected_target=None):
             if key in versions:raise ValueError("Duplicate version in member receipts")
             versions.add(key)
         values=statistics(checked["records"],checked["quality"]);counts.update(values["statuses"])
-        for key in ("versions","publications","raw_body_success_versions","gate_accepted_body_versions","quarantined_body_versions","eligible_body_versions"):
+        for key in ("versions","publications","raw_body_success_versions","gate_accepted_body_versions","quarantined_body_versions","eligible_body_versions","resolved_field_conflicts","versions_with_unresolved_citations","unresolved_citation_keys"):
             stats[key]+=values[key]
         omitted+=len(checked["marker"]["input_evidence"]["omitted_ids"]);unresolved.extend(checked["quality"]["unresolved_publications"])
         for name,source in checked["tables"].items():
@@ -941,7 +946,7 @@ def group_finalize(config):
                     db.executemany("INSERT INTO versions VALUES (?,?)",member["versions"])
                 except sqlite3.IntegrityError as exc:raise ValueError("Duplicate publication/version across members; split unions forbidden") from exc
                 summary=member["summary"];counts.update(summary["statuses"])
-                for k in ("versions","publications","raw_body_success_versions","gate_accepted_body_versions","quarantined_body_versions","eligible_body_versions","omitted_publications"):
+                for k in ("versions","publications","raw_body_success_versions","gate_accepted_body_versions","quarantined_body_versions","eligible_body_versions","omitted_publications","resolved_field_conflicts","versions_with_unresolved_citations","unresolved_citation_keys"):
                     totals[k]+=summary[k]
                 for name in TABLES:
                     for batch in pq.ParquetFile(member["path"]/f"{name}.parquet").iter_batches(batch_size=4096):

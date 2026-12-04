@@ -79,9 +79,8 @@ In tolerant mode:
 - Several `\documentclass` roots without recorded jobname evidence still refuse
   (139 versions in the c1aa01d run). arXiv's ordering of top-level files is not
   recorded by M1.
-- A cited key without a bibliography entry still refuses the version (283 versions):
-  allowing it requires relaxing the own-version citation evidence check in
-  `scripts/m2_b2_audit.py`, which this ADR does not do.
+- A cited key without a bibliography entry still refuses the version under this ADR
+  (283 versions); ADR-006 later keeps such keys literal and declared.
 - `\ifdefined\X` for a command the source never defines stays unsupported: packages
   may define it.
 

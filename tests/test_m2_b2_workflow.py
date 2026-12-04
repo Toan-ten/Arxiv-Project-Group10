@@ -17,9 +17,13 @@ def fixture_archive(root, number, *, conflict=False, unsafe=None):
     versions={}
     for v in (1,2):
         source=paper/f"v{v}";source.mkdir()
+        # conflict=True: v2 also carries a hand-written reference list in the body,
+        # which still needs review (ADR-006 settles field conflicts by rule instead).
+        body=(r"Preserved $x=y$.\section*{References}Doe, J. 2025. Evidence." if conflict and v==2
+              else r"Preserved $x=y$ \cite{k}.\bibliography{refs}")
         (source/"main.tex").write_text(r"\documentclass{article}\begin{document}\section{Evidence}"
-            r"Preserved $x=y$ \cite{k}.\bibliography{refs}\end{document}",encoding="utf8")
-        (source/"refs.bib").write_text("@article{k,title={Evidence},author={Doe, Jane},year={"+str(2025 if conflict and v==2 else 2024)+"}}",encoding="utf8")
+            +body+r"\end{document}",encoding="utf8")
+        (source/"refs.bib").write_text("@article{k,title={Evidence},author={Doe, Jane},year={2024}}",encoding="utf8")
         versions[f"v{v}"]=dict(status="success",files=["main.tex","refs.bib"],
             file_checksums={n:audit.sha(source/n) for n in ["main.tex","refs.bib"]})
     versions.update(v3=dict(status="no_tex_source"),v4=dict(status="timeout"))

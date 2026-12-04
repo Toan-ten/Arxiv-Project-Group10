@@ -422,7 +422,11 @@ def prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None, 
         if gatherer.biblatex_rendering:
             record["bibliography_rendering_declarations"] = gatherer.biblatex_rendering
         if missing:
-            raise ParseError("Cited bibliography entries unavailable: " + ", ".join(missing[:12]))
+            if not getattr(gatherer, "tolerant", False):
+                raise ParseError("Cited bibliography entries unavailable: " + ", ".join(missing[:12]))
+            # ADR-006: LaTeX prints "?" for a key no bibliography defines; the text
+            # stays, the key stays literal and is declared on the version.
+            record["unresolved_citation_keys"] = sorted(missing)
         unify(aid, {version: entries})
         sources = []
         for kind, paths in ((".bib", gatherer.bib_files), (".bbl", gatherer.bbl_files)):
@@ -485,9 +489,18 @@ def prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None, 
                 entries.extend(entry for entry in gatherer.bibliography_candidates
                                if (entry["key"] in used_targets or "*" in expanded_citations)
                                and entry["key"] not in retained_keys)
-                unavailable = sorted(used_targets - {entry["key"] for entry in entries})
-                if unavailable:
+                available = {entry["key"] for entry in entries}
+                unavailable = sorted(used_targets - available)
+                if unavailable and not getattr(gatherer, "tolerant", False):
                     raise ParseError("Cited bibliography entries unavailable after expansion: " + ", ".join(unavailable[:12]))
+                # ADR-006: the declared list is the final one, after expansion,
+                # case aliases and candidates; a key resolved since is not declared.
+                unresolved = {key for key in (*record.get("unresolved_citation_keys", ()), *unavailable)
+                              if bbl_key_aliases.get(key, key) not in available}
+                if unresolved:
+                    record["unresolved_citation_keys"] = sorted(unresolved)
+                else:
+                    record.pop("unresolved_citation_keys", None)
                 case_aliases = getattr(gatherer, "bibtex_case_aliases", {})
                 for cited_alias in sorted(used & set(bbl_key_aliases)):
                     label = ("BibTeX case-insensitive key matched" if cited_alias in case_aliases

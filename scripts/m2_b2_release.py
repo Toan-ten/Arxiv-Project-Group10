@@ -20,7 +20,7 @@ import uuid
 from scripts import m2_b2_audit as audit, m2_b2_bbl_audit as native_audit
 from src.m2 import runner
 
-POLICY = "b2-bibliography-semantic-quarantine-v2"
+POLICY = "b2-bibliography-semantic-quarantine-v3"
 HELPERS = ("scripts/m2_b2_release.py", "scripts/m2_b2_audit.py", "scripts/m2_b2_bbl_audit.py")
 REPO = Path(__file__).resolve().parents[1]
 
@@ -142,14 +142,19 @@ def manual_bibliography_evidence(payload, record, source_versions=None, artifact
 
 
 def bibliography_policy(payloads, *, source_versions=None, artifact_root=None):
-    """Preserve all observed values, never select a winner for competing metadata.
+    """Report bibliography evidence; quarantine only what a fixed rule cannot settle.
 
-    Shared canonical identity is not evidence that a year/venue/type is correct.
-    Non-identical values require review, even apparent punctuation/abbreviations.
+    ADR-006: competing field values of one canonical entry are settled by the
+    union rule the native merge already applies (the value of the earliest
+    version, in version order, is kept; parsing.md asks for one unified entry).
+    They are listed in ``resolved_field_conflicts`` with every observed value and
+    do not quarantine the publication. Reference lists left in the body and
+    conflicting bibliography scopes still need review and stay ``UNRESOLVED``.
     Official schemas remain unchanged: quality/provenance is a working sidecar.
     """
-    issues=[];unresolved=set();success=0;success_by_publication=Counter()
+    issues=[];resolved=[];unresolved=set();success=0;success_by_publication=Counter()
     for payload in payloads:
+        exported_rows={(r["arxiv_id"],r["citation_key"]):r for r in payload["bibtex"]}
         groups=defaultdict(list)
         aids={r["arxiv_id"] for table in runner.TABLE_COLUMNS for r in payload[table]}
         aids.update(r["arxiv_id"] for r in payload["versions"] if "arxiv_id" in r)
@@ -201,24 +206,26 @@ def bibliography_policy(payloads, *, source_versions=None, artifact_root=None):
                         exported_value=exported, evidence_basis="source_identity_before_field_gate" if value!=exported else "exported_source_value"))
                 values={runner.encoded(e["value"]) for e in evidence}
                 if len(values)>1:
-                    unresolved.add(aid)
-                    issues.append(dict(arxiv_id=aid,canonical_key=key,field=field,status="UNRESOLVED",
-                                       reason="Competing source values; no adjudication evidence",evidence=evidence))
+                    row=exported_rows.get((aid,key),{})
+                    resolved.append(dict(arxiv_id=aid,canonical_key=key,field=field,status="RESOLVED_BY_RULE",
+                                         rule="adr-006-earliest-version-value",kept=row.get(field),
+                                         reason="Competing source values; earliest version value kept",evidence=evidence))
         for rec in records:
             for conflict in rec.get("bibliography_source_conflicts", []):
-                unresolved.add(aid)
-                issues.append(dict(arxiv_id=aid,canonical_key=rec.get("citation_aliases",{}).get(conflict["citation_key"],conflict["citation_key"]),
-                    field=conflict["field"],status="UNRESOLVED",reason="Source-scoped BBL union conflict requires review",
-                    native_conflict=conflict))
+                resolved.append(dict(arxiv_id=aid,canonical_key=rec.get("citation_aliases",{}).get(conflict["citation_key"],conflict["citation_key"]),
+                    field=conflict["field"],status="RESOLVED_BY_RULE",rule="adr-006-earliest-version-value",
+                    reason="Source-scoped BBL union conflict; first value kept",native_conflict=conflict))
         # Never silently drop a conflict already reported by the native union.
         for c in payload.get("bibliography_conflicts",[]):
             aid=records[0]["arxiv_id"]
-            if not any(i["arxiv_id"]==aid and i["canonical_key"]==c["citation_key"] and i["field"]==c["field"] for i in issues):
-                unresolved.add(aid)
-                issues.append(dict(arxiv_id=aid,canonical_key=c["citation_key"],field=c["field"],status="UNRESOLVED",
-                                   reason="Native union conflict requires review",native_conflict=c))
+            if not any(i["arxiv_id"]==aid and i["canonical_key"]==c["citation_key"] and i["field"]==c["field"] for i in resolved):
+                resolved.append(dict(arxiv_id=aid,canonical_key=c["citation_key"],field=c["field"],status="RESOLVED_BY_RULE",
+                                     rule="adr-006-earliest-version-value",kept=c.get("kept"),
+                                     reason="Native union conflict; earliest version value kept",native_conflict=c))
     issues.sort(key=lambda i:(i["arxiv_id"],i["canonical_key"],i["field"]))
+    resolved.sort(key=lambda i:(i["arxiv_id"],i["canonical_key"],i["field"]))
     return dict(policy=POLICY,status="UNRESOLVED" if issues else "CLEAR",issues=issues,
+        resolved_field_conflicts=resolved,
         unresolved_publications=sorted(unresolved),native_success_versions=success,
         uncertified_success_versions=sum(success_by_publication[aid] for aid in unresolved),
         note="Working Parquet is not certified release data when quality is UNRESOLVED")

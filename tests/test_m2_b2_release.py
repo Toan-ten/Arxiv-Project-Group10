@@ -131,7 +131,7 @@ def test_stale_lock_foreign_campaign_and_overlaps_refused(environment):
     with pytest.raises(ValueError,match="lock"):b2.execute(corpus,out,manifest,allow_experimental=True)
     assert lock.read_text()=="interrupted"
 
-def test_conflicting_metadata_is_not_certified_and_source_provenance_retained(environment):
+def test_conflicting_metadata_is_settled_by_rule_and_source_provenance_retained(environment):
     corpus,out,manifest=environment;source=corpus/"2508-00001/v2/refs.bib"
     source.write_text(source.read_text().replace("2024","2025"),encoding="utf8")
     paper=source.parent.parent
@@ -139,10 +139,14 @@ def test_conflicting_metadata_is_not_certified_and_source_provenance_retained(en
         data=audit.read(paper/name);data["versions"]["v2"]["file_checksums"]["refs.bib"]=audit.sha(source)
         (paper/name).write_bytes(runner.encoded(data))
     result=b2.execute(corpus,out,manifest,allow_experimental=True)
-    assert result["native_verified"] and not result["release_ready"]
-    assert result["quality_status"]=="UNRESOLVED" and result["uncertified_success_versions"]==2
-    root=Path(result["campaign"]);assert not (root/"READY.json").exists()
-    quality=audit.read(root/"quality.json");issue=next(i for i in quality["issues"] if i["field"]=="year")
+    # ADR-006: a competing field value no longer quarantines the publication; the
+    # earliest version's value is kept and every observed value stays as evidence.
+    assert result["native_verified"]
+    assert result["quality_status"]=="CLEAR" and result["uncertified_success_versions"]==0
+    root=Path(result["campaign"])
+    quality=audit.read(root/"quality.json");assert quality["issues"]==[]
+    issue=next(i for i in quality["resolved_field_conflicts"] if i["field"]=="year")
+    assert issue["status"]=="RESOLVED_BY_RULE" and issue["kept"]==2024
     assert {x["value"] for x in issue["evidence"]}=={2024,2025}
     assert all(x["source"] and x["raw_sha256"] and x["fields"] for x in issue["evidence"])
     before=(root/"quality.json").read_bytes()
@@ -157,7 +161,8 @@ def test_policy_checks_venue_not_present_in_official_schema(environment):
     payload=parse_versions("2508.00001",[(2,corpus/"2508-00001/v2"),(1,corpus/"2508-00001/v1")])
     before=copy.deepcopy(payload)
     result=b2.bibliography_policy([payload])
-    assert any(i["field"]=="booktitle" for i in result["issues"]) and payload==before
+    assert any(i["field"]=="booktitle" for i in result["resolved_field_conflicts"]) and payload==before
+    assert result["status"]=="CLEAR"
     reverse=copy.deepcopy(payload);reverse["versions"].reverse()
     assert b2.bibliography_policy([reverse])==result
 
