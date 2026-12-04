@@ -33,7 +33,7 @@ PARSER_SHA, PARSER_FINGERPRINT và TOOLS_SHA ghim trong cell cấu hình. Helper
 hằng số parser riêng: `freeze` nhận `--parser-sha/--parser-fingerprint` từ notebook và
 từ chối khi chúng khác commit/fingerprint của runtime thật. Vì helper không ghim cứng parser,
 một commit đã push có thể làm cả PARSER_SHA lẫn TOOLS_SHA. Bản phát hành hiện tại ghim cả
-hai vào `8c46e4a` (fingerprint `95572b7d…`). TOOLS_SHA trống thì Setup dừng. `TOLERANT = True` (mặc định, ADR-003 đã được nhóm chấp nhận)
+hai vào `19fd3d8` (fingerprint `d1e5b8b1…`). TOOLS_SHA trống thì Setup dừng. `TOLERANT = True` (mặc định, ADR-003 đã được nhóm chấp nhận)
 tạo profile `sequential-v3-tolerant` và campaign riêng, không trộn với campaign strict.
 Setup clone parser/tools riêng, verify Git blobs và actual SHA-256, CPU-only, dependencies.
 Profile riêng từng MSSV. Không trộn helpers/checkpoints/fingerprints cũ.
