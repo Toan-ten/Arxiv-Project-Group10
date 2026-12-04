@@ -5,6 +5,7 @@ import fcntl
 import gzip
 import importlib
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -36,6 +37,30 @@ def observed(tmp_path_factory):
     return [execute_fixture(root / f'run-{index}.json') for index in range(2)]
 
 
+_SUM_ROUNDOFF_FIELDS = {
+    'results[3].benchmark.assigned_paper_timings.average_seconds',
+    'results[3].benchmark.average_assigned_paper_seconds',
+    'results[3].benchmark.paper_timings.average_seconds',
+}
+
+
+def assert_results_equal(actual, expected, path='results'):
+    """Chỉ cho phép sai khác làm tròn ở ba số trung bình trên Python 3.11/3.12."""
+    assert type(actual) is type(expected), path
+    if isinstance(expected, dict):
+        assert actual.keys() == expected.keys(), path
+        for key in expected:
+            assert_results_equal(actual[key], expected[key], f'{path}.{key}')
+    elif isinstance(expected, list):
+        assert len(actual) == len(expected), path
+        for index, (left, right) in enumerate(zip(actual, expected)):
+            assert_results_equal(left, right, f'{path}[{index}]')
+    elif path in _SUM_ROUNDOFF_FIELDS:
+        assert math.isclose(actual, expected, rel_tol=0, abs_tol=1e-12), path
+    else:
+        assert actual == expected, path
+
+
 def test_notebook_outputs_match_current_runtime_golden(observed):
     with gzip.open(GOLDEN / 'm1_notebook.json.gz', 'rt', encoding='utf-8') as handle:
         expected = json.load(handle)
@@ -45,8 +70,9 @@ def test_notebook_outputs_match_current_runtime_golden(observed):
     # Chỉ rõ đường dẫn lỗi thay vì in snapshot lớn khi một byte thay đổi.
     for path, record in expected['files'].items():
         assert actual['files'][path] == record, path
-    for key in ('stdout', 'write_order', 'http_calls', 'results'):
+    for key in ('stdout', 'write_order', 'http_calls'):
         assert actual[key] == expected[key], key
+    assert_results_equal(actual['results'], expected['results'])
 
 
 def test_golden_regeneration_is_deterministic(observed):
