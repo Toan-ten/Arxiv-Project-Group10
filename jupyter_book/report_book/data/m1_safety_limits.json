@@ -1,0 +1,2046 @@
+{
+  "schema_version": 1,
+  "experiment": "E5",
+  "status": "COMPLETE",
+  "generated_at": "2026-12-04T10:02:31.594654+00:00",
+  "runtimes": {
+    "24120010": "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf",
+    "24120035": "f08804fbcfeb2850c0306eb8cff173930ed47fe5",
+    "24120232": "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf",
+    "24120260": "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf"
+  },
+  "script_sha256": "2b92e9fa581fd7bb2402a58ff4e8837e9afc51c0e0359820476cab12260c8ab3",
+  "root": "local_validations/m1_group_final_2026-12-04/arranged",
+  "config_sha256": "59a4283d6d6903be3b6d0a60faab86a38d460dd3e60fc16cc0b8f67beb1413bd",
+  "expected_members": [
+    "24120010",
+    "24120035",
+    "24120232",
+    "24120260"
+  ],
+  "missing_members": [],
+  "issues": [],
+  "inputs": [
+    {
+      "mssv": "24120010",
+      "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/06_validation/c0001-0050_1bcd8b6f472e/validation_report.json",
+      "sha256": "d8336f2714e0bd60b620441c7e4402d98fd8392ef201c1d85b7c43bf450a898d",
+      "updated_at": "2026-12-03T11:12:54.414688+00:00",
+      "code_commit": "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf",
+      "selection_fingerprint": "1bcd8b6f472ed8b64e96f5af965b9b4021e6412d81a7e621fe357c7f05c6930b",
+      "evidence_fingerprint": "a7876e58f99e7f73898c8a925e4bff723b0bb6688f34a25f41895128f8975a99",
+      "other_reports_not_combined": []
+    },
+    {
+      "mssv": "24120035",
+      "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/06_validation/c0051-0100_3fc4cb656fb0/validation_report.json",
+      "sha256": "ebe6393cbb22b6764f380b62630728d014f36cd25742140c6c4e681d22dd1d18",
+      "updated_at": "2026-12-04T02:08:48.243374+00:00",
+      "code_commit": "f08804fbcfeb2850c0306eb8cff173930ed47fe5",
+      "selection_fingerprint": "3fc4cb656fb0bf2550968f0881b76ffd0969c95a6ec86874e5cf6a9658c53600",
+      "evidence_fingerprint": "e505a1080d700135c0084098aa5b2cd1617da8e5b8e261e1c7527e836a60dc76",
+      "other_reports_not_combined": []
+    },
+    {
+      "mssv": "24120232",
+      "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/06_validation/c0101-0150_32e381c2c376/validation_report.json",
+      "sha256": "5135c08782d953308ce7270b0bebe7be92ea32a8009792f7b8db0ad902d8d80e",
+      "updated_at": "2026-12-03T17:55:27.840958+00:00",
+      "code_commit": "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf",
+      "selection_fingerprint": "32e381c2c37610191ca8bf2189b561ecca27f73217221671732088fd351b5fbb",
+      "evidence_fingerprint": "5c4c27d6d041d82746eb251bf6ee20a4c14fc533069d21986c37d903f35ef567",
+      "other_reports_not_combined": []
+    },
+    {
+      "mssv": "24120260",
+      "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/06_validation/c0151-0200_5b755b46cdc4/validation_report.json",
+      "sha256": "1c29d3e9eb9cbdc540ccd75dbfb19b79ced16eed3fb6df7185345d59684db1fa",
+      "updated_at": "2026-12-03T17:19:46.653852+00:00",
+      "code_commit": "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf",
+      "selection_fingerprint": "5b755b46cdc4a42969b3fce161488c391869943ae0c7b23c2019350ad9922067",
+      "evidence_fingerprint": "dc0dc19adcd891c4d88dcf341c9ac4956016b98c7191d88fd3b86eb2b3fa1244",
+      "other_reports_not_combined": []
+    }
+  ],
+  "selection_policy": "latest updated_at then filename; no fallback; no combining reports",
+  "quantile_method": "linear interpolation at (n-1)*p; observed values only",
+  "limitations": [
+    "Phép đo thiếu giữ null; không nội suy thành viên chưa có validation.",
+    "source_files_lower_bound = len(files) + removed_files + BBL đã đưa ra artifact; không đếm directory.",
+    "MAX_MEMBERS đếm cả directory; số member chính xác chưa có thì không chứng minh ngưỡng 10000.",
+    "extracted_bytes là tổng file payload; giới hạn gzip còn áp lên tar có header/padding.",
+    "Lỗi extraction có thể mất metrics; không suy không vượt giới hạn từ số đếm 0 lỗi size_limit.",
+    "Validation ghi runtime kiểm định; run_id/completed_at có thể thuộc phiên thu thập trước đó.",
+    "E5 mô tả dữ liệu quan sát; không chứng minh giới hạn tối ưu hoặc bao phủ corpus tương lai."
+  ],
+  "limits": {
+    "archive_bytes": 104857600,
+    "extracted_bytes": 1073741824,
+    "archive_members": 10000,
+    "response_bytes": 10000000
+  },
+  "members": {
+    "24120010": {
+      "status": "OBSERVED",
+      "versions": 7888,
+      "status_counts": {
+        "no_tex_source": 532,
+        "size_limit": 2,
+        "success": 7318,
+        "unsafe_archive": 2,
+        "withdrawn_version": 34
+      },
+      "metrics": {
+        "archive_bytes": {
+          "n": 7852,
+          "population": 7888,
+          "missing": 36,
+          "sum": 30584349623,
+          "p50": 1231332.5,
+          "p90": 10549640.700000001,
+          "p99": 37860398.59999996,
+          "p99.9": 50073649.27200003,
+          "max": 92234119,
+          "max_ids": [
+            "2508.08831v1"
+          ],
+          "unit": "byte/phiên bản",
+          "limit": 104857600,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 7852,
+            "value": 0.0,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": 92234119,
+            "denominator": 104857600,
+            "value": 0.8796131038665771,
+            "unit": "tỷ phần giới hạn"
+          }
+        },
+        "extracted_bytes": {
+          "n": 7850,
+          "population": 7888,
+          "missing": 38,
+          "sum": 37065365509,
+          "p50": 1589178.0,
+          "p90": 12524901.700000007,
+          "p99": 43617124.23000007,
+          "p99.9": 61595556.27199905,
+          "max": 92996858,
+          "max_ids": [
+            "2508.08831v1"
+          ],
+          "unit": "byte/phiên bản",
+          "limit": 1073741824,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 7850,
+            "value": 0.0,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": 92996858,
+            "denominator": 1073741824,
+            "value": 0.08661007322371006,
+            "unit": "tỷ phần giới hạn"
+          }
+        },
+        "kept_bytes": {
+          "n": 7884,
+          "population": 7888,
+          "missing": 4,
+          "sum": 1981911310,
+          "p50": 97456.5,
+          "p90": 236197.19999999998,
+          "p99": 961447.2000000033,
+          "p99.9": 45499809.17400016,
+          "max": 50410316,
+          "max_ids": [
+            "2508.12482v1"
+          ],
+          "unit": "byte/phiên bản",
+          "limit": null
+        },
+        "kept_files": {
+          "n": 7888,
+          "population": 7888,
+          "missing": 0,
+          "sum": 32672,
+          "p50": 2.0,
+          "p90": 11.0,
+          "p99": 30.0,
+          "p99.9": 59.113000000000284,
+          "max": 145,
+          "max_ids": [
+            "2508.12255v1"
+          ],
+          "unit": "tệp/phiên bản",
+          "limit": null
+        },
+        "removed_files": {
+          "n": 7850,
+          "population": 7888,
+          "missing": 38,
+          "sum": 104386,
+          "p50": 9.0,
+          "p90": 26.0,
+          "p99": 90.0,
+          "p99.9": 349.72099999998863,
+          "max": 1052,
+          "max_ids": [
+            "2508.11522v1",
+            "2508.11522v2"
+          ],
+          "unit": "tệp/phiên bản",
+          "limit": null
+        },
+        "source_files_lower_bound": {
+          "n": 7850,
+          "population": 7888,
+          "missing": 38,
+          "sum": 140680,
+          "p50": 12.0,
+          "p90": 34.0,
+          "p99": 99.0,
+          "p99.9": 440.60399999999936,
+          "max": 1073,
+          "max_ids": [
+            "2508.11522v2"
+          ],
+          "unit": "tệp/phiên bản",
+          "limit": 10000,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 7850,
+            "value": 0.0,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": 1073,
+            "denominator": 10000,
+            "value": 0.1073,
+            "unit": "tỷ phần giới hạn"
+          }
+        },
+        "archive_members": {
+          "n": 0,
+          "population": 7888,
+          "missing": 7888,
+          "sum": 0,
+          "p50": null,
+          "p90": null,
+          "p99": null,
+          "p99.9": null,
+          "max": null,
+          "max_ids": [],
+          "unit": "member/phiên bản",
+          "limit": 10000,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": null,
+            "denominator": 10000,
+            "value": null,
+            "unit": "tỷ phần giới hạn"
+          }
+        }
+      },
+      "exceptions": [
+        {
+          "mssv": "24120010",
+          "cohort": "3",
+          "arxiv_id": "2508.08121",
+          "versioned_id": "2508.08121v1",
+          "status": "unsafe_archive",
+          "content_type": "application/gzip",
+          "error": {
+            "stage": "source",
+            "type": "unsafe_archive",
+            "message": "Conflicting path: 'Samples.tex'"
+          },
+          "archive_bytes": 279500,
+          "extracted_bytes": null,
+          "kept_bytes": null,
+          "removed_files": null,
+          "kept_files": 0,
+          "source_files_lower_bound": null,
+          "archive_members": null
+        },
+        {
+          "mssv": "24120010",
+          "cohort": "3",
+          "arxiv_id": "2508.08121",
+          "versioned_id": "2508.08121v2",
+          "status": "unsafe_archive",
+          "content_type": "application/gzip",
+          "error": {
+            "stage": "source",
+            "type": "unsafe_archive",
+            "message": "Conflicting path: 'Samples.tex'"
+          },
+          "archive_bytes": 239431,
+          "extracted_bytes": null,
+          "kept_bytes": null,
+          "removed_files": null,
+          "kept_files": 0,
+          "source_files_lower_bound": null,
+          "archive_members": null
+        },
+        {
+          "mssv": "24120010",
+          "cohort": "40",
+          "arxiv_id": "2508.11805",
+          "versioned_id": "2508.11805v1",
+          "status": "size_limit",
+          "content_type": "application/gzip",
+          "error": {
+            "stage": "source",
+            "type": "size_limit",
+            "message": "Source exceeds the download-size limit"
+          },
+          "archive_bytes": null,
+          "extracted_bytes": null,
+          "kept_bytes": null,
+          "removed_files": null,
+          "kept_files": 0,
+          "source_files_lower_bound": null,
+          "archive_members": null
+        },
+        {
+          "mssv": "24120010",
+          "cohort": "40",
+          "arxiv_id": "2508.11805",
+          "versioned_id": "2508.11805v2",
+          "status": "size_limit",
+          "content_type": "application/gzip",
+          "error": {
+            "stage": "source",
+            "type": "size_limit",
+            "message": "Source exceeds the download-size limit"
+          },
+          "archive_bytes": null,
+          "extracted_bytes": null,
+          "kept_bytes": null,
+          "removed_files": null,
+          "kept_files": 0,
+          "source_files_lower_bound": null,
+          "archive_members": null
+        }
+      ]
+    },
+    "24120035": {
+      "status": "OBSERVED",
+      "versions": 7629,
+      "status_counts": {
+        "no_tex_source": 536,
+        "success": 7067,
+        "withdrawn_version": 26
+      },
+      "metrics": {
+        "archive_bytes": {
+          "n": 7603,
+          "population": 7629,
+          "missing": 26,
+          "sum": 28327281711,
+          "p50": 1094672.0,
+          "p90": 10271778.8,
+          "p99": 37644859.03999997,
+          "p99.9": 55971789.88400013,
+          "max": 82681470,
+          "max_ids": [
+            "2507.17882v1"
+          ],
+          "unit": "byte/phiên bản",
+          "limit": 104857600,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 7603,
+            "value": 0.0,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": 82681470,
+            "denominator": 104857600,
+            "value": 0.7885119438171386,
+            "unit": "tỷ phần giới hạn"
+          }
+        },
+        "extracted_bytes": {
+          "n": 7603,
+          "population": 7629,
+          "missing": 26,
+          "sum": 34994140203,
+          "p50": 1461888.0,
+          "p90": 11969342.600000001,
+          "p99": 42793583.51999999,
+          "p99.9": 82834588.43400054,
+          "max": 157436057,
+          "max_ids": [
+            "2507.21383v2"
+          ],
+          "unit": "byte/phiên bản",
+          "limit": 1073741824,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 7603,
+            "value": 0.0,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": 157436057,
+            "denominator": 1073741824,
+            "value": 0.14662375394254923,
+            "unit": "tỷ phần giới hạn"
+          }
+        },
+        "kept_bytes": {
+          "n": 7629,
+          "population": 7629,
+          "missing": 0,
+          "sum": 1655220445,
+          "p50": 100543.0,
+          "p90": 245300.0,
+          "p99": 941363.0800000102,
+          "p99.9": 43752783.532,
+          "max": 50685251,
+          "max_ids": [
+            "2507.20264v2"
+          ],
+          "unit": "byte/phiên bản",
+          "limit": null
+        },
+        "kept_files": {
+          "n": 7629,
+          "population": 7629,
+          "missing": 0,
+          "sum": 29742,
+          "p50": 2.0,
+          "p90": 10.0,
+          "p99": 28.720000000000255,
+          "p99.9": 52.7440000000006,
+          "max": 75,
+          "max_ids": [
+            "2507.18220v2",
+            "2507.18282v1"
+          ],
+          "unit": "tệp/phiên bản",
+          "limit": null
+        },
+        "removed_files": {
+          "n": 7603,
+          "population": 7629,
+          "missing": 26,
+          "sum": 104466,
+          "p50": 9.0,
+          "p90": 26.0,
+          "p99": 109.0,
+          "p99.9": 365.39800000000014,
+          "max": 711,
+          "max_ids": [
+            "2507.17882v1",
+            "2507.17882v2"
+          ],
+          "unit": "tệp/phiên bản",
+          "limit": null
+        },
+        "source_files_lower_bound": {
+          "n": 7603,
+          "population": 7629,
+          "missing": 26,
+          "sum": 137795,
+          "p50": 12.0,
+          "p90": 35.0,
+          "p99": 121.0,
+          "p99.9": 368.0,
+          "max": 719,
+          "max_ids": [
+            "2507.17882v1"
+          ],
+          "unit": "tệp/phiên bản",
+          "limit": 10000,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 7603,
+            "value": 0.0,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": 719,
+            "denominator": 10000,
+            "value": 0.0719,
+            "unit": "tỷ phần giới hạn"
+          }
+        },
+        "archive_members": {
+          "n": 0,
+          "population": 7629,
+          "missing": 7629,
+          "sum": 0,
+          "p50": null,
+          "p90": null,
+          "p99": null,
+          "p99.9": null,
+          "max": null,
+          "max_ids": [],
+          "unit": "member/phiên bản",
+          "limit": 10000,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": null,
+            "denominator": 10000,
+            "value": null,
+            "unit": "tỷ phần giới hạn"
+          }
+        }
+      },
+      "exceptions": []
+    },
+    "24120232": {
+      "status": "OBSERVED",
+      "versions": 8645,
+      "status_counts": {
+        "no_tex_source": 535,
+        "success": 8070,
+        "unsafe_archive": 1,
+        "withdrawn_version": 39
+      },
+      "metrics": {
+        "archive_bytes": {
+          "n": 8606,
+          "population": 8645,
+          "missing": 39,
+          "sum": 36832492932,
+          "p50": 1345405.5,
+          "p90": 11814080.0,
+          "p99": 40877285.25,
+          "p99.9": 49474522.76000002,
+          "max": 97956212,
+          "max_ids": [
+            "2502.09867v2"
+          ],
+          "unit": "byte/phiên bản",
+          "limit": 104857600,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 8606,
+            "value": 0.0,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": 97956212,
+            "denominator": 104857600,
+            "value": 0.934183235168457,
+            "unit": "tỷ phần giới hạn"
+          }
+        },
+        "extracted_bytes": {
+          "n": 8605,
+          "population": 8645,
+          "missing": 40,
+          "sum": 47183472573,
+          "p50": 1760925.0,
+          "p90": 15114985.6,
+          "p99": 49223676.55999997,
+          "p99.9": 63102773.940000236,
+          "max": 106341095,
+          "max_ids": [
+            "2502.09691v1"
+          ],
+          "unit": "byte/phiên bản",
+          "limit": 1073741824,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 8605,
+            "value": 0.0,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": 106341095,
+            "denominator": 1073741824,
+            "value": 0.09903786238282919,
+            "unit": "tỷ phần giới hạn"
+          }
+        },
+        "kept_bytes": {
+          "n": 8644,
+          "population": 8645,
+          "missing": 1,
+          "sum": 5523083200,
+          "p50": 108737.0,
+          "p90": 270022.1,
+          "p99": 37286123.65,
+          "p99.9": 49141306.785,
+          "max": 92843208,
+          "max_ids": [
+            "2502.12566v3"
+          ],
+          "unit": "byte/phiên bản",
+          "limit": null
+        },
+        "kept_files": {
+          "n": 8645,
+          "population": 8645,
+          "missing": 0,
+          "sum": 43984,
+          "p50": 2.0,
+          "p90": 14.0,
+          "p99": 37.0,
+          "p99.9": 61.0679999999993,
+          "max": 71,
+          "max_ids": [
+            "2502.12904v2"
+          ],
+          "unit": "tệp/phiên bản",
+          "limit": null
+        },
+        "removed_files": {
+          "n": 8605,
+          "population": 8645,
+          "missing": 40,
+          "sum": 159175,
+          "p50": 10.0,
+          "p90": 37.0,
+          "p99": 135.95999999999913,
+          "p99.9": 734.7520000000077,
+          "max": 999,
+          "max_ids": [
+            "2502.12985v3"
+          ],
+          "unit": "tệp/phiên bản",
+          "limit": null
+        },
+        "source_files_lower_bound": {
+          "n": 8605,
+          "population": 8645,
+          "missing": 40,
+          "sum": 208101,
+          "p50": 15.0,
+          "p90": 49.0,
+          "p99": 147.0,
+          "p99.9": 793.7520000000077,
+          "max": 1031,
+          "max_ids": [
+            "2502.12985v3"
+          ],
+          "unit": "tệp/phiên bản",
+          "limit": 10000,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 8605,
+            "value": 0.0,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": 1031,
+            "denominator": 10000,
+            "value": 0.1031,
+            "unit": "tỷ phần giới hạn"
+          }
+        },
+        "archive_members": {
+          "n": 0,
+          "population": 8645,
+          "missing": 8645,
+          "sum": 0,
+          "p50": null,
+          "p90": null,
+          "p99": null,
+          "p99.9": null,
+          "max": null,
+          "max_ids": [],
+          "unit": "member/phiên bản",
+          "limit": 10000,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": null,
+            "denominator": 10000,
+            "value": null,
+            "unit": "tỷ phần giới hạn"
+          }
+        }
+      },
+      "exceptions": [
+        {
+          "mssv": "24120232",
+          "cohort": "135",
+          "arxiv_id": "2502.11724",
+          "versioned_id": "2502.11724v1",
+          "status": "unsafe_archive",
+          "content_type": "application/gzip",
+          "error": {
+            "stage": "source",
+            "type": "unsafe_archive",
+            "message": "Conflicting path: 'Main.bbl'"
+          },
+          "archive_bytes": 3037686,
+          "extracted_bytes": null,
+          "kept_bytes": null,
+          "removed_files": null,
+          "kept_files": 0,
+          "source_files_lower_bound": null,
+          "archive_members": null
+        }
+      ]
+    },
+    "24120260": {
+      "status": "OBSERVED",
+      "versions": 8098,
+      "status_counts": {
+        "no_tex_source": 606,
+        "success": 7465,
+        "withdrawn_version": 27
+      },
+      "metrics": {
+        "archive_bytes": {
+          "n": 8071,
+          "population": 8098,
+          "missing": 27,
+          "sum": 34959593970,
+          "p50": 1246793.0,
+          "p90": 12146772.0,
+          "p99": 39456954.20000006,
+          "p99.9": 49539308.09000019,
+          "max": 83987512,
+          "max_ids": [
+            "2501.04150v1"
+          ],
+          "unit": "byte/phiên bản",
+          "limit": 104857600,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 8071,
+            "value": 0.0,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": 83987512,
+            "denominator": 104857600,
+            "value": 0.8009673309326172,
+            "unit": "tỷ phần giới hạn"
+          }
+        },
+        "extracted_bytes": {
+          "n": 8071,
+          "population": 8098,
+          "missing": 27,
+          "sum": 44126856706,
+          "p50": 1676613.0,
+          "p90": 15410004.0,
+          "p99": 46369942.80000001,
+          "p99.9": 55593279.77000061,
+          "max": 374295210,
+          "max_ids": [
+            "2501.05596v2"
+          ],
+          "unit": "byte/phiên bản",
+          "limit": 1073741824,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 8071,
+            "value": 0.0,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": 374295210,
+            "denominator": 1073741824,
+            "value": 0.3485895786434412,
+            "unit": "tỷ phần giới hạn"
+          }
+        },
+        "kept_bytes": {
+          "n": 8098,
+          "population": 8098,
+          "missing": 0,
+          "sum": 3127082917,
+          "p50": 100718.0,
+          "p90": 260086.00000000003,
+          "p99": 1415458.3499999898,
+          "p99.9": 48400710.605000004,
+          "max": 96161218,
+          "max_ids": [
+            "2501.04473v1"
+          ],
+          "unit": "byte/phiên bản",
+          "limit": null
+        },
+        "kept_files": {
+          "n": 8098,
+          "population": 8098,
+          "missing": 0,
+          "sum": 33097,
+          "p50": 2.0,
+          "p90": 11.0,
+          "p99": 32.0,
+          "p99.9": 71.8060000000005,
+          "max": 319,
+          "max_ids": [
+            "2501.05459v3"
+          ],
+          "unit": "tệp/phiên bản",
+          "limit": null
+        },
+        "removed_files": {
+          "n": 8071,
+          "population": 8098,
+          "missing": 27,
+          "sum": 134905,
+          "p50": 9.0,
+          "p90": 34.0,
+          "p99": 143.5000000000009,
+          "p99.9": 450.5500000000102,
+          "max": 1047,
+          "max_ids": [
+            "2501.03457v1"
+          ],
+          "unit": "tệp/phiên bản",
+          "limit": null
+        },
+        "source_files_lower_bound": {
+          "n": 8071,
+          "population": 8098,
+          "missing": 27,
+          "sum": 172354,
+          "p50": 13.0,
+          "p90": 44.0,
+          "p99": 169.0,
+          "p99.9": 465.2300000000032,
+          "max": 1049,
+          "max_ids": [
+            "2501.03457v1"
+          ],
+          "unit": "tệp/phiên bản",
+          "limit": 10000,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 8071,
+            "value": 0.0,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": 1049,
+            "denominator": 10000,
+            "value": 0.1049,
+            "unit": "tỷ phần giới hạn"
+          }
+        },
+        "archive_members": {
+          "n": 0,
+          "population": 8098,
+          "missing": 8098,
+          "sum": 0,
+          "p50": null,
+          "p90": null,
+          "p99": null,
+          "p99.9": null,
+          "max": null,
+          "max_ids": [],
+          "unit": "member/phiên bản",
+          "limit": 10000,
+          "equal_count": 0,
+          "equal_ids": [],
+          "over_count": 0,
+          "over_ids": [],
+          "over_rate": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null,
+            "unit": "phiên bản/phiên bản có phép đo"
+          },
+          "max_to_limit": {
+            "numerator": null,
+            "denominator": 10000,
+            "value": null,
+            "unit": "tỷ phần giới hạn"
+          }
+        }
+      },
+      "exceptions": []
+    }
+  },
+  "group": {
+    "versions": 32260,
+    "status_counts": {
+      "no_tex_source": 2209,
+      "size_limit": 2,
+      "success": 29920,
+      "unsafe_archive": 3,
+      "withdrawn_version": 126
+    },
+    "metrics": {
+      "archive_bytes": {
+        "n": 32132,
+        "population": 32260,
+        "missing": 128,
+        "sum": 130703718236,
+        "p50": 1224289.5,
+        "p90": 11211815.5,
+        "p99": 39282480.93999998,
+        "p99.9": 50755252.90399978,
+        "max": 97956212,
+        "max_ids": [
+          "2502.09867v2"
+        ],
+        "unit": "byte/phiên bản",
+        "limit": 104857600,
+        "equal_count": 0,
+        "equal_ids": [],
+        "over_count": 0,
+        "over_ids": [],
+        "over_rate": {
+          "numerator": 0,
+          "denominator": 32132,
+          "value": 0.0,
+          "unit": "phiên bản/phiên bản có phép đo"
+        },
+        "max_to_limit": {
+          "numerator": 97956212,
+          "denominator": 104857600,
+          "value": 0.934183235168457,
+          "unit": "tỷ phần giới hạn"
+        }
+      },
+      "extracted_bytes": {
+        "n": 32129,
+        "population": 32260,
+        "missing": 131,
+        "sum": 163369834991,
+        "p50": 1628085.0,
+        "p90": 13713609.4,
+        "p99": 46483476.52000001,
+        "p99.9": 66185410.023998,
+        "max": 374295210,
+        "max_ids": [
+          "2501.05596v2"
+        ],
+        "unit": "byte/phiên bản",
+        "limit": 1073741824,
+        "equal_count": 0,
+        "equal_ids": [],
+        "over_count": 0,
+        "over_ids": [],
+        "over_rate": {
+          "numerator": 0,
+          "denominator": 32129,
+          "value": 0.0,
+          "unit": "phiên bản/phiên bản có phép đo"
+        },
+        "max_to_limit": {
+          "numerator": 374295210,
+          "denominator": 1073741824,
+          "value": 0.3485895786434412,
+          "unit": "tỷ phần giới hạn"
+        }
+      },
+      "kept_bytes": {
+        "n": 32255,
+        "population": 32260,
+        "missing": 5,
+        "sum": 12287297872,
+        "p50": 101860.0,
+        "p90": 254228.2,
+        "p99": 1277570.2199999997,
+        "p99.9": 49045781.11199997,
+        "max": 96161218,
+        "max_ids": [
+          "2501.04473v1"
+        ],
+        "unit": "byte/phiên bản",
+        "limit": null
+      },
+      "kept_files": {
+        "n": 32260,
+        "population": 32260,
+        "missing": 0,
+        "sum": 139495,
+        "p50": 2.0,
+        "p90": 11.0,
+        "p99": 32.0,
+        "p99.9": 61.48199999999633,
+        "max": 319,
+        "max_ids": [
+          "2501.05459v3"
+        ],
+        "unit": "tệp/phiên bản",
+        "limit": null
+      },
+      "removed_files": {
+        "n": 32129,
+        "population": 32260,
+        "missing": 131,
+        "sum": 502932,
+        "p50": 9.0,
+        "p90": 31.0,
+        "p99": 121.72000000000116,
+        "p99.9": 462.8719999999994,
+        "max": 1052,
+        "max_ids": [
+          "2508.11522v1",
+          "2508.11522v2"
+        ],
+        "unit": "tệp/phiên bản",
+        "limit": null
+      },
+      "source_files_lower_bound": {
+        "n": 32129,
+        "population": 32260,
+        "missing": 131,
+        "sum": 658930,
+        "p50": 13.0,
+        "p90": 41.0,
+        "p99": 134.72000000000116,
+        "p99.9": 494.77599999997983,
+        "max": 1073,
+        "max_ids": [
+          "2508.11522v2"
+        ],
+        "unit": "tệp/phiên bản",
+        "limit": 10000,
+        "equal_count": 0,
+        "equal_ids": [],
+        "over_count": 0,
+        "over_ids": [],
+        "over_rate": {
+          "numerator": 0,
+          "denominator": 32129,
+          "value": 0.0,
+          "unit": "phiên bản/phiên bản có phép đo"
+        },
+        "max_to_limit": {
+          "numerator": 1073,
+          "denominator": 10000,
+          "value": 0.1073,
+          "unit": "tỷ phần giới hạn"
+        }
+      },
+      "archive_members": {
+        "n": 0,
+        "population": 32260,
+        "missing": 32260,
+        "sum": 0,
+        "p50": null,
+        "p90": null,
+        "p99": null,
+        "p99.9": null,
+        "max": null,
+        "max_ids": [],
+        "unit": "member/phiên bản",
+        "limit": 10000,
+        "equal_count": 0,
+        "equal_ids": [],
+        "over_count": 0,
+        "over_ids": [],
+        "over_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null,
+          "unit": "phiên bản/phiên bản có phép đo"
+        },
+        "max_to_limit": {
+          "numerator": null,
+          "denominator": 10000,
+          "value": null,
+          "unit": "tỷ phần giới hạn"
+        }
+      }
+    },
+    "exceptions": [
+      {
+        "mssv": "24120010",
+        "cohort": "3",
+        "arxiv_id": "2508.08121",
+        "versioned_id": "2508.08121v1",
+        "status": "unsafe_archive",
+        "content_type": "application/gzip",
+        "error": {
+          "stage": "source",
+          "type": "unsafe_archive",
+          "message": "Conflicting path: 'Samples.tex'"
+        },
+        "archive_bytes": 279500,
+        "extracted_bytes": null,
+        "kept_bytes": null,
+        "removed_files": null,
+        "kept_files": 0,
+        "source_files_lower_bound": null,
+        "archive_members": null
+      },
+      {
+        "mssv": "24120010",
+        "cohort": "3",
+        "arxiv_id": "2508.08121",
+        "versioned_id": "2508.08121v2",
+        "status": "unsafe_archive",
+        "content_type": "application/gzip",
+        "error": {
+          "stage": "source",
+          "type": "unsafe_archive",
+          "message": "Conflicting path: 'Samples.tex'"
+        },
+        "archive_bytes": 239431,
+        "extracted_bytes": null,
+        "kept_bytes": null,
+        "removed_files": null,
+        "kept_files": 0,
+        "source_files_lower_bound": null,
+        "archive_members": null
+      },
+      {
+        "mssv": "24120010",
+        "cohort": "40",
+        "arxiv_id": "2508.11805",
+        "versioned_id": "2508.11805v1",
+        "status": "size_limit",
+        "content_type": "application/gzip",
+        "error": {
+          "stage": "source",
+          "type": "size_limit",
+          "message": "Source exceeds the download-size limit"
+        },
+        "archive_bytes": null,
+        "extracted_bytes": null,
+        "kept_bytes": null,
+        "removed_files": null,
+        "kept_files": 0,
+        "source_files_lower_bound": null,
+        "archive_members": null
+      },
+      {
+        "mssv": "24120010",
+        "cohort": "40",
+        "arxiv_id": "2508.11805",
+        "versioned_id": "2508.11805v2",
+        "status": "size_limit",
+        "content_type": "application/gzip",
+        "error": {
+          "stage": "source",
+          "type": "size_limit",
+          "message": "Source exceeds the download-size limit"
+        },
+        "archive_bytes": null,
+        "extracted_bytes": null,
+        "kept_bytes": null,
+        "removed_files": null,
+        "kept_files": 0,
+        "source_files_lower_bound": null,
+        "archive_members": null
+      },
+      {
+        "mssv": "24120232",
+        "cohort": "135",
+        "arxiv_id": "2502.11724",
+        "versioned_id": "2502.11724v1",
+        "status": "unsafe_archive",
+        "content_type": "application/gzip",
+        "error": {
+          "stage": "source",
+          "type": "unsafe_archive",
+          "message": "Conflicting path: 'Main.bbl'"
+        },
+        "archive_bytes": 3037686,
+        "extracted_bytes": null,
+        "kept_bytes": null,
+        "removed_files": null,
+        "kept_files": 0,
+        "source_files_lower_bound": null,
+        "archive_members": null
+      }
+    ]
+  },
+  "s2": {
+    "evidence_status": "chưa có bằng chứng",
+    "sources": [
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0001/checkpoint.json",
+        "sha256": "ae16094093513cfe0a61ada2a7a0fd0688c3b45436b4447669519c176d427b9b"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0002/checkpoint.json",
+        "sha256": "9c6cd1a96c4500fd13a47fb6566744e7eeb9c34540d73697b31fc577134c6913"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0003/checkpoint.json",
+        "sha256": "ad1f489c049dc2cc57475140b3ae58d58193a05cdd6e36d6ab446039bd9aafe4"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0004/checkpoint.json",
+        "sha256": "f26966e57d050c92c3aca7fd03b7dce3fa5575d63bf36868ff6f17ad7efc9653"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0005/checkpoint.json",
+        "sha256": "b26dcefc86d7174e5bc676330ce9bd41e4a17b555df83c3b12939a88e24b80b3"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0006/checkpoint.json",
+        "sha256": "a4de7eb7356be50fdf641e159908cf97e63617854e7d94d27a77c502da1d5f64"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0007/checkpoint.json",
+        "sha256": "859ff9e2683a4c1a9de799f561f76454e7662c973a9125c66a6e0d6d03b62289"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0008/checkpoint.json",
+        "sha256": "1b45f877a3a6164c46f471886fd11cda52afa5398bd749692fad37e28d679e39"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0009/checkpoint.json",
+        "sha256": "f48d42af558d93a6aecc0e48b06e0f8941f40742c2c25a891d50c91af5390daf"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0010/checkpoint.json",
+        "sha256": "81cc878ab56160a8029b6ef068bb8ab8cd55ee98f2eab2a1e468003acafc0136"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0011/checkpoint.json",
+        "sha256": "67ebfdf454bc767438b484fa4cce3e95b291b28f9ec555c9eb66492594f332e8"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0012/checkpoint.json",
+        "sha256": "34d8431ea4ad765917eab0431a674427fb9edd6a2cffefa265c08c9f8fc43fe5"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0013/checkpoint.json",
+        "sha256": "c63730a6742b0e4a7f9053b63f99d40d3be20af41d82353e0331b7e9132a7cda"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0014/checkpoint.json",
+        "sha256": "b96a4a6fd93faf9890d621775583fa80b96ca00a349c98513e36298373e93f27"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0015/checkpoint.json",
+        "sha256": "7789f023eee9e1944ac19d3d7da7b80695df000a7efdcc3d69a6a65340838393"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0016/checkpoint.json",
+        "sha256": "2a7b9677fd786407b07b9d619e9c1537824cc43f1dd4700dc79f95eda11e2655"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0017/checkpoint.json",
+        "sha256": "135ae8411747dbec3703b986aaa1d693528ff31abb870c72a1fa79d1e800996b"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0018/checkpoint.json",
+        "sha256": "4674c74cb1b3ed176f4ce99deb3eda5b7f2f4e5d3d794e525c0dfa84c36f10c6"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0019/checkpoint.json",
+        "sha256": "c9c2008b40a588c62c07536a6cbcf73ffedd95c612f222a68d74ca061019cb66"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0020/checkpoint.json",
+        "sha256": "2e4038b65fdf44b96afe09e1187ed58d97b1797ae7e24cd8ad31807da76c12ea"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0021/checkpoint.json",
+        "sha256": "f47eb1348a1b5ae39bba170bcd04afa2c82b860b64a3083710bea8f04975a6d5"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0022/checkpoint.json",
+        "sha256": "3b7531c20b74d865fe783e3b6b626012e035f5295eed0ace97a9defa90c11c7f"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0023/checkpoint.json",
+        "sha256": "9052c4614d7dc0add05599c6321b3f8d28b6ff12eef5de6e41da8faf02231c75"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0024/checkpoint.json",
+        "sha256": "ca7bf21aa38046d3d8762d8857c8afbb1b016b6d430b026dd4cc4df383a09b4d"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0025/checkpoint.json",
+        "sha256": "466e59214b93e12e537d3eae5a0afbb4b6940c83874bcbb79c3c5beed6e62697"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0026/checkpoint.json",
+        "sha256": "d78fb329a0d8ab312c8a02bc0ad149dff34cea8ed08d5a8f70a53fdd2ce84d45"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0027/checkpoint.json",
+        "sha256": "48dd6be32625d5f7647d24de992d373974d0d577929b651b7d82f47ed2510cd6"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0028/checkpoint.json",
+        "sha256": "c14c1ac3a63ab91e7c20cfd2c754d11c6f7d446936d8a7306948f29f8d0025fe"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0029/checkpoint.json",
+        "sha256": "73606051efef1b7f3b655bfec8fc254702face842b3f1daaf19e64bff90d8e24"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0030/checkpoint.json",
+        "sha256": "b6c409dcd31f954319f76401dc2d5e4eabd4da65aa01bac88d5494d04e66e88e"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0031/checkpoint.json",
+        "sha256": "8963bbea0eee02a1ddb876d065c31ff4ffe402b15d32ce3e7e2a4746813e7f90"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0032/checkpoint.json",
+        "sha256": "9f8417167af5eec6b9c13a86f22464701402228bd92811236f21ff693d41330e"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0033/checkpoint.json",
+        "sha256": "003d7cb561408c46f2870e72e6c1cdf606f65cb5be05ae90bc12fcdbc26f4e3b"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0034/checkpoint.json",
+        "sha256": "2bf00bfeef718e0a0487fc9a84d07e255a2c8a321585c32407d90e5c4ae2f61e"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0035/checkpoint.json",
+        "sha256": "b56baad52c593bb9b58886d7ab2da93523bbfd292796e78488a370ffe681d33a"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0036/checkpoint.json",
+        "sha256": "748956111772647eaaeda696e024fd8af2af8f26db19966b6170bae8d0cb1671"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0037/checkpoint.json",
+        "sha256": "3a5b403dc55ddaa378babd282a0724388c3b55b3baaf92e929d395ba6c41af78"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0038/checkpoint.json",
+        "sha256": "52a2ed2859d03615f7f5e37c1326f6bfcb9e6af2d91ed91fce043f95ea5f80a7"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0039/checkpoint.json",
+        "sha256": "873f57d482188946d046b29dd9608dc522febe99f91414e6cff1266cda1dfe2c"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0040/checkpoint.json",
+        "sha256": "3864709b9347a2942965653628ef34f43a1cb6ef1edca9b922af7a72265d6796"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0041/checkpoint.json",
+        "sha256": "52de7f3083a30ce8fdaee782d38880981b368c28d16e17cd09ad4134b30b64ec"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0042/checkpoint.json",
+        "sha256": "cfe148abb5eb693b11032261da18387006dc3a2e2dea95527b9850c94f6e96e6"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0043/checkpoint.json",
+        "sha256": "4a5e75da9d08c678b15841277b21efa4e48d8595602917fe4520027db540d6a3"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0044/checkpoint.json",
+        "sha256": "a714eb9fbc2caeede3832999c7f46fddcb4041b345dec2f449db6010025e5afe"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0045/checkpoint.json",
+        "sha256": "6e0f6d7e77254e9edbd51949fccef158df163329ed5e9a57bde65e6134c98896"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0046/checkpoint.json",
+        "sha256": "a757d8b56e74775737c9313adc169507681bd382df4b3d2a07226d312f6924e7"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0047/checkpoint.json",
+        "sha256": "49c2db16311abf6cfd62ca98c26e5f5fc3d4d3c0dd1666ef3bb27668d0bea931"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0048/checkpoint.json",
+        "sha256": "6ca90f9745afe24f2586caf8fd2ccb3c9b3dc944b124efaa4edf50ac2c34733b"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0049/checkpoint.json",
+        "sha256": "010ce1a3333cc30d3391982d6ccdb0091b22e01a340ddb43ff72a79eafacece7"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120010/evidence/24120010/05_checkpoints/c0001-0050_1bcd8b6f472e/s2/cohort_0050/checkpoint.json",
+        "sha256": "0f428f8d36e97e5361cc309ab6c1d49977404e5babc06656123b05978dc87594"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0051/checkpoint.json",
+        "sha256": "3728df3d2a84defe6ea1aff3b788719ecb68fb9c0801ec571d26cabe752b1842"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0052/checkpoint.json",
+        "sha256": "0e1314d8ef500cbaee17c70130bc95b40a69698b92b757e0e1681c9873a86921"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0053/checkpoint.json",
+        "sha256": "1fae415953b9a10e553186fff893079dd8613acf0b0033063266424b1bf24c11"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0054/checkpoint.json",
+        "sha256": "a3803f653da2063119d220d2ca2be5ee6ab886ef560e0bf4bd1e382c1845185c"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0055/checkpoint.json",
+        "sha256": "e6d298233a7354ba70ba47883f3acfb1478f4cc03846fbfb04f12e923011ac4d"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0056/checkpoint.json",
+        "sha256": "3afea90b5fb2ce6b80f1694caf3fc357eb35e963214360618c2e5fc141ffa4fc"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0057/checkpoint.json",
+        "sha256": "85074b0cb2ea643d6d28cae84571cb61d34ed89d8ab521f0fcb836c0bc0f9491"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0058/checkpoint.json",
+        "sha256": "82c713a5796ed0cdcbce4d15a47f1d1251a704b21c7cf2ba71852ef4c2c3ca92"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0059/checkpoint.json",
+        "sha256": "ec12c1301a2afa7a1e9936e67615e833d8649843579c1677105cb3dfd372f0b6"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0060/checkpoint.json",
+        "sha256": "e11d6a501023996d6ae70f35adbc8e7567560d85528ffea532330082cbf33f6c"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0061/checkpoint.json",
+        "sha256": "58ba1171f39148fb2bf85e49c65472252719e199643beb56a4776974582020e0"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0062/checkpoint.json",
+        "sha256": "77065fab919e2db22c42aebca321bee8b2b7b1114698fc5372887fb9b485030a"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0063/checkpoint.json",
+        "sha256": "78896c38ac41d911fd374f4dbe13e3eeaec8fc70c165a232afb9379c0f259662"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0064/checkpoint.json",
+        "sha256": "fa49bfdb8fca456a41b590c1e64836e51670f51cd5425afc2e82f92555e6a0ee"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0065/checkpoint.json",
+        "sha256": "3dd4062a49d9276d3b959caf484e967b515a018b23ffbce47b17da56d6ddc667"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0066/checkpoint.json",
+        "sha256": "51cc63c9a171fe369473a6a91b04f5235ebcdf0446f96a26a6f72ff6ff1f5796"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0067/checkpoint.json",
+        "sha256": "cb2f6e93f3049c0f8b79595a316b6afe338acce1cd53a98bf994123997e1f304"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0068/checkpoint.json",
+        "sha256": "ab80f1b1050e2f255aa59803ea94ca99d4041f7cd3a4849315364838b2c0ddee"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0069/checkpoint.json",
+        "sha256": "ca5f1451c68c4016332ba6e00dc7e56bf2d2e344d1a0046e36ba881f1f4ae989"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0070/checkpoint.json",
+        "sha256": "668c70a3e69f1b8339b7ac603283e74669205576b655312b2480ad84614f99b3"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0071/checkpoint.json",
+        "sha256": "d659169d10e16d1936e2d98da5b7ec615768f4e53a4c5997e5f127fb8bf31d5c"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0072/checkpoint.json",
+        "sha256": "115786c20a256dc717380b5ec6e5e82e46124d501af5170f2c58af2859569031"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0073/checkpoint.json",
+        "sha256": "d106204bfb99f727d23bc1213eeb4fb9bf88c2309d991aad85cbd0621d1e0445"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0074/checkpoint.json",
+        "sha256": "ef3bb1293d2810ce3046aa58d3d180b713290ceadae7413d086b3e7df9412fd0"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0075/checkpoint.json",
+        "sha256": "5da6af31c10323e9316acb3484e62d28b01dfc059787efab8aa443f1804a2a43"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0076/checkpoint.json",
+        "sha256": "f0cd00282faa957cd74ecbcbad88e2fea1ab87b0f27fb9b278c56c43a2afa6b5"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0077/checkpoint.json",
+        "sha256": "665937fd659e6798bac76f85643f46c9628694a83e8dd927907c6d47beea6a6a"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0078/checkpoint.json",
+        "sha256": "c828e399a90a93297f8ba7ee8f40f99fca52a03a1f7505c2753c436b20866f1a"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0079/checkpoint.json",
+        "sha256": "10da06cbd78274bd72db8dd4fdce996e4d1e6fecda46c3913d46d7368645c26a"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0080/checkpoint.json",
+        "sha256": "e3466e3e3afac5797affba5877e9c515730298787faf206e726188840cfddc4e"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0081/checkpoint.json",
+        "sha256": "557c090a44b1235b644234ab178edd7fef3f47e9e3d901601c7525658c619153"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0082/checkpoint.json",
+        "sha256": "faa4972d09b29251c04b4054497e1ebbfa111365cba087e2467358c108e83d35"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0083/checkpoint.json",
+        "sha256": "5a6f3bc25e8e7034ce9cd4181122b381c27a63850625ddc08fc49cc75841deb8"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0084/checkpoint.json",
+        "sha256": "7dcea99099e033a0b98541ccebc19e0d18288cde7ce9e453db2ea01d86aea44f"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0085/checkpoint.json",
+        "sha256": "e30c30d906ff03a2f374276bbac66f02b9e2f0485127c38592a15f18ff738493"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0086/checkpoint.json",
+        "sha256": "441388fa0726c68cfcdd5dda4345e882f824e5a85a2363ea35957bc5d7cfc808"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0087/checkpoint.json",
+        "sha256": "48e04c27925517df9a1002e60f282fba9b1b3d8e562a41115009867d2ef06413"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0088/checkpoint.json",
+        "sha256": "427c48ed32483759d1ff9df234a9bf36583344ff0407ce6ff74355034c234135"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0089/checkpoint.json",
+        "sha256": "9b749b1f1bf348d3941a1054bf0efa47443add7b1353b058e368cea22961d7a4"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0090/checkpoint.json",
+        "sha256": "5f5477612b3096c0fbc62b7e70c1de46cafe3b0aa80c3f859b2bf0a44d6117f3"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0091/checkpoint.json",
+        "sha256": "96e2f3f405e7bfe11515b42712455aa0d668afe5afc9a4663f7aa1d56f18938a"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0092/checkpoint.json",
+        "sha256": "51ad1b036df2314a42bbac7cc7a5fa1dd0494c1be6aac49170860a5ee8cd06c7"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0093/checkpoint.json",
+        "sha256": "2b810ff1de9462565304740dfd743e094e1a5f62eba43629419f599edb2a5484"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0094/checkpoint.json",
+        "sha256": "9489af081aa507d75dbbbb12055e7acbbc3b893e282b3b214a33445ebe15f549"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0095/checkpoint.json",
+        "sha256": "d35634b88b9acfd9bdd0d7178de87eb5364e8f852bc12cd9172b3e9583e13f72"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0096/checkpoint.json",
+        "sha256": "44f0cdbc18ad03657e5bb0fde7730330a11b0622aef886f3d95c87f8606539dd"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0097/checkpoint.json",
+        "sha256": "b7a46e1c2e78b457cf828b578a5fa4bd0d440e6e639c0811e0e620f3fe77af10"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0098/checkpoint.json",
+        "sha256": "066a8a86a33130879a57437d496ee46a8824eecb02b0dfd76bea2f650b418eaf"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0099/checkpoint.json",
+        "sha256": "8ebfcf7e84968322762f4e737893e5d56d58eec9926e43e7b4ee409b80610796"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120035/evidence/24120035/05_checkpoints/c0051-0100_3fc4cb656fb0/s2/cohort_0100/checkpoint.json",
+        "sha256": "78b8b7736849def57f640f4ab56bd9edb88ee3178e187e3bdf2fa60adc841ab5"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0101/checkpoint.json",
+        "sha256": "3348d81eb02b0ed21fbfdae6f8e321e280cba7c9ea402ddf791ff7d48e56a85b"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0102/checkpoint.json",
+        "sha256": "31f695b8d7877be3c04db5631db9f8eedc5ae243bc9f9c23576bdfee93e2f510"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0103/checkpoint.json",
+        "sha256": "5f550395628a94cf720e83ad6f4580c42af54ebe92d66abeb4bcee5b5c748e80"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0104/checkpoint.json",
+        "sha256": "355f5df02671ecf1d34d24a0c99f10c00242d931b1e87dd9ecec62443f0588f3"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0105/checkpoint.json",
+        "sha256": "e450a20dc2daefbe9a5845e22276210f803e59e95e84a259f7c3a9cd88dc4120"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0106/checkpoint.json",
+        "sha256": "04040ab4510a279c9c3d395c6adcf97ff01bc2f928d588e356d1d04eb78614c4"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0107/checkpoint.json",
+        "sha256": "95ba94860db5f8c8ba15f4869bac08e4904c67511ffd42cdc3c863dff700e76f"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0108/checkpoint.json",
+        "sha256": "6966154a3fc5a75597432b1de015a4c034ea41d8ecdd46744eb3f4adcd1b48e3"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0109/checkpoint.json",
+        "sha256": "b580f5f8520392f12dd76fd4cdc15fa7ccce1647a07510fd8622baac753c9359"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0110/checkpoint.json",
+        "sha256": "2d3b977532b5a3efc4b52c3a46c7241e8fc8540254e182660240fab3687826b8"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0111/checkpoint.json",
+        "sha256": "762df938771863a1cafc22730f749a741dacc01a0301c3c8204f727178992506"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0112/checkpoint.json",
+        "sha256": "eb24dc0120fd41b7cf05bcbf4c38a1b29858a31b4c5ffa86a96ee3fa76e715ef"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0113/checkpoint.json",
+        "sha256": "c84080083f32edc920b43ccff637b86b2fbbc48bf023faec528919ac173b139f"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0114/checkpoint.json",
+        "sha256": "2d9c17adc55cf8006bc5fc1760e37e6c951b1f59fbabcc7fc9edf1a14f25c45a"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0115/checkpoint.json",
+        "sha256": "81b2b16653d0a78de43c1f9fba7a539e0e77b5ce25382c0e795ecc992aa4c113"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0116/checkpoint.json",
+        "sha256": "df92d2993d01ced3ce576b04fd3ec352a12e40d4c20034d7778bf759ed0c038d"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0117/checkpoint.json",
+        "sha256": "cea7bf61a6c6fc2ad79ef20801be43bfaaf2734a3cfc74f74dcf8f2c5d8c641f"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0118/checkpoint.json",
+        "sha256": "35db0dc565bbd2a885bacff9d121de31a40f7d81a00bc93a1dc379cfa0d3f778"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0119/checkpoint.json",
+        "sha256": "7792b23b617415c8b9057bfabdf6dc05c7f6686116fe6d9094743a11738cf229"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0120/checkpoint.json",
+        "sha256": "b7f811fbcebff7f66fbde65551e768aacfc04403ab789d14bfb7c01971e87f26"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0121/checkpoint.json",
+        "sha256": "bfccce53e6436b2eeed59f603a695c30a438682278bf2831008b3d1eee24c0e8"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0122/checkpoint.json",
+        "sha256": "7bb08611b54d1b2fe46b707844ffbbab4153e763a874acb61090c3f322d5cd6c"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0123/checkpoint.json",
+        "sha256": "9926901acc74dc4a7d7668b780dc20cc563371247769a9e6842c3b4a5f15bac6"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0124/checkpoint.json",
+        "sha256": "1e9b520fd49c6205fb6da77fa6cad06a4b2f96d125c54227329742717cd0a4f6"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0125/checkpoint.json",
+        "sha256": "05c6f72837e7500945a8cef2c7a0cd07350cae403a1d52f833f98df1bff205da"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0126/checkpoint.json",
+        "sha256": "7b74856822bc9a07963ce08255afbe59fe06ff3d94d4b79ab2d6b9a72afe628a"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0127/checkpoint.json",
+        "sha256": "345311b3479161df50bab668c69d738e5cd1305e74c908d48bb0ea6923835291"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0128/checkpoint.json",
+        "sha256": "3aea777765fa2e29ce3e66df1a0dbe10cb638dad8f5735d950de9877b05f119d"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0129/checkpoint.json",
+        "sha256": "9829fa1410505624446a40fa2e09be2742773a67128d38dde1becf0fb4b45c9c"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0130/checkpoint.json",
+        "sha256": "c92a0096b191704ec4d0fb3d07ae4fee2aa353a2b985f27f6781288bc70e0499"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0131/checkpoint.json",
+        "sha256": "01b37b21c07b532b6c10004886536f3a20f9f5eafc8fcb7012069cf94862a1dd"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0132/checkpoint.json",
+        "sha256": "f9d1f8c5d02483c9152305f55776ea2a3a88f9a4dcc73b3eeaba3d5c63fe4155"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0133/checkpoint.json",
+        "sha256": "f4866693ef6b0453528630e9b80267e0ce51946630eb0cde043c55fd42503bbc"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0134/checkpoint.json",
+        "sha256": "2ef76a3ba44ceece67b5ea86f6bd28e7bb8c03464a68f444bfd618123f2067a2"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0135/checkpoint.json",
+        "sha256": "b0a8acdd534210462222ec49c8688ae7cddd48dc770bcf8b410f87b5e7e2614e"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0136/checkpoint.json",
+        "sha256": "02d9faaae70497ca5abb5cce00ea435a9d6ed4d74bec62c39818f46db7548883"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0137/checkpoint.json",
+        "sha256": "4c81261b9abd7fac57d4a0320056f1a137df47f6a2a94f8101ad1f77b14a58f4"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0138/checkpoint.json",
+        "sha256": "17df5b3e71554c9fb0f77bf077e63eb5019b8332fe526d12deed4e42876d4821"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0139/checkpoint.json",
+        "sha256": "46873f60a49567a9a80f3222e94dd84c879a75e1bd3192f367b54faec9198d3f"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0140/checkpoint.json",
+        "sha256": "5687a02538ee0550a28261cca60ae9e68b3e215814e24edfb4de6d44cc38cc8b"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0141/checkpoint.json",
+        "sha256": "f89f07a7a605e9a257abfc782deaf02733d1b91a6660ea7fe86a0c4a835c79ff"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0142/checkpoint.json",
+        "sha256": "6290e61d71d1a51d80d6e760a9af7a70ddc974ddb905c54629353f2b3cf137fb"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0143/checkpoint.json",
+        "sha256": "515b6e92bc2456a4a80883a179ebc222ae14dca54769894c8ba16b797c95baa0"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0144/checkpoint.json",
+        "sha256": "bd5096872478a674b234848ff4e1447fba784b6dace77bdff5616019b91db2fc"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0145/checkpoint.json",
+        "sha256": "b2fbf59d564b4a09f834fcdef75d15483170758f5ce614e1bfc52f619c46d234"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0146/checkpoint.json",
+        "sha256": "8010a25d3bbb83b5545a4cde3fec6b607cf847ae3988bfba969845afd5ded218"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0147/checkpoint.json",
+        "sha256": "ed9447bedb5d815758501cd63e8f55a3bc8c219611e701cc8fa353c207367787"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0148/checkpoint.json",
+        "sha256": "3d7abbc851a23c8bdbeefcbabe4980b415b9e9eeb650e87b8eae333ce90d8c85"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0149/checkpoint.json",
+        "sha256": "74491314ef1657fce4ac6732d239316184a75594b55d0c4b6db98f967c33e9f6"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120232/evidence/24120232/05_checkpoints/c0101-0150_32e381c2c376/s2/cohort_0150/checkpoint.json",
+        "sha256": "1e4d95361fd7d6c628aa98b8ef14d300e0f133bc87655b32b9a50f897744158d"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0151/checkpoint.json",
+        "sha256": "15a8ed6d054c252cb7559d7168ea395563fd0dade023dedcfe9dce1759f0d951"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0152/checkpoint.json",
+        "sha256": "013c49e67bdcbe8f1289ec9de3d6bdd873e9c849528d00131afeb3d2f1061b82"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0153/checkpoint.json",
+        "sha256": "f208a4a8d71e5df12147a475ff7e9044b35be74b0a81dbe421190cd71400f916"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0154/checkpoint.json",
+        "sha256": "c71ae6a15ce7315922b2520784b802ad4535a3a666185175d86d5adca1399c25"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0155/checkpoint.json",
+        "sha256": "eccf52c25438ad2d1ea766be274974363c39293646e00241d2f2faf0500cc364"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0156/checkpoint.json",
+        "sha256": "0d06426ddb202fcd2fef7f0eede47be32faecd6ba0ab6d5a2425457acefb3d84"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0157/checkpoint.json",
+        "sha256": "8d5d3ce4feaa4ce8ef82c5834e3f8aa7a677a0c85ab14f37402f164a925e6a07"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0158/checkpoint.json",
+        "sha256": "b24b610730f453657d813ce03bf5fd36ac5b2cac9d266d0d2171abc0eef82082"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0159/checkpoint.json",
+        "sha256": "42c2f03769bdb0da75d6fa8c6bcf1e41bb203e7e1bae2d30d2364abd087ddc9c"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0160/checkpoint.json",
+        "sha256": "3f52237f0a874806aac1d0d073208ee4d2393552b909f20eac96f014bdfdaf41"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0161/checkpoint.json",
+        "sha256": "0ffe756720c33baec84d039d4c2ac261d955c45b0fce2f300e5edbaa5bc482d9"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0162/checkpoint.json",
+        "sha256": "7be30cd4d6871a78b16185ba7eaea4ff4a43814df0c449e79bc52352e961a60d"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0163/checkpoint.json",
+        "sha256": "beb9c9b6772f4124fe4ddcc00e3bc59212559006125be34419d5da463fb5c8b0"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0164/checkpoint.json",
+        "sha256": "f1b8325eb0a9ba26ab8b255735c163d716882bc39444759c2c53a4750109dd9b"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0165/checkpoint.json",
+        "sha256": "74e2401141b24e0ad16cf257492b48a08df546c190c82d81ba6459f126ead501"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0166/checkpoint.json",
+        "sha256": "dee46a02a0e26f865588a7b3f12213bfb5b86b205b553f9a19a98b47eaa58c5c"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0167/checkpoint.json",
+        "sha256": "919aa2d8ee077f859fa363a434b0caa2f6364c663e20786ca7bcd438986b97b8"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0168/checkpoint.json",
+        "sha256": "4a248d2d2e5229af8f502fbcc5a938d15a3b01e16b29993e483874ec89b687d0"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0169/checkpoint.json",
+        "sha256": "48975b3873ddfbc71037f2d3c27ac25146d834a39de605c2e63ea82b8df3050c"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0170/checkpoint.json",
+        "sha256": "7ce59466155d9a786b6e9f07abec40cc99f43d19323e2e8e67ce0988fe9868e0"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0171/checkpoint.json",
+        "sha256": "2570e71ed84d56e118c8306ecdadf9b5a90303272446b4e8e593cf9e0301a887"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0172/checkpoint.json",
+        "sha256": "8291cafa02ebfcc98c4b455301b3940b38ad0de81bd0276a02586e6be1a21188"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0173/checkpoint.json",
+        "sha256": "51981221325fd2722cd20f458936eb13dd48df3a97ed5983412c96a90a6fe01c"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0174/checkpoint.json",
+        "sha256": "f36bbb30539a66f7e0a09ef588b163a10dde5de16708d868b55d04ab590e8368"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0175/checkpoint.json",
+        "sha256": "15a6fe91581390130aefbe567368cb516f8757fdae2f5ad4bfb779f1fb416e80"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0176/checkpoint.json",
+        "sha256": "3306e7800e15109d88e481206b5f8f0a57a3e1af3fc014a8495058b678c26b53"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0177/checkpoint.json",
+        "sha256": "b572b4dab63ec91d4f11359eaef6f3ad393108c5811bb60ef84688bbe959d5fa"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0178/checkpoint.json",
+        "sha256": "4b946408e56f54519d34c39df9eac259f12f254399c693c774f1725cb6ca494f"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0179/checkpoint.json",
+        "sha256": "1428495e7618615ec6530a8798322a10bb32b3d653a7ed82d15114d610b41af0"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0180/checkpoint.json",
+        "sha256": "170bfcd167d4aa642019acb899263a3104c35b28982b5c5818dc7974c9b81c64"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0181/checkpoint.json",
+        "sha256": "b91bef7968ff0e6f3ab0660f1d095fe9981e2b85d9e27d59812897adaadc5136"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0182/checkpoint.json",
+        "sha256": "e36ba9cc3f9140c08de20aae212522e791ed568adb7f3d08f2ec7587f1c8af7a"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0183/checkpoint.json",
+        "sha256": "20b7c268826d6735b51e011fd7802fe9bf7b69238ec46c81c78405a19eb3b47b"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0184/checkpoint.json",
+        "sha256": "82eb5551cb1026fb3875cc131206ae549f536fd3740a4116d2f19101420d6367"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0185/checkpoint.json",
+        "sha256": "b432822a398e2c174c8e2e6d8ac7dcb6cfe993ec5f1c6af45c73669d9d1f8ca8"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0186/checkpoint.json",
+        "sha256": "ccd75d5333c3d32160ceca8883e0a7537fb43ec9e4d1f8d879774f50e11a1c57"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0187/checkpoint.json",
+        "sha256": "d2f879905b373b4729f916ad7771f34ea1e3d91032cee7b46857e39d1d7ccd2a"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0188/checkpoint.json",
+        "sha256": "75006356d2a20da4d93d7a53f0b5e915ae7fdba7877d53a6367a366b8ca97b95"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0189/checkpoint.json",
+        "sha256": "de6031736b065d95c936ae7ae181e965146b4a3da972567011bececeb81f206e"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0190/checkpoint.json",
+        "sha256": "4eab495cb07fa63091169e828cd6984dd32fdf05ac2a9949e19309899955b150"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0191/checkpoint.json",
+        "sha256": "107180ecd33d50a5d2066998cff6525657be9dde9be58c97b526f6af09be42aa"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0192/checkpoint.json",
+        "sha256": "699a1ae67950e00570355e1a1edf4d32f6f30053a91bb495e8e9791fc3580fdc"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0193/checkpoint.json",
+        "sha256": "3d6f6fae687cc202e41aca6cf3b5a04f2d64436839d8ad370592cd111e217c21"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0194/checkpoint.json",
+        "sha256": "10d85eee39e04f1559440405870234dedc95d8157ff309b8109517ba53100c9f"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0195/checkpoint.json",
+        "sha256": "add40375d83d1c4ad1db06d63558087ecaab36fb0d3a225be96c6e56bb254a85"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0196/checkpoint.json",
+        "sha256": "2830375b9c7edf245380a31742babcf5b92fc95c27402ec2a453e4024724c4ba"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0197/checkpoint.json",
+        "sha256": "22c41924ec9e3c5c92c44c2ea579d22e1bb3f300b1ab38b2a1c9551c7f28322c"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0198/checkpoint.json",
+        "sha256": "c3d633c4a56621598bdd61fe0a909291744ad26323f4057fcc224ae5884e6799"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0199/checkpoint.json",
+        "sha256": "b1365d2d58ab72863c886cb84bb8308ad74946de5de5c1dfde70895b41fc2e7f"
+      },
+      {
+        "path": "local_validations/m1_group_final_2026-12-04/arranged/24120260/evidence/24120260/05_checkpoints/c0151-0200_5b755b46cdc4/s2/cohort_0200/checkpoint.json",
+        "sha256": "e42aa46f506ea8b54a93b75ecdeb48e212b088a570bd65a30403ee023b1a38be"
+      }
+    ],
+    "checkpoints_without_measurements": 200,
+    "distribution": {
+      "n": 0,
+      "population": 0,
+      "missing": 0,
+      "sum": 0,
+      "p50": null,
+      "p90": null,
+      "p99": null,
+      "p99.9": null,
+      "max": null
+    },
+    "unit": "byte/trường đo phản hồi trong checkpoint (không khử trùng request)",
+    "limit": 10000000,
+    "equal_count": 0,
+    "over_count": 0
+  }
+}

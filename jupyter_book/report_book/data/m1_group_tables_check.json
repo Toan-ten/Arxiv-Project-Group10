@@ -1,0 +1,55 @@
+{
+  "status": "PASS",
+  "checked_at": "2026-12-04T10:01:10.238058+00:00",
+  "members": {
+    "24120010": {
+      "code_commit": "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf",
+      "tables_contract": "m1-tables-v3",
+      "evidence_fingerprint": "a7876e58f99e7f73898c8a925e4bff723b0bb6688f34a25f41895128f8975a99",
+      "papers": 5000,
+      "references": 96975,
+      "assigned_ids": 5000,
+      "absent_assigned_ids": 0,
+      "source_exceptions": 2,
+      "papers_with_venue": 2706
+    },
+    "24120035": {
+      "code_commit": "f08804fbcfeb2850c0306eb8cff173930ed47fe5",
+      "tables_contract": "m1-tables-v3",
+      "evidence_fingerprint": "e505a1080d700135c0084098aa5b2cd1617da8e5b8e261e1c7527e836a60dc76",
+      "papers": 5000,
+      "references": 92825,
+      "assigned_ids": 5000,
+      "absent_assigned_ids": 0,
+      "source_exceptions": 0,
+      "papers_with_venue": 2778
+    },
+    "24120232": {
+      "code_commit": "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf",
+      "tables_contract": "m1-tables-v3",
+      "evidence_fingerprint": "5c4c27d6d041d82746eb251bf6ee20a4c14fc533069d21986c37d903f35ef567",
+      "papers": 5000,
+      "references": 93572,
+      "assigned_ids": 5000,
+      "absent_assigned_ids": 0,
+      "source_exceptions": 1,
+      "papers_with_venue": 3151
+    },
+    "24120260": {
+      "code_commit": "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf",
+      "tables_contract": "m1-tables-v3",
+      "evidence_fingerprint": "dc0dc19adcd891c4d88dcf341c9ac4956016b98c7191d88fd3b86eb2b3fa1244",
+      "papers": 5000,
+      "references": 77011,
+      "assigned_ids": 5000,
+      "absent_assigned_ids": 0,
+      "source_exceptions": 0,
+      "papers_with_venue": 3131
+    }
+  },
+  "totals": {
+    "papers": 20000,
+    "references": 360383
+  },
+  "problems": []
+}

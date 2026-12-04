@@ -1,0 +1,2 @@
+# Receipt hashes cover exact bytes; preserve them on Windows and Linux.
+* -text

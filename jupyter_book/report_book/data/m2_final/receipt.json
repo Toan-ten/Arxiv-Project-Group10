@@ -1,0 +1,28 @@
+{
+  "source_sha256": {
+    "merged/GROUP_MERGE_COMPLETE.json": "b176167e05eae9ae2efe0b6cc92e17102b938c2ce519e5762c1f8814bbe4316a",
+    "merged/manifest.json": "f4c86b0b8bf84c67fc97e362b77eabcabc2d3041de13c1e38a4b8623023be6b8",
+    "merged/source_members.json": "2c00398c4344d2633399ff6b89d1605b25fe1db9cfff5313bd81f91d9cd5a999",
+    "merged/version_results.csv": "d1a2fcc41d53461131f79f24a3a2fe8d440a145ce2334fd40055b1a95074be5f",
+    "merged/version_results.json": "65eea9ccc9691ee78133938364d6c4014c4c4a3365d8b91d754c38bbd2a5fc5f",
+    "merged/benchmark_summary.json": "291fc422db704424cda31fd62c2f9dc84389b436b9f75f203cd7ff953ddfecf8",
+    "merged/benchmark_by_member.json": "447706cc596d02f2046012f65a1bbb8d54c6ce3d1bb369700ce9fafc04ec7926",
+    "benchmark/benchmark_group10_m2.json": "4c7b1c62ce091480f8cce18462bea86c3c7ad7a1372e450be6f6e4d6cf913a5d",
+    "benchmark/per_member_benchmark.csv": "e2730792c476e8beda0377f867dbddb2133cb36fe9acedb7fbc8aa6fac725f10",
+    "benchmark/per_cohort_benchmark.csv": "5fd386ba7e1cac6553b4f51ba1b5430f98bbf98f20d737b7282b957907f2552f",
+    "benchmark/benchmark_limitations.md": "b400956427bb18b85706f08a2c89bef599141a7853befb671f340295541fcb96"
+  },
+  "sources": {
+    "merged": "https://drive.google.com/drive/folders/1vVUHn52LH-GTjs_nr-P5vyKgGnDXkEsZ",
+    "benchmark": "https://drive.google.com/drive/folders/1Aon9BATTTOSKaKxECLxxwyzPiZXMp9Tq"
+  },
+  "transformations": "Path-free projection of version/cohort records; numerical fields retained; kinds counted by projected Arrow batches. No parser execution.",
+  "outputs_sha256": {
+    "merge.json": "4fca048eacf8ae50a212466ce49c63b477d30055b831155a7fbd615e489a3778",
+    "benchmark.json": "0da6dab35de43bdf76a73f78e4924d86f089e8d6d6942250971b03cd7ea229bf",
+    "members.csv": "7c4d586f5faf7523b8a753e99f6ecb9e5bcc549feae9c0b7b6a2003fc7ada923",
+    "cohorts.csv": "e8a0c509ed58af1565cc051b065157539e50b71458001fde04745c1a164cbe70",
+    "versions.csv.gz": "870c461ec1f7f9b6e999babc7b9d44cc8071d0cebc47a483d8d6524549c70efc",
+    "element_kinds.csv": "7e0dc2b96790db50c21b2bb7286b0f79de9c1a587c88e2302f44c1f16d3b1b5a"
+  }
+}

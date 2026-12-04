@@ -1,0 +1,45 @@
+version: 1
+project:
+  id: group10-arxiv-report
+  title: "Đồ án arXiv — Nhóm 10"
+  description: "Báo cáo học phần Nhập môn Khoa học Dữ liệu: Giai đoạn 1 Thu thập dữ liệu và Giai đoạn 2 Phân tích cú pháp và chuẩn hóa."
+  authors:
+    - name: "Nhóm 10"
+      affiliations:
+        - "Khoa Công nghệ Thông tin, Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM"
+  github: https://github.com/Toan-ten/Arxiv-Project-Group10-Report
+  bibliography:
+    - references.bib
+  toc:
+    - file: index.md
+    - title: "Giai đoạn 1: Thu thập dữ liệu"
+      children:
+        - file: m1/01-overview.md
+        - file: m1/02-discovery.md
+        - file: m1/02b-discovery-probe.ipynb
+        - file: m1/03-source-extraction.md
+        - file: m1/04-references.md
+        - file: m1/05-resilience.md
+        - file: m1/08-parameters.ipynb
+        - file: m1/06-statistics.ipynb
+        - file: m1/07-benchmark.ipynb
+    - title: "Giai đoạn 2: Phân tích cấu trúc phân cấp và chuẩn hóa"
+      children:
+        - file: m2/01-overview.md
+          title: "Tổng quan"
+        - file: m2/02-pipeline.md
+          title: "Phương pháp xử lý"
+        - file: m2/03-statistics.ipynb
+          title: "Thống kê kết quả"
+        - file: m2/04-benchmark.ipynb
+          title: "Đánh giá hiệu năng"
+        - file: m2/05-limitations.md
+          title: "Hạn chế và thảo luận"
+        - file: m2/data-contract.md
+          title: "Nguồn dữ liệu và phương pháp tính"
+    - file: appendix.md
+site:
+  template: book-theme
+  options:
+    logo_text: "arXiv · Nhóm 10"
+    style: m2/report.css

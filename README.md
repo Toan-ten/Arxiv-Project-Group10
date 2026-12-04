@@ -146,3 +146,9 @@ Quy trình phát triển nằm trong [`CONTRIBUTING.md`](CONTRIBUTING.md). Kho m
 ## M3: so khớp tham chiếu có giám sát
 
 M3 gộp dữ liệu các thành viên, chia tập theo bài và huấn luyện một mô hình chung, rồi tách predictions về từng dải ID. Xem [hướng dẫn M3](docs/m3.md) để tạo pool, gán nhãn, chạy pipeline, phân tích đặc trưng và đóng gói sáu bảng cho từng thành viên. Lệnh: `python -m scripts.m3 --help`. Lượt chạy dev chưa đủ quota nhãn thủ công được ghi là tạm thời; kết quả cuối phải qua kiểm nhãn và kiểm dữ liệu.
+
+## Mã nguồn Jupyter Book
+
+Thư mục [`jupyter_book/`](jupyter_book/README.md) chứa bản sao mã nguồn báo cáo, notebooks, dữ liệu thống kê, cấu hình và scripts build từ repository Report. Revision nguồn và checksums được ghi trong [`SOURCE_REVISION.json`](jupyter_book/SOURCE_REVISION.json). Để tái lập, chạy các lệnh trong [hướng dẫn build](jupyter_book/docs/huong_dan_bien_dich_bao_cao.md) từ thư mục `jupyter_book/`.
+
+Website Jupyter Book giữ nguyên: [Báo cáo Nhóm 10](https://toan-ten.github.io/Arxiv-Project-Group10-Report/).

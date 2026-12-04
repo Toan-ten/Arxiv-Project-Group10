@@ -1,0 +1,25 @@
+{
+  "is_placeholder": true,
+  "status": "pending_execution",
+  "note": "Khung lược đồ đo kiểm hiệu năng Giai đoạn 2 trên Google Colab CPU.",
+  "environment": {
+    "platform": "Google Colab",
+    "hardware": "CPU-only (2 vCPU, Intel Xeon @ 2.20GHz)",
+    "ram_total_gb": 12.67,
+    "disk_total_gb": 107.72,
+    "os": "Ubuntu 22.04 LTS"
+  },
+  "time_metrics": {
+    "total_wall_time_seconds": null,
+    "avg_time_per_publication_seconds": null,
+    "avg_time_per_version_seconds": null
+  },
+  "memory_metrics": {
+    "peak_ram_mb": null,
+    "avg_ram_mb": null
+  },
+  "storage_metrics": {
+    "peak_disk_usage_gb": null,
+    "final_parquet_output_gb": null
+  }
+}

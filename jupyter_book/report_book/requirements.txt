@@ -1,0 +1,12 @@
+jupyter-book==2.1.7
+pandas==3.1.2
+numpy==2.5.5
+matplotlib==3.11.2
+matplotlib-inline==0.2.2
+seaborn==0.13.2
+plotly==7.2.0
+ipykernel==7.4.0
+jupyter-server==2.21.1
+tabulate==0.10.0
+tzdata==2026.6
+pyarrow==26.0.1

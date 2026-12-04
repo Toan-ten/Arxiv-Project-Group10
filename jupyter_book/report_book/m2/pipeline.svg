@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="650" viewBox="0 0 660 650" role="img" aria-labelledby="title desc">
+  <title id="title">Kiến trúc xử lý M2 của Nhóm 10</title>
+  <desc id="desc">Xử lý root/include trong phạm vi hỗ trợ, hierarchy và tài liệu tham khảo, bí danh trích dẫn, hợp nhất và xuất ba bảng sau kiểm tra. Kết quả strict và partial có hợp đồng khác nhau.</desc>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#155e75"/></marker></defs>
+  <g fill="none" stroke="#155e75" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M330 72V108"/><path d="M330 170V194H170V220"/><path d="M330 194H490V220"/>
+    <path d="M170 292V320H330V346"/><path d="M490 292V320H330"/>
+    <path d="M330 408V444"/><path d="M330 506V542"/>
+  </g>
+  <g fill="#f0f9ff" stroke="#155e75" stroke-width="1.5">
+    <rect x="165" y="10" width="330" height="62" rx="8"/><rect x="165" y="108" width="330" height="62" rx="8"/>
+    <rect x="20" y="220" width="300" height="72" rx="8"/><rect x="340" y="220" width="300" height="72" rx="8"/>
+    <rect x="165" y="346" width="330" height="62" rx="8"/><rect x="165" y="444" width="330" height="62" rx="8"/>
+    <rect x="165" y="542" width="330" height="86" rx="8"/>
+  </g>
+  <g fill="#0f172a" text-anchor="middle" font-family="Arial, sans-serif" font-size="16">
+    <text x="330" y="46">Bằng chứng nguồn M1 đã xác minh</text>
+    <text x="330" y="134">Nhận diện tệp gốc</text><text x="330" y="157">Phân giải nhiều tệp</text>
+    <text x="170" y="249">Phân tích hierarchy</text><text x="170" y="273">Chuẩn hóa nội dung</text>
+    <text x="490" y="249">Trích xuất tài liệu tham khảo</text><text x="490" y="273">Thống nhất + ánh xạ bí danh</text>
+    <text x="330" y="383">Viết lại khóa trích dẫn</text>
+    <text x="330" y="481">Hợp nhất phần tử qua các phiên bản</text>
+    <text x="330" y="573">Kiểm tra + xuất dữ liệu</text><text x="330" y="601">Elements · Hierarchy · BibTeX</text>
+  </g>
+</svg>
