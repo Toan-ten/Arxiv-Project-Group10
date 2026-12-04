@@ -653,9 +653,16 @@ def main(argv: list[str] | None = None) -> int:
     completed = [] if not log.is_file() else [
         line.split() for line in log.read_text(encoding="utf-8").splitlines()
     ]
-    if not any(parts == ["24120260", "done"] or (
-            len(parts) == 4 and parts[:2] == ["24120260", "done"]
-            and parts[2].isdigit() and parts[3] == "files") for parts in completed):
+    def copy_done(parts: list[str]) -> bool:
+        # "24120260 done", "24120260 done N files", or the same followed by "rc=0 <UTC time>".
+        if parts == ["24120260", "done"]:
+            return True
+        if len(parts) < 4 or parts[:2] != ["24120260", "done"] or not parts[2].isdigit() or parts[3] != "files":
+            return False
+        tail = parts[4:]
+        return not tail or (tail[0] == "rc=0" and len(tail) <= 2)
+
+    if not any(copy_done(parts) for parts in completed):
         print("INCOMPLETE: evidence_copy.log chưa có dòng 24120260 done; chưa tổng hợp dữ liệu đang copy.")
         return 2
     payload, sessions = aggregate(base)

@@ -242,7 +242,8 @@ def test_index_exposes_missing_session(corpus):
     assert result["group"]["wall_seconds"] is None
 
 
-@pytest.mark.parametrize("done_line", ["24120260 done", "24120260 done 952 files"])
+@pytest.mark.parametrize("done_line", ["24120260 done", "24120260 done 952 files",
+                                       "24120260 done 941 files rc=0 2026-12-04T08:17:30Z"])
 def test_cli_gate_and_export(corpus, tmp_path, done_line):
     base, _ = corpus
     with pytest.raises(SystemExit):
@@ -338,3 +339,13 @@ def test_official_manifest_from_wrong_member_runtime_is_incomplete(corpus):
     result, _ = bench.aggregate(base)
     assert result["status"] == "INCOMPLETE"
     assert result["members"][MEMBER]["output_size"]["reason"] == "official_runtime_mismatch"
+
+
+@pytest.mark.parametrize("line", ["24120260 done 941 files rc=1 2026-12-04T08:17:30Z", "24120260 failed",
+                                  "24120260 done 941 files rc=0 extra junk"])
+def test_cli_gate_rejects_failed_or_malformed_copy(corpus, tmp_path, line):
+    base, _ = corpus
+    output = base.parent / (base.name + "-rejected")
+    (base / "evidence_copy.log").write_text(line + "\n")
+    assert bench.main(["--base-dir", str(base), "--output-dir", str(output)]) == 2
+    assert not output.exists()

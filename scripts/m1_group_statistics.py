@@ -195,7 +195,9 @@ def _load_member(root: Path, mssv: str, assigned: set[str],
                 for version in paper.get("versions", {}).values():
                     for field in ("archive_bytes", "kept_bytes", "extracted_bytes", "removed_files"):
                         version[field] = None
-        return {"status": "PROVISIONAL" if working else "VALID",
+        s2_counts, s2_provenance = _s2_item_counts(working or root / mssv, mssv, assigned)
+        provenance.update(s2_provenance)
+        return {"status": "PROVISIONAL" if working else "VALID", "s2_item_counts": s2_counts,
                 "issues": report.get("issues", []) if working else [], "provenance": provenance,
                 "checksum_status": checksum_status, "report": report,
                 "tables": tables, "integrity": integrity, "coverage": coverage}
@@ -211,7 +213,37 @@ def _metric(numerator: int | None, denominator: int, unit: str, base: str) -> di
             "unit": unit, "base": base}
 
 
-def _raw_count(report: dict, aid: str, row: dict) -> int | None:
+def _s2_item_counts(member_root: Path, mssv: str, assigned: set[str]) -> tuple[dict[str, int], dict]:
+    """Số item S2 thực (``retrieved_count``) từ checkpoint pha S2 của chính thành viên.
+
+    Validation ``m1-validation-v2`` không chép số item; checkpoint S2 ghi nó trong
+    ``reference_quality.papers``. Chỉ nhận bài có ``collection_complete`` true. Mỗi cohort
+    đúng một checkpoint ``complete`` của đúng MSSV, ID thuộc dải được giao, không trùng.
+    """
+    paths = sorted(member_root.glob("**/05_checkpoints/*/s2/cohort_*/checkpoint.json"))
+    counts: dict[str, int] = {}
+    digest = hashlib.sha256()
+    cohorts: set[int] = set()
+    for path in paths:
+        checkpoint = _json(path)
+        cohort = checkpoint.get("cohort")
+        if (checkpoint.get("stage") != "s2" or checkpoint.get("mssv") != mssv
+                or checkpoint.get("status") != "complete" or not _integer(cohort) or cohort in cohorts):
+            raise ValueError(f"Checkpoint S2 sai giai đoạn, MSSV, trạng thái hoặc trùng cohort: {path}")
+        cohorts.add(cohort)
+        digest.update(f"{path.relative_to(member_root).as_posix()}\0{_sha(path)}\n".encode())
+        papers = (checkpoint.get("reference_quality") or {}).get("papers") or {}
+        for aid, quality in papers.items():
+            if aid not in assigned or aid in counts:
+                raise ValueError(f"Checkpoint S2 có ID ngoài dải hoặc trùng: {aid}")
+            if quality.get("collection_complete") is True and _integer(quality.get("retrieved_count")):
+                counts[aid] = quality["retrieved_count"]
+    return counts, {"s2_checkpoints": len(paths), "s2_checkpoints_sha256": digest.hexdigest()}
+
+
+def _raw_count(report: dict, aid: str, row: dict, s2_counts: dict[str, int] | None = None) -> int | None:
+    if s2_counts and aid in s2_counts:
+        return s2_counts[aid]
     for key in ("reference_item_count", "references_item_count"):
         if _integer(row.get(key)):
             return row[key]
@@ -243,7 +275,7 @@ def _collect(data: dict) -> tuple[Counter, dict[str, Counter]]:
             counts["references_complete"] += row.get("references_status") == "complete"
             counts["references_not_found"] += row.get("references_status") == "not_found"
             if row.get("references_status") == "complete":
-                raw = _raw_count(report, aid, row)
+                raw = _raw_count(report, aid, row, data.get("s2_item_counts"))
                 if raw is not None:
                     counts["raw_count_papers"] += 1
                     counts["raw_items"] += raw
@@ -330,7 +362,7 @@ def _metrics(c: Counter, assigned: int) -> dict:
             "bài tồn tại có references complete; số item thực, không dùng referenceCount"),
         "s2_item_count_coverage": (
             c["raw_count_papers"], c["references_complete"], "percent",
-            "bài có references complete và report ghi số item thực"),
+            "bài có references complete và checkpoint S2 (hoặc report) ghi số item thực"),
         "average_reference_rows": (
             c["reference_rows"], c["papers"], "row/paper",
             "mọi bài trong papers, gồm bài có 0 dòng references"),
@@ -397,7 +429,7 @@ def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | 
         working, runtime = working_members.get(mssv, (None, runtimes.member_runtime(mssv)))
         data = _load_member(root, mssv, ids, working, runtime)
         info = {k: v for k, v in data.items()
-                if k not in {"report", "tables", "integrity", "coverage"}}
+                if k not in {"report", "tables", "integrity", "coverage", "s2_item_counts"}}
         info["assigned_positions"] = len(ids)
         info.update(counts=None, metrics=None)
         info.update(is_official=data["status"] == "VALID", provisional=data["status"] == "PROVISIONAL")

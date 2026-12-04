@@ -455,3 +455,47 @@ def test_official_must_match_member_runtime_not_any_accepted(campaign):
     assert mssv in summary["invalid_members"]
     assert summary["status"] == "INCOMPLETE"
     assert summary["provenance"]["runtimes"]["member_runtimes"][mssv] == RUNTIMES.member_runtime(mssv)
+
+
+def _s2_checkpoint(root, mssv, cohort, papers, override=None):
+    value = {"stage": "s2", "mssv": mssv, "cohort": cohort, "status": "complete",
+             "reference_quality": {"papers": papers}}
+    value.update(override or {})
+    dump(root / mssv / "evidence" / mssv / "05_checkpoints" / "run" / "s2"
+         / f"cohort_{cohort:04d}" / "checkpoint.json", value)
+
+
+def test_s2_item_count_read_from_s2_checkpoint(campaign):
+    """m1-validation-v2 không chép số item; checkpoint S2 là nguồn, report chỉ là dự phòng."""
+    root, paths, _ = campaign
+    _, rp = paths["24120010"]
+    report = stats._json(rp)
+    report["papers"]["2508.07872"].pop("reference_item_count")
+    dump(rp, report)
+    _s2_checkpoint(root, "24120010", 1, {
+        "2508.07872": {"collection_complete": True, "retrieved_count": 7},
+        "2508.07873": {"collection_complete": False, "retrieved_count": 3}})
+    summary, _ = stats.build_statistics(root)
+    member = summary["members"]["24120010"]
+    assert member["metrics"]["average_s2_items"]["numerator"] == 7
+    assert member["provenance"]["s2_checkpoints"] == 1
+    assert len(member["provenance"]["s2_checkpoints_sha256"]) == 64
+    assert summary["group"]["metrics"]["average_s2_items"]["numerator"] == 19
+
+
+@pytest.mark.parametrize("defect", ["foreign_id", "other_member", "incomplete", "duplicate_cohort"])
+def test_invalid_s2_checkpoint_rejects_member(campaign, defect):
+    root, _, _ = campaign
+    papers = {"2508.07872": {"collection_complete": True, "retrieved_count": 7}}
+    if defect == "foreign_id":
+        papers = {"2501.02642": {"collection_complete": True, "retrieved_count": 7}}
+    override = {"other_member": {"mssv": "24120260"}, "incomplete": {"status": "running"}}.get(defect, {})
+    _s2_checkpoint(root, "24120010", 1, papers, override)
+    if defect == "duplicate_cohort":
+        dump(root / "24120010" / "evidence" / "24120010" / "05_checkpoints" / "other" / "s2"
+             / "cohort_0001" / "checkpoint.json",
+             {"stage": "s2", "mssv": "24120010", "cohort": 1, "status": "complete",
+              "reference_quality": {"papers": {}}})
+    summary, _ = stats.build_statistics(root)
+    assert summary["members"]["24120010"]["status"] == "INVALID"
+    assert "24120010" in summary["invalid_members"]
