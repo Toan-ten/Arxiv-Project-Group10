@@ -6,12 +6,10 @@ modules so parser source fingerprints include every implementation file.
 from __future__ import annotations
 
 import re
-import hashlib
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from ._latex_errors import (ParseError, MissingResourceError, BblIntegrityError)
 from ._latex_scanner import (
     group,
-    _COMMAND_RE,
     command,
     options,
     skip_space,
@@ -33,8 +31,6 @@ from ._latex_macros import (
     literal_abstract_alias_projection,
     literal_abstract_redefinition,
     literal_proof_redefinition,
-    constant_branch,
-    preamble_rendering_projection,
 )
 from ._latex_options import (
     algorithm_declaration,
@@ -48,11 +44,8 @@ from ._latex_citations import (grouped_natbib_keys, citation_keys)
 from ._latex_normalization import (strip_math_padding, normalize, sentences)
 from ._latex_roots import (
     supplement_evidence,
-    mask_inactive_root_blocks,
-    mask_uncalled_root_macro_definitions,
     root_selection_probe,
     root_document_inputs,
-    auxiliary_document_evidence,
 )
 from ._latex_roots import RootDiscoveryMixin
 from ._latex_includes import (safe_path)

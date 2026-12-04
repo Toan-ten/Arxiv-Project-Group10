@@ -79,7 +79,7 @@ Xem [hướng dẫn vận hành Colab](docs/guides/colab.md), [quy trình M1](do
 
 ## Xử lý M2
 
-M2 đọc mã nguồn từ kho M1, xác định đường biên dịch, dựng cấu trúc nội dung và hợp nhất tài liệu tham khảo theo bài. Cài `requirements-m2.txt` rồi chạy `python -m scripts.run_m2 --corpus <thu-muc-M1> --output <thu-muc-ket-qua>`; xem [hướng dẫn M2](docs/m2.md) để biết điều kiện đầu vào và trạng thái xử lý.
+M2 đọc mã nguồn từ kho M1, xác định đường biên dịch, dựng cấu trúc nội dung và hợp nhất tài liệu tham khảo theo bài. Chạy bằng notebook `notebooks/m2/M2_Colab.ipynb` (một pipeline duy nhất); xem [hướng dẫn M2](docs/m2.md) và [chạy trên Colab](docs/m2_final_colab.md).
 
 Trên Colab, cả bốn thành viên dùng một notebook `notebooks/m2/M2_Colab.ipynb` (helper `scripts/m2_final_export.py`), đọc gói bàn giao trong `01_archives/` của M1; xem [hướng dẫn Colab M2](docs/m2_final_colab.md). `.bbl` được đọc ngay trong parser, kiến trúc ở [docs/m2_bbl.md](docs/m2_bbl.md).
 

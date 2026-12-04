@@ -11,7 +11,6 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import pytest
 
-from scripts.run_m2 import main as run_m2_cli
 from src.bbl_handling import apply_bbl_source_policy
 from src.id_ranges import arxiv_id_to_folder_key
 from src.m2 import runner
@@ -126,12 +125,8 @@ def test_group_a_artifact_layout_archive_and_cli_shared_reader(tmp_path):
     ], mssv="24120035")
     assert not list(corpus.rglob("*.bbl"))
 
-    exit_code = run_m2_cli([
-        "--corpus", str(corpus),
-        "--output", str(tmp_path / "out"),
-        "--bbl-artifacts", str(archive),
-    ])
-    assert exit_code == 1
+    result = runner.run(corpus, tmp_path / "out", bbl_artifacts=archive)
+    assert not result["all_versions_processed"]
     run_root = next((tmp_path / "out").glob("run-*"))
     notes = _read_notes(run_root)
     assert [(n["version"], n["source_layout"], n["status"], n["entries"]) for n in notes] == [

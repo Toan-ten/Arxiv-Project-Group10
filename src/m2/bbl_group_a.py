@@ -2,18 +2,16 @@
 from __future__ import annotations
 
 import hashlib
-import re
 from pathlib import Path, PurePosixPath
-from .latex import BblIntegrityError, Gatherer, ParseError, command, environment, group, mask_literals, citation_keys, grouped_natbib_keys, mask_root_inline_verbatim
-from .bibliography import unify, parse_bibtex
-from .bbl_thebibliography import parse_bbl, parse_bibitems
+from .latex import BblIntegrityError, Gatherer, ParseError, citation_keys
+from .bibliography import unify
+from .bbl_thebibliography import parse_bbl
 from .bbl_decode import decode_bbl
-from .bbl_projection import bbl_item_group_projection, bibliography_groups, bibliography_citation_probe
+from .bbl_projection import bbl_item_group_projection
 from .bbl_selection import inspect_group_a, _tex_refsection_evidence, _select_bbl_candidates
 
 NOTE_COLUMNS = ["arxiv_id", "version", "bbl_path", "bbl_sha256",
                 "source_layout", "status", "entries", "reason"]
-NOTES_COLUMNS = ["mssv", *NOTE_COLUMNS]
 
 def _merge_refsection_entries(aid: str, rendered: list[dict], *, allow_conflicting: bool) -> list[dict]:
     """Hợp nhất các refsection đã xác minh trong cùng tệp .bbl bằng cơ chế unify."""
@@ -398,7 +396,7 @@ def _attempt_group_a_fallback(aid, version, path, gatherer, group_a, tex_error, 
 
 
 def prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None, *,
-                    Tree, error_origin, bibliography_reader=None, citation_validator=None, tolerant=False):
+                    Tree, error_origin, bibliography_reader, citation_validator=None, tolerant=False):
     ready = valid = False
     gather_completed = False
     integrity_failed = False
@@ -412,7 +410,7 @@ def prepare_version(aid, version, path, bbl_fallback=False, artifact_root=None, 
         root, body = gatherer.gather()
         gather_completed = True
         record.update(root=root, included_files=gatherer.visited)
-        body, entries, missing = (bibliography_reader or bibliography)(gatherer, body)
+        body, entries, missing = bibliography_reader(gatherer, body)
         record.update(root=root, included_files=gatherer.visited,
                       encodings=gatherer.encoding, bibliography_files=[gatherer.source_label(p) for p in (*gatherer.bib_files, *gatherer.bbl_files)],
                       bibliography_status=("bibtex+bbl" if gatherer.bib_files and gatherer.bbl_files else
@@ -643,115 +641,3 @@ def no_tex_bbl_entries(aid, version, path):
                 source_layout="corpus_no_tex", status="converted_no_tex",
                 entries=len(entries), reason="M1 no_tex_source; bibliography read from the version's .bbl")
     return entries, note
-
-
-def bibliography(gatherer, body):
-    entries = []
-    gatherer.inline_bibliography = False
-    pattern = re.compile(r"\\begin\s*\{thebibliography\}")
-    while (match := pattern.search(mask_literals(body))):
-        gatherer.inline_bibliography = True
-        start = match.end()
-        _, start = group(body, start)  # widest label argument
-        raw, end = environment(body, start, "thebibliography")
-        # Only exact source-defined, zero-argument aliases of \bibitem are
-        # structural markers. Do not expand arbitrary bibliography macros or
-        # commands occurring inside a field's balanced group.
-        aliases = {name for name, definition in gatherer.macros.items()
-                   if definition == (0, None, r"\bibitem")}
-        if aliases:
-            structural = "|".join(re.escape(n) for n in aliases | {"bibitem"})
-            if re.search(r"\\(?:def|gdef|edef|xdef|let|newcommand|renewcommand|providecommand|DeclareRobustCommand)\s*\{?\s*\\(?:" + structural + r")(?![A-Za-z@])", raw):
-                raise ParseError("Local bibliography marker redefinition requires scoped TeX semantics")
-            rewritten, cursor = [], 0
-            while cursor < len(raw):
-                if raw[cursor] == "{":
-                    _, stop = group(raw, cursor)
-                elif raw[cursor] == "\\":
-                    token, stop = command(raw, cursor)
-                    if token in aliases:
-                        rewritten.append(r"\bibitem")
-                        gatherer.math_aliases_used.add("Bibliography marker alias from source: " + token + " -> bibitem")
-                        cursor = stop
-                        continue
-                else:
-                    stop = cursor + 1
-                rewritten.append(raw[cursor:stop])
-                cursor = stop
-            raw = "".join(rewritten)
-        raw = bibliography_groups(raw, gatherer)
-        if re.search(r"\\(?:if[a-zA-Z]*|expandafter|else|fi)\b", raw):
-            entries.extend(parse_bbl(r"\begin{thebibliography}{99}" + raw + r"\end{thebibliography}", enriched=True))
-        else:
-            entries.extend(parse_bibitems(raw, enriched=True))
-        body = body[:match.start()] + "\n" + body[end:]
-    if ("natbib" in gatherer.packages or (gatherer.document_class or "").startswith("revtex")
-            or gatherer.document_class == "aa"):
-        normalized = grouped_natbib_keys(body)
-        if normalized != body:
-            gatherer.math_aliases_used.add("Redundant groups around literal natbib keys removed")
-        body = normalized
-    if "shortcite" not in gatherer.macros and (
-            "natbib" in gatherer.packages
-            or any(p.startswith(("acl", "emnlp", "aaai", "ijcai", "naacl", "eacl")) for p in gatherer.packages)):
-        # Chuẩn hóa kiểu trích năm; giữ key và kiểm tra bibliography như citeyear.
-        probe = mask_root_inline_verbatim(mask_literals(body))
-        edits, cursor = [], 0
-        while cursor < len(probe):
-            if probe[cursor] != "\\":
-                cursor += 1
-                continue
-            token, end = command(probe, cursor)
-            if token == "shortcite":
-                edits.append((cursor, end))
-            cursor = end
-        for start, end in reversed(edits):
-            body = body[:start] + r"\citeyear" + body[end:]
-        if edits:
-            gatherer.math_aliases_used.add("Source shortcite normalized to citeyear; citation keys unchanged")
-    citations = citation_keys(bibliography_citation_probe(body, gatherer), allow_empty=getattr(gatherer, "tolerant", False))
-    inline_keys = {e["key"] for e in entries}
-    strings = {}
-    for path in gatherer.bib_files:
-        # BibTeX percentages inside a braced URL/abstract are data, not TeX comments.
-        entries.extend(parse_bibtex(gatherer.read(path, comments=False), strings))
-    missing = set(citations) - {"*"} - {e["key"] for e in entries}
-    needs_bbl = bool(missing or gatherer.missing_bib_resources and (
-        not inline_keys or "*" in citations))
-    if needs_bbl and not gatherer.bbl_files:
-        gatherer.fallback_bbl()
-    refsection_evidence = _tex_refsection_evidence(gatherer.root, gatherer, body=body) if gatherer.bbl_files else {"has_evidence": False}
-    for path in gatherer.bbl_files:
-        try:
-            rendered = _read_bbl_entries(
-                path,
-                gatherer,
-                use_projection=True,
-                allow_missing_global=refsection_evidence["has_evidence"],
-                allow_conflicting_refsections=False,
-                aid=gatherer.arxiv_id or "",
-            )
-        except ParseError as exc:
-            raise ParseError(f"{gatherer.source_label(path)}: {exc}") from exc
-        relative = gatherer.source_label(path)
-        known = {e["key"] for e in entries}
-        for entry in rendered:
-            entry["source_file"] = relative
-            # Verified .bib/inline fields take precedence; .bbl supplies absent keys.
-            if entry["key"] not in known:
-                entries.append(entry)
-    if needs_bbl and gatherer.missing_bib_resources and not gatherer.bbl_files:
-        raise ParseError(gatherer.missing_bib_resources[0]["error"] +
-                         "; no .bbl associated with document root")
-    bbl_key_aliases = _collect_bbl_key_aliases(entries)
-    gatherer.bbl_key_aliases = bbl_key_aliases
-    cited_targets = {bbl_key_aliases.get(c, c) for c in citations}
-    controls = {entry["key"] for entry in entries if entry["entry_type"].lower()=="ieeetranbstctl"}
-    gatherer.bst_control_keys = controls
-    # Giữ ứng viên đã đọc từ đúng version đến khi biết citation thực sự được
-    # gọi sau macro expansion; không xuất các entry chỉ có trong macro chưa dùng.
-    gatherer.bibliography_candidates = [e for e in entries if e["key"] not in controls]
-    # Manually rendered bibitems are included even without a \cite invocation.
-    entries = [e for e in entries if e["entry_type"].lower()!="ieeetranbstctl" and (e["provider"].startswith("bibitem") or e["provider"] == "harvard_bbl" or "*" in citations or e["key"] in cited_targets)]
-    missing = sorted(cited_targets - {"*"} - {e["key"] for e in entries})
-    return body, entries, missing

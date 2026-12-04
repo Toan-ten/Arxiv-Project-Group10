@@ -4,7 +4,7 @@ Literal, provider-specific definitions and bounded usage state are supported.
 No package execution, guessed key text or interpreter for unknown style hooks.
 """
 import re
-from .latex import ParseError, command, group, options, skip_space, environment, literal_input_filename, mask_literals, mask_root_inline_verbatim, normalize
+from .latex import ParseError, command, group, options, skip_space, environment, mask_literals, mask_root_inline_verbatim, normalize
 
 def active_forms(text):
     return bool(TOKEN.search(mask_root_inline_verbatim(mask_literals(text))))

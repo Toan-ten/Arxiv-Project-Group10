@@ -10,7 +10,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from scripts import m2_final_export as flow, m2_b2_audit as audit, m2_b2_release as b2
 from src.m2 import runner
-from tests.test_m2_b2_workflow import fixture_archive
+from tests.m2_fixtures import fixture_archive
 
 
 @pytest.fixture
@@ -135,13 +135,6 @@ def test_durable_tampering_cannot_resume(config,part):
     with pytest.raises((ValueError,json.JSONDecodeError)):flow.operate(cfg,'resume')
 
 
-def test_smoke_separate_all_siblings_and_cannot_finalize(config):
-    config['end_cohort']=1
-    smoke=flow.operate(config,'smoke');plan=flow.operate(config,'plan')
-    assert smoke['campaign']!=plan['campaign'] and smoke['summary']['versions']==4
-    with pytest.raises(ValueError):flow.operate(dict(config,campaign=smoke['campaign']),'finalize')
-
-
 def test_strict_finalization_refuses_quarantine_and_omissions(config):
     _,cfg=completed(config);cfg['allow_partial_export']=False
     with pytest.raises(ValueError,match='Incomplete/uncertified'):flow.operate(cfg,'finalize')
@@ -170,6 +163,7 @@ def test_rechecksummed_consolidated_value_change_rejected(config):
 
 def test_writer_lock_preserved(config):
     root=Path(flow.operate(config,'plan')['campaign']);root.mkdir(parents=True)
+    (root/'definition.json').write_bytes(runner.encoded(flow.context(config)['definition']))
     with b2.writer(root):
         old=(root/'.b2-writer.lock').read_bytes()
         with pytest.raises(ValueError,match='writer lock'):flow.operate(config,'run')
@@ -192,22 +186,18 @@ def test_release_freeze_requires_the_notebook_parser_pins(tmp_path,pins):
     assert not (tmp_path/'p'/'workflow.json').exists()
 
 
-def test_tolerant_profile_is_recorded_and_reaches_the_native_definition(config,tmp_path,monkeypatch):
-    profile=tmp_path/'tolerant-profile'
-    value=flow.freeze(profile,local_development=True,tolerant=True)
-    assert value['tolerant'] is True and flow.tolerant_policy(value)=='adr-003-v1'
-    with pytest.raises(ValueError,match='boolean'):flow.freeze(tmp_path/'bad',local_development=True,tolerant='yes')
+def test_tolerant_profile_is_recorded_and_reaches_the_native_definition(config,monkeypatch):
+    profile=json.loads((Path(config['profile_dir'])/'workflow.json').read_text())
+    assert profile['unverified_constructs_policy']=='adr-003-v1' and profile['workflow']==flow.WORKFLOW
     seen=[]
     original=runner.run
     def spy(*args,**kwargs):
         seen.append(kwargs.get('tolerant'));return original(*args,**kwargs)
     monkeypatch.setattr(runner,'run',spy)
-    result=flow.operate(dict(config,profile_dir=str(profile)),'run')
+    result=flow.operate(config,'run')
     assert seen and all(value is True for value in seen)
     definitions=list(Path(result['campaign']).glob('results/*/*/native/*/definition.json'))
     assert definitions and all(json.loads(p.read_text())['unverified_constructs_policy']=='adr-003-v1' for p in definitions)
-    strict=flow.operate(config,'run')
-    assert strict['campaign']!=result['campaign']
 
 
 def test_duplicate_publications_rejected_even_if_individually_audited(config,monkeypatch):
@@ -230,9 +220,9 @@ def test_notebooks_validate_static_and_do_not_autorun_parser():
     assert values['RUN_50_COHORTS'] is False and values['GROUP_FINALIZE'] is False and values['START_COHORT']==101 and values['END_COHORT']==150 and values['MEMBER_SLOT']==3
     import re as _re
     assert _re.fullmatch(r'[0-9a-f]{40}',values['PARSER_SHA']) and _re.fullmatch(r'[0-9a-f]{64}',values['PARSER_FINGERPRINT'])
-    assert values['TOLERANT'] is True  # ADR-003 accepted: the group runs tolerant
+    assert 'TOLERANT' not in values  # one profile: tolerant is not a member option
     mount=next(c.source for c in nb.cells if c.id=='mount-profile')
-    assert '"--parser-sha", PARSER_SHA, "--parser-fingerprint", PARSER_FINGERPRINT' in mount and '"--tolerant"' in mount
+    assert '"--parser-sha", PARSER_SHA, "--parser-fingerprint", PARSER_FINGERPRINT' in mount and '--tolerant' not in mount
     assert values['ALLOW_PARTIAL_EXPORT'] is False
     # Both lifecycle states are explicit: an unpublished blank pin must fail Setup;
     # a published full SHA must identify the exact qualified helper Git blob.
@@ -275,142 +265,6 @@ def test_native_fingerprint_negative_guard(config,monkeypatch):
     assert not Path(config['output_root']).exists()
 
 
-def notebook_ui(tmp_path):
-    """Only UI cells, mocked transport; not a claim of Linux/Colab execution."""
-    import re
-    nb=nbformat.reads(flow.git(Path(flow.__file__).resolve().parents[1],'show','739539ad9ad4a3a972c3a5a94170856ee1929230:notebooks/m2/M2_Colab.ipynb').decode('utf8'),as_version=4)
-    cells={c.id:c.source for c in nb.cells if c.cell_type=='code'}
-    ns={};exec(cells['configuration'],ns)
-    ns.update(Path=Path,json=json,re=re,TOOLS_SHA='1'*40,SHARED_OUTPUT_ROOT=str(tmp_path/'drive'),export_helper=flow)
-    ns['SETUP_IDENTITY']=(ns['PARSER_SHA'],ns['PARSER_FINGERPRINT'],ns['TOOLS_SHA'])
-    profile=Path(ns['SHARED_OUTPUT_ROOT'])/ns['STUDENT_ID']/'profiles'/ns['TOOLS_SHA'];profile.mkdir(parents=True)
-    (profile/'workflow.json').write_text('{}')  # UI-only scaffold, never passed to native verification.
-    exec(cells['ui-actions'],ns)
-    return ns,cells
-
-
-def arm_ui(ns,name):
-    ns.update(ACTION=name,ARMED_ACTION=name,REQUEST_TOKEN=object())
-
-
-def test_combined_default_run_all_only_invokes_plan(tmp_path):
-    ns,cells=notebook_ui(tmp_path)
-    ns['invoke']=Mock(return_value=dict(campaign=str(tmp_path/'campaign'),completed=[],pending=[101]))
-    for name in ('plan','smoke','run','resume','discover','report','finalize','group_finalize'):exec(cells[name],ns)
-    assert ns['invoke'].call_args_list==[call('plan')]
-    exec(cells['plan'],ns)
-    assert ns['invoke'].call_count==1
-
-
-def test_changing_action_without_configuration_rearm_is_rejected(tmp_path):
-    ns,cells=notebook_ui(tmp_path);ns['ACTION']='RUN';ns['invoke']=Mock()
-    with pytest.raises(AssertionError):exec(cells['run'],ns)
-    ns['invoke'].assert_not_called()
-
-
-def test_ui_config_reads_latest_values_and_rejects_changed_setup_sha(tmp_path):
-    ns,_=notebook_ui(tmp_path)
-    before=ns['request_config']()
-    ns.update(STUDENT_ID='24120260',MEMBER_SLOT=4,START_COHORT=151,END_COHORT=200,ALLOW_PARTIAL_EXPORT=True)
-    profile=Path(ns['SHARED_OUTPUT_ROOT'])/ns['STUDENT_ID']/'profiles'/ns['TOOLS_SHA'];profile.mkdir(parents=True)
-    (profile/'workflow.json').write_text('{}')
-    after=ns['request_config']()
-    assert after['student_id']=='24120260' and after['start_cohort']==151 and after['end_cohort']==200
-    assert after['allow_partial_export'] is True and before!=after
-    ns['TOOLS_SHA']='2'*40
-    with pytest.raises(AssertionError):ns['request_config']()
-
-
-def test_smoke_never_autolaunches_run(tmp_path):
-    ns,cells=notebook_ui(tmp_path);arm_ui(ns,'SMOKE')
-    ns['invoke']=Mock(side_effect=[{},dict(report=str(tmp_path/'smoke'),summary=dict(scope='smoke'))])
-    for name in ('plan','smoke','run','resume','report','finalize'):exec(cells[name],ns)
-    assert [c.args[0] for c in ns['invoke'].call_args_list]==['plan','smoke']
-    assert ns['LAST_SMOKE_REPORT']==str(tmp_path/'smoke')
-
-
-def test_run_requires_matching_verified_smoke_and_does_not_auto_retry(tmp_path):
-    ns,cells=notebook_ui(tmp_path);arm_ui(ns,'RUN');ns['runner']=runner
-    ns['invoke']=Mock(return_value=dict(campaign=str(tmp_path/'native-wrong')))
-    with pytest.raises(AssertionError):exec(cells['run'],ns)
-    assert [c.args[0] for c in ns['invoke'].call_args_list]==['plan']
-    exec(cells['run'],ns)
-    assert ns['invoke'].call_count==1
-    smoke=tmp_path/'smoke';smoke.mkdir();ns['SMOKE_REPORT']=str(smoke)
-    definition=dict(scope='smoke',source='one')
-    (smoke/'recipe.json').write_bytes(runner.encoded(dict(definition=definition)))
-    ns['export_helper']=Mock();ns['export_helper'].verify_snapshot.return_value=dict(scope='smoke')
-    arm_ui(ns,'RUN')
-    with pytest.raises(AssertionError):exec(cells['run'],ns)
-    assert not any(c.args[0]=='run' for c in ns['invoke'].call_args_list)
-    definition['scope']='full';campaign=tmp_path/('native-'+runner.digest(runner.encoded(definition))[:20])
-    ns['invoke']=Mock(side_effect=[dict(campaign=str(campaign)),dict(campaign=str(campaign),report='output')])
-    arm_ui(ns,'RUN');exec(cells['run'],ns)
-    assert [c.args[0] for c in ns['invoke'].call_args_list]==['plan','run']
-    ns['export_helper'].verify_snapshot.assert_called()
-
-
-@pytest.mark.parametrize('name',['RESUME','REPORT','FINALIZE'])
-def test_explicit_campaign_required_not_last_campaign(tmp_path,name):
-    ns,cells=notebook_ui(tmp_path);arm_ui(ns,name);ns['LAST_CAMPAIGN']=str(tmp_path);ns['invoke']=Mock()
-    with pytest.raises(AssertionError):exec(cells[name.lower()],ns)
-    ns['invoke'].assert_not_called()
-
-
-def chosen_ui_campaign(ns,tmp_path):
-    campaign=tmp_path/'campaign';campaign.mkdir();(campaign/'definition.json').write_text('{}')
-    ns['CAMPAIGN']=str(campaign)
-    return campaign
-
-
-def test_resume_is_separate_from_run_and_finalize(tmp_path):
-    ns,cells=notebook_ui(tmp_path);campaign=chosen_ui_campaign(ns,tmp_path);arm_ui(ns,'RESUME')
-    ns['invoke']=Mock(return_value=dict(campaign=str(campaign)))
-    for name in ('run','resume','report','finalize'):exec(cells[name],ns)
-    assert [c.args[0] for c in ns['invoke'].call_args_list]==['plan','resume']
-
-
-@pytest.mark.parametrize('complete,ready,partial',[(False,False,True),(True,False,False),(True,False,True),(True,True,False)])
-def test_finalize_reaudits_one_explicit_campaign_and_preserves_partial_label(tmp_path,complete,ready,partial):
-    ns,cells=notebook_ui(tmp_path);campaign=chosen_ui_campaign(ns,tmp_path);arm_ui(ns,'FINALIZE')
-    ns['ALLOW_PARTIAL_EXPORT']=partial
-    summary=dict(processing_status='COMPLETE' if complete else 'PARTIAL',dataset_ready=ready,
-        release_label='FINAL' if ready else 'PARTIAL_WORKING_OUTPUT')
-    ns['invoke']=Mock(return_value=dict(campaign=str(campaign),summary=summary))
-    if complete and (ready or partial):
-        exec(cells['finalize'],ns)
-        assert [c.args[0] for c in ns['invoke'].call_args_list]==['report','finalize']
-        assert ns['final']['summary']['dataset_ready'] is ready
-    else:
-        with pytest.raises(AssertionError):exec(cells['finalize'],ns)
-        assert [c.args[0] for c in ns['invoke'].call_args_list]==['report']
-
-
-def test_combined_ui_preserves_native_smoke_run_resume_report_finalize(config,tmp_path,monkeypatch):
-    ns,cells=notebook_ui(tmp_path/'ui');ns.update(runner=runner,export_helper=flow)
-    def native_transport(name):
-        cfg=dict(config)
-        if ns['CAMPAIGN']:cfg['campaign']=ns['CAMPAIGN']
-        return flow.operate(cfg,name)
-    ns['invoke']=native_transport
-    arm_ui(ns,'SMOKE');exec(cells['smoke'],ns)
-    arm_ui(ns,'RUN');exec(cells['run'],ns)
-    ns['CAMPAIGN']=ns['LAST_CAMPAIGN']  # Operator's explicit choice.
-    root=Path(ns['CAMPAIGN']);old={p:p.read_bytes() for p in root.glob('completed/*.json')}
-    monkeypatch.setattr(runner,'run',Mock(side_effect=AssertionError('verified cohorts must not parse again')))
-    arm_ui(ns,'RESUME');exec(cells['resume'],ns)
-    arm_ui(ns,'REPORT');exec(cells['report'],ns)
-    assert ns['report']['summary']['versions']==8
-    arm_ui(ns,'FINALIZE')
-    with pytest.raises(AssertionError):exec(cells['finalize'],ns)
-    ns['ALLOW_PARTIAL_EXPORT']=True
-    config['allow_partial_export']=True  # Same explicit config sent through test transport.
-    arm_ui(ns,'FINALIZE');exec(cells['finalize'],ns)
-    summary=ns['final']['summary'];assert summary['release_label']=='PARTIAL_WORKING_OUTPUT' and not summary['dataset_ready']
-    for name,schema in audit.arrow_schemas().items():
-        path=Path(ns['final']['report'])/f'{name}.parquet'
-        assert pq.read_schema(path)==schema and pq.ParquetFile(path).metadata.num_rows==summary['tables'][name]
-    assert all(p.read_bytes()==data for p,data in old.items())
 @pytest.mark.parametrize('slot,owner,start,end',[(1,'24120010',1,50),(2,'24120035',51,100),(3,'24120232',101,150),(4,'24120260',151,200)])
 def test_verified_member_mapping(slot,owner,start,end,tmp_path):
     cfg=dict(member_slot=slot,student_id=owner,start_cohort=start,end_cohort=end,
@@ -459,16 +313,6 @@ def test_bbl_triplet_negative_guards(config,part):
         value=audit.read(m);value.update(archive_sha256=audit.sha(path),files={'../outside.bbl':runner.digest(b'x')})
         m.write_bytes(runner.encoded(value));path.with_name(path.name+'.sha256').write_text(audit.sha(path)+'  '+path.name+'\n')
     with pytest.raises((ValueError,runner.ParseError)):flow.operate(config,'plan')
-
-
-def test_group_ui_requires_explicit_four_and_single_action(tmp_path):
-    ns,cells=notebook_ui(tmp_path);arm_ui(ns,'GROUP_FINALIZE');ns['invoke']=Mock()
-    with pytest.raises(AssertionError):exec(cells['group_finalize'],ns)
-    ns['invoke'].assert_not_called()
-    ns['MEMBER_SNAPSHOTS']=['a','b','c','d'];arm_ui(ns,'GROUP_FINALIZE')
-    ns['invoke'].return_value=dict(report='GROUP_FINAL',summary=dict(dataset_ready=False))
-    for name in ('plan','smoke','run','resume','report','finalize','group_finalize'):exec(cells[name],ns)
-    assert ns['invoke'].call_args_list==[call('group_finalize')]
 
 
 def test_shared_permission_failure_does_not_create_marker(config,monkeypatch):
@@ -611,15 +455,8 @@ def test_shared_profile_under_member_profiles_is_not_checkpoint_overlap(config,t
     assert flow.context(cfg,inputs=False)["root"]==root
 
 
-@pytest.fixture
-def sequential_config(config,tmp_path):
-    profile=tmp_path/'sequential-profile'
-    flow.freeze(profile,local_development=True,sequential=True)
-    return dict(config,profile_dir=str(profile),workflow=flow.SEQUENTIAL_WORKFLOW)
-
-
-def test_sequential_plan_run_without_smoke_and_restart_resume(sequential_config,monkeypatch,capsys):
-    cfg=sequential_config
+def test_sequential_plan_run_without_smoke_and_restart_resume(config,monkeypatch,capsys):
+    cfg=config
     plan=flow.operate(cfg,'plan')
     assert not plan['campaign_exists'] and plan['pending']==[1,2]
     result=flow.operate(cfg,'run')
@@ -636,15 +473,8 @@ def test_sequential_plan_run_without_smoke_and_restart_resume(sequential_config,
     for n,schema in audit.arrow_schemas().items():assert pq.read_schema(Path(final['report'])/(n+'.parquet'))==schema
 
 
-def test_sequential_workflow_cannot_mix_legacy_profile(config,sequential_config):
-    with pytest.raises(ValueError,match='Workflow'):flow.operate(dict(config,workflow=flow.SEQUENTIAL_WORKFLOW),'plan')
-    wrong=dict(sequential_config);wrong.pop('workflow')
-    with pytest.raises(ValueError,match='Workflow'):flow.operate(wrong,'plan')
-    with pytest.raises(ValueError,match='Smoke'):flow.operate(sequential_config,'smoke')
-
-
-def test_sequential_ambiguous_matching_campaign_stops(sequential_config):
-    cfg=sequential_config;ctx=flow.context(cfg);ctx['root'].mkdir(parents=True)
+def test_sequential_ambiguous_matching_campaign_stops(config):
+    cfg=config;ctx=flow.context(cfg);ctx['root'].mkdir(parents=True)
     (ctx['root']/'definition.json').write_bytes(runner.encoded(ctx['definition']))
     duplicate=ctx['root'].with_name('native-duplicate');duplicate.mkdir()
     (duplicate/'definition.json').write_bytes(runner.encoded(ctx['definition']))
@@ -653,8 +483,8 @@ def test_sequential_ambiguous_matching_campaign_stops(sequential_config):
     assert flow.operate(dict(cfg,campaign=str(ctx['root'])),'plan')['campaign']==str(ctx['root'])
 
 
-def test_sequential_lock_and_corrupt_receipt_stop(sequential_config):
-    cfg=sequential_config;ctx=flow.context(cfg);ctx['root'].mkdir(parents=True)
+def test_sequential_lock_and_corrupt_receipt_stop(config):
+    cfg=config;ctx=flow.context(cfg);ctx['root'].mkdir(parents=True)
     (ctx['root']/'definition.json').write_bytes(runner.encoded(ctx['definition']))
     lock=ctx['root']/'.b2-writer.lock';lock.write_bytes(b'fixture-active')
     with pytest.raises(ValueError,match='writer lock'):flow.operate(cfg,'plan')
@@ -664,14 +494,14 @@ def test_sequential_lock_and_corrupt_receipt_stop(sequential_config):
     with pytest.raises(ValueError):flow.operate(cfg,'plan')
 
 
-def test_sequential_durable_diagnostic_on_interruption(sequential_config,monkeypatch,capsys):
+def test_sequential_durable_diagnostic_on_interruption(config,monkeypatch,capsys):
     original=flow.cohort_run
     def stop(ctx,n):
         if n==2:raise RuntimeError('fixture storage interruption')
         return original(ctx,n)
     monkeypatch.setattr(flow,'cohort_run',stop)
-    with pytest.raises(RuntimeError,match='storage interruption'):flow.operate(sequential_config,'run')
-    ctx=flow.context(sequential_config);events=list(ctx['root'].glob('events/*/error.json'))
+    with pytest.raises(RuntimeError,match='storage interruption'):flow.operate(config,'run')
+    ctx=flow.context(config);events=list(ctx['root'].glob('events/*/error.json'))
     assert len(events)==1
     event=audit.read(events[0]);assert event['cohort']==2 and event['exception_type']=='RuntimeError'
     assert 'fixture storage interruption' in events[0].with_name('traceback.txt').read_text()
@@ -680,10 +510,10 @@ def test_sequential_durable_diagnostic_on_interruption(sequential_config,monkeyp
     partial=next(ctx['root'].glob('reports/*/benchmark_summary.json'))
     assert audit.read(partial)['processing_status']=='PARTIAL'
     monkeypatch.setattr(flow,'cohort_run',original)
-    assert flow.operate(sequential_config,'resume')['summary']['versions']==8
+    assert flow.operate(config,'resume')['summary']['versions']==8
 
 
-def test_sequential_progress_follows_durable_receipt(sequential_config,monkeypatch):
+def test_sequential_progress_follows_durable_receipt(config,monkeypatch):
     original=flow.progress;seen=[]
     def check(ctx,n,status):
         assert (ctx['root']/f'completed/{n:04d}.json').is_file()
@@ -691,7 +521,7 @@ def test_sequential_progress_follows_durable_receipt(sequential_config,monkeypat
         flow.inspect_cohort(ctx,n)
         seen.append((n,status));original(ctx,n,status)
     monkeypatch.setattr(flow,'progress',check)
-    flow.operate(sequential_config,'run')
+    flow.operate(config,'run')
     assert seen==[(1,'OK'),(2,'OK')]
 
 
@@ -703,7 +533,7 @@ def sequential_ui(tmp_path):
     ns.update(Path=Path,json=json,export_helper=flow,SESSION_CAMPAIGN='',TOOLS_SHA='1'*40,
               SHARED_OUTPUT_ROOT=str(tmp_path/'shared'),PROFILE=tmp_path/'profile')
     ns['SESSION_CONFIGURATION']=tuple(ns[k] for k in ('STUDENT_ID','MEMBER_SLOT','START_COHORT','END_COHORT',
-        'INPUT_ROOT','SHARED_OUTPUT_ROOT','PARSER_SHA','PARSER_FINGERPRINT','TOOLS_SHA','TOLERANT'))
+        'INPUT_ROOT','SHARED_OUTPUT_ROOT','PARSER_SHA','PARSER_FINGERPRINT','TOOLS_SHA'))
     import ast
     defs=[n for n in ast.parse(cells['mount-profile']).body if isinstance(n,ast.FunctionDef)]
     exec(compile(ast.Module(body=defs,type_ignores=[]),'<notebook-functions>','exec'),ns)
@@ -719,8 +549,8 @@ def test_sequential_notebook_default_run_all_is_safe(tmp_path):
     assert ns['invoke'].call_args_list==[call('plan')]
 
 
-def test_sequential_ui_plan_run_resume_report_finalize_native(sequential_config,tmp_path,monkeypatch):
-    cfg=sequential_config;ns,cells=sequential_ui(tmp_path)
+def test_sequential_ui_plan_run_resume_report_finalize_native(config,tmp_path,monkeypatch):
+    cfg=config;ns,cells=sequential_ui(tmp_path)
     def transport(name):
         value=dict(cfg)
         if ns['SESSION_CAMPAIGN']:
@@ -739,7 +569,7 @@ def test_sequential_ui_plan_run_resume_report_finalize_native(sequential_config,
     with pytest.raises(AssertionError,match='PARTIAL_EXPORT'):exec(cells['finalize'],ns)
     ns['ALLOW_PARTIAL_EXPORT']=True;exec(cells['finalize'],ns)
     assert ns['final']['summary']['processing_status']=='COMPLETE' and not ns['final']['summary']['dataset_ready']
-    assert ns['final']['summary']['workflow']==flow.SEQUENTIAL_WORKFLOW
+    assert ns['final']['summary']['workflow']==flow.WORKFLOW
     assert all(p.read_bytes()==v for p,v in before.items())
 
 
@@ -758,7 +588,7 @@ def test_sequential_ui_finalize_missing_receipts_and_group_authorization(tmp_pat
 
 def test_sequential_ui_rejects_stale_session_configuration(tmp_path):
     ns,_=sequential_ui(tmp_path)
-    cfg=ns['request_config']();assert cfg['workflow']==flow.SEQUENTIAL_WORKFLOW
+    cfg=ns['request_config']();assert 'workflow' not in cfg
     assert 'campaign' not in cfg
     ns['SESSION_CAMPAIGN']='verified-path';assert ns['request_config']()['planned_campaign']=='verified-path'
     assert 'campaign' not in ns['request_config']()
@@ -767,20 +597,20 @@ def test_sequential_ui_rejects_stale_session_configuration(tmp_path):
 
 
 @pytest.mark.parametrize('part',['missing','changed-input','old-workflow','renamed'])
-def test_sequential_explicit_stale_campaign_rejected(sequential_config,part):
-    cfg=sequential_config;ctx=flow.context(cfg);root=ctx['root']
+def test_sequential_explicit_stale_campaign_rejected(config,part):
+    cfg=config;ctx=flow.context(cfg);root=ctx['root']
     if part!='missing':
         root.mkdir(parents=True);definition=copy.deepcopy(ctx['definition'])
         if part=='changed-input':definition['archives'][0]['sha256']='0'*64
-        elif part=='old-workflow':definition['workflow']=flow.WORKFLOW
+        elif part=='old-workflow':definition['workflow']='m2-final-native-external-bbl-v2'
         (root/'definition.json').write_bytes(runner.encoded(definition))
         if part=='renamed':
             other=root.with_name('native-renamed');root.rename(other);root=other
     with pytest.raises(ValueError):flow.operate(dict(cfg,campaign=str(root)),'plan')
 
 
-def test_sequential_native_cache_after_pre_marker_interruption(sequential_config,monkeypatch):
-    cfg=sequential_config;cfg['end_cohort']=1;original=b2.publish
+def test_sequential_native_cache_after_pre_marker_interruption(config,monkeypatch):
+    cfg=config;cfg['end_cohort']=1;original=b2.publish
     def interrupted(path,data):
         if path.parent.name=='metrics':raise RuntimeError('interrupted before outer completion marker')
         return original(path,data)
@@ -803,9 +633,9 @@ def test_sequential_member_group_native_contract(four_native_members,tmp_path,mo
     monkeypatch.setattr(runner,'VersionExecutor',lambda seconds:lambda ver,fn,args:fn(*args))
     for old in legacy_configs:
         owner=old['student_id'];profile=shared/owner/'profiles'/'v3'
-        flow.freeze(profile,local_development=True,sequential=True)
+        flow.freeze(profile,local_development=True)
         cfg={k:v for k,v in old.items() if k!='campaign'}
-        cfg.update(profile_dir=str(profile),workflow=flow.SEQUENTIAL_WORKFLOW,output_root=str(shared),
+        cfg.update(profile_dir=str(profile),output_root=str(shared),
                    shared_output_root=str(shared),scratch_root=str(tmp_path/'v3-scratch'))
         flow.operate(cfg,'plan');result=flow.operate(cfg,'run');cfg['campaign']=result['campaign']
         member=flow.operate(cfg,'finalize');snapshots.append(member['member_snapshot']);configs.append(cfg)
@@ -813,13 +643,13 @@ def test_sequential_member_group_native_contract(four_native_members,tmp_path,mo
     monkeypatch.setattr(runner,'run',Mock(side_effect=AssertionError('no finalize/re-resume parse')))
     group=flow.operate(cfg,'group_finalize')
     assert group['summary']['versions']==200 and not group['summary']['dataset_ready']
-    for member in group['summary']['members']:assert member['summary']['workflow']==flow.SEQUENTIAL_WORKFLOW
+    for member in group['summary']['members']:assert member['summary']['workflow']==flow.WORKFLOW
     assert flow.operate(configs[0],'resume')['summary']['versions']==50
     for name,schema in audit.arrow_schemas().items():assert pq.read_schema(Path(group['report'])/(name+'.parquet'))==schema
 
 
-def test_sequential_plan_identity_cannot_drift_before_fresh_run(sequential_config):
-    cfg=sequential_config;plan=flow.operate(cfg,'plan')
+def test_sequential_plan_identity_cannot_drift_before_fresh_run(config):
+    cfg=config;plan=flow.operate(cfg,'plan')
     with pytest.raises(ValueError,match='verified Plan'):
         flow.operate(dict(cfg,planned_campaign=plan['campaign']+'-wrong'),'run')
     assert not Path(plan['campaign']).exists()
@@ -853,7 +683,7 @@ def test_sequential_notebook_rejects_published_legacy_helper():
     import ast,types
     nb=nbformat.read(Path(flow.__file__).resolve().parents[1]/'notebooks/m2/M2_Colab.ipynb',as_version=4)
     setup=next(c.source for c in nb.cells if c.id=='setup')
-    gate=next(n for n in ast.parse(setup).body if isinstance(n,ast.Assert) and 'SEQUENTIAL_WORKFLOW' in ast.unparse(n))
+    gate=next(n for n in ast.parse(setup).body if isinstance(n,ast.Assert) and 'WORKFLOW' in ast.unparse(n))
     compiled=compile(ast.Module(body=[gate],type_ignores=[]),'<workflow-version-guard>','exec')
     with pytest.raises(AssertionError):exec(compiled,dict(export_helper=types.SimpleNamespace()))
     exec(compiled,dict(export_helper=flow))

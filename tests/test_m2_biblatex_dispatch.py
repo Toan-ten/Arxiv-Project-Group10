@@ -3,9 +3,11 @@ from unittest.mock import patch
 
 import pytest
 
-from src.m2.bibliography import _bbl_format, parse_bbl
+from src.m2.bbl_static import _bbl_format
+from src.m2.bbl_thebibliography import parse_bbl
 from src.m2.latex import Gatherer, ParseError
-from src.m2.parser import bbl_item_group_projection, parse_versions
+from src.m2.bbl_projection import bbl_item_group_projection
+from src.m2.parser import parse_versions
 from src.m2.runner import validate_tables
 
 
@@ -33,7 +35,7 @@ def parse_document(tmp_path, bbl):
 
 def test_biber_doi_blocks_reach_dedicated_reader_without_rendered_lexing(tmp_path):
     raw = biber_data()
-    with patch("src.m2.parser._bbl_comments", side_effect=AssertionError("wrong lexer")):
+    with patch("src.m2.bbl_projection._bbl_comments", side_effect=AssertionError("wrong lexer")):
         assert bbl_item_group_projection(raw, Gatherer(tmp_path)) == raw
     result = parse_document(tmp_path, raw)
     record = result["versions"][0]
@@ -60,7 +62,7 @@ def test_biber_dispatch_does_not_use_rendered_marker_inside_field(tmp_path):
     raw = biber_data().replace(r"\field{title}{Recorded evidence}",
                               r"\field{title}{Literal \begin{thebibliography} data}")
     assert _bbl_format(raw) == "biblatex"
-    with patch("src.m2.parser._bbl_comments", side_effect=AssertionError("wrong lexer")):
+    with patch("src.m2.bbl_projection._bbl_comments", side_effect=AssertionError("wrong lexer")):
         assert bbl_item_group_projection(raw, Gatherer(tmp_path)) == raw
 
 
@@ -106,7 +108,7 @@ def test_malformed_or_conditional_rendered_bbl_remains_rejected(tmp_path, raw):
 def test_shared_dispatch_preserves_reader_precedence(tmp_path, raw, expected):
     assert _bbl_format(raw) == expected
     if expected != "thebibliography":
-        with patch("src.m2.parser._bbl_comments", side_effect=AssertionError("wrong lexer")):
+        with patch("src.m2.bbl_projection._bbl_comments", side_effect=AssertionError("wrong lexer")):
             assert bbl_item_group_projection(raw, Gatherer(tmp_path)) == raw
 
 def test_biber_dispatch_keeps_later_prose_error_and_exports_no_false_success(tmp_path):

@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import pytest
 from src.m2 import runner
 from scripts import m2_b2_release as b2
+from scripts import m2_final_export as flow
 from scripts import m2_b2_audit as audit
 
 @pytest.fixture
@@ -29,12 +30,12 @@ def environment(tmp_path, monkeypatch):
 
 def test_positive_resume_reaudits_without_parser_or_native_rerun(environment,monkeypatch):
     corpus,out,manifest=environment
-    result=b2.execute(corpus,out,manifest,allow_experimental=True)
+    result=flow.execute(corpus,out,manifest)
     assert result["native_verified"] and result["release_ready"]
     root=Path(result["campaign"])
     before={str(p):p.read_bytes() for p in root.rglob("*") if p.is_file()}
     monkeypatch.setattr(runner,"run",Mock(side_effect=AssertionError("completed must re-audit, not rerun")))
-    assert b2.execute(corpus,out,manifest,allow_experimental=True)==result
+    assert flow.execute(corpus,out,manifest)==result
     assert before=={str(p):p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
 @pytest.mark.parametrize("mutation",["source","helper","fingerprint","base","reuse","status","inventory"])
@@ -48,18 +49,17 @@ def test_manifest_cannot_be_relaxed(environment,mutation):
     elif mutation=="status": m["status"]="production"
     else: m["source_files"].pop("src/m2/runner.py")
     path.write_bytes(runner.encoded(m))
-    with pytest.raises(ValueError): b2.verify(path,allow_experimental=True)
+    with pytest.raises(ValueError): b2.verify(path)
 
-def test_no_implicit_production_or_gpu(environment,monkeypatch):
+def test_gpu_runtime_is_refused(environment,monkeypatch):
     corpus,out,manifest=environment
-    with pytest.raises(ValueError,match="experimental"): b2.execute(corpus,out,manifest)
     monkeypatch.setenv("COLAB_GPU","1")
-    with pytest.raises(ValueError,match="CPU"): b2.execute(corpus,out,manifest,allow_experimental=True)
+    with pytest.raises(ValueError,match="CPU"): flow.execute(corpus,out,manifest)
     assert not out.exists()
 
 def native(environment):
     corpus,out,manifest=environment
-    result=b2.execute(corpus,out,manifest,allow_experimental=True)
+    result=flow.execute(corpus,out,manifest)
     marker=audit.read(Path(result["campaign"])/"processed.json")
     return result,marker,corpus,out,manifest
 
@@ -78,7 +78,7 @@ def test_strict_native_guards_not_hidden_by_b2_identity(environment,mutation,mes
     elif mutation=="dimension_value": attempt["versions_detail"][0]["layout_metadata"]=[{"dimensions":[["width","99pt"]]}]
     elif mutation=="selection":
         rows=runner.selection(corpus)[:1]
-        with pytest.raises(ValueError,match=message): b2.audit_native(attempt,rows,manifest,allow_experimental=True)
+        with pytest.raises(ValueError,match=message): b2.audit_native(attempt,rows,manifest)
         return
     elif mutation=="parquet":
         with (root/"data/elements/part-00000.parquet").open("ab") as f: f.write(b"bad")
@@ -91,7 +91,7 @@ def test_strict_native_guards_not_hidden_by_b2_identity(environment,mutation,mes
             else: record["citation_aliases"]={"k":"foreign_key"}
             env["sha256"]=runner.digest(runner.encoded(env["payload"]))
         path.write_bytes(runner.encoded(env))
-    with pytest.raises(ValueError,match=message): b2.audit_native(attempt,runner.selection(corpus),manifest,allow_experimental=True)
+    with pytest.raises(ValueError,match=message): b2.audit_native(attempt,runner.selection(corpus),manifest)
 
 @pytest.mark.parametrize("part",["checkpoint","parquet","quality","attempt","processed"])
 def test_completed_tamper_is_not_skipped(environment,part):
@@ -103,7 +103,7 @@ def test_completed_tamper_is_not_skipped(environment,part):
         saved=audit.read(target);saved["result"]["release_ready"]=False;target.write_bytes(runner.encoded(saved))
     else:
         with target.open("ab") as f:f.write(b"tamper")
-    with pytest.raises((ValueError,runner.ParseError)): b2.execute(corpus,out,manifest,allow_experimental=True)
+    with pytest.raises((ValueError,runner.ParseError)): flow.execute(corpus,out,manifest)
 
 def test_interrupt_before_marker_resumes_verified_native_cache(environment,monkeypatch):
     corpus,out,manifest=environment; original=b2.publish
@@ -111,24 +111,24 @@ def test_interrupt_before_marker_resumes_verified_native_cache(environment,monke
         if Path(path).name=="processed.json": raise KeyboardInterrupt()
         return original(path,data)
     monkeypatch.setattr(b2,"publish",interrupted)
-    with pytest.raises(KeyboardInterrupt): b2.execute(corpus,out,manifest,allow_experimental=True)
+    with pytest.raises(KeyboardInterrupt): flow.execute(corpus,out,manifest)
     assert not list(out.rglob("processed.json"))
     checkpoints={str(p):p.read_bytes() for p in out.rglob("papers/*/result.json")}
     assert checkpoints
     monkeypatch.setattr(b2,"publish",original)
     monkeypatch.setattr(runner,"parse_versions",Mock(side_effect=AssertionError("valid native cache must be reused")))
-    result=b2.execute(corpus,out,manifest,allow_experimental=True)
+    result=flow.execute(corpus,out,manifest)
     assert result["release_ready"] and checkpoints=={str(p):p.read_bytes() for p in out.rglob("papers/*/result.json")}
 
 def test_stale_lock_foreign_campaign_and_overlaps_refused(environment):
     corpus,out,manifest=environment
     out.mkdir();(out/"benchmark.json").write_text("{}")
-    with pytest.raises(ValueError,match="foreign"):b2.execute(corpus,out,manifest,allow_experimental=True)
-    with pytest.raises(ValueError,match="overlap"):b2.execute(corpus,corpus/"output",manifest,allow_experimental=True)
+    with pytest.raises(ValueError,match="foreign"):flow.execute(corpus,out,manifest)
+    with pytest.raises(ValueError,match="overlap"):flow.execute(corpus,corpus/"output",manifest)
     (out/"benchmark.json").unlink()
-    result=b2.execute(corpus,out,manifest,allow_experimental=True)
+    result=flow.execute(corpus,out,manifest)
     lock=Path(result["campaign"])/".b2-writer.lock";lock.write_text("interrupted")
-    with pytest.raises(ValueError,match="lock"):b2.execute(corpus,out,manifest,allow_experimental=True)
+    with pytest.raises(ValueError,match="lock"):flow.execute(corpus,out,manifest)
     assert lock.read_text()=="interrupted"
 
 def test_conflicting_metadata_is_settled_by_rule_and_source_provenance_retained(environment):
@@ -138,7 +138,7 @@ def test_conflicting_metadata_is_settled_by_rule_and_source_provenance_retained(
     for name in ["manifest.json","metadata.json"]:
         data=audit.read(paper/name);data["versions"]["v2"]["file_checksums"]["refs.bib"]=audit.sha(source)
         (paper/name).write_bytes(runner.encoded(data))
-    result=b2.execute(corpus,out,manifest,allow_experimental=True)
+    result=flow.execute(corpus,out,manifest)
     # ADR-006: a competing field value no longer quarantines the publication; the
     # earliest version's value is kept and every observed value stays as evidence.
     assert result["native_verified"]
@@ -150,7 +150,7 @@ def test_conflicting_metadata_is_settled_by_rule_and_source_provenance_retained(
     assert {x["value"] for x in issue["evidence"]}=={2024,2025}
     assert all(x["source"] and x["raw_sha256"] and x["fields"] for x in issue["evidence"])
     before=(root/"quality.json").read_bytes()
-    assert b2.execute(corpus,out,manifest,allow_experimental=True)==result and (root/"quality.json").read_bytes()==before
+    assert flow.execute(corpus,out,manifest)==result and (root/"quality.json").read_bytes()==before
 
 def test_policy_checks_venue_not_present_in_official_schema(environment):
     from src.m2.parser import parse_versions
@@ -192,7 +192,7 @@ def test_ready_tamper_is_rejected_after_full_reaudit(environment):
     result,_,corpus,out,manifest=native(environment)
     ready=Path(result["campaign"])/"READY.json";ready.write_text("{}")
     with pytest.raises(ValueError,match="Existing B2 evidence differs"):
-        b2.execute(corpus,out,manifest,allow_experimental=True)
+        flow.execute(corpus,out,manifest)
 
 
 def test_retryable_timeout_never_creates_completion_and_can_resume(environment,monkeypatch):
@@ -200,12 +200,12 @@ def test_retryable_timeout_never_creates_completion_and_can_resume(environment,m
     def deadline(*args):raise TimeoutError("simulated transient deadline")
     monkeypatch.setattr(runner,"VersionExecutor",lambda seconds:deadline)
     with pytest.raises(ValueError,match="Partial/foreign publication"):
-        b2.execute(corpus,out,manifest,allow_experimental=True)
+        flow.execute(corpus,out,manifest)
     assert not list(out.rglob("processed.json")) and not list(out.rglob("READY.json"))
     assert not list(out.rglob("papers/*/result.json"))
     assert list(out.rglob("partial/*.json"))
     monkeypatch.setattr(runner,"VersionExecutor",lambda seconds:lambda ver,func,args:func(*args))
-    assert b2.execute(corpus,out,manifest,allow_experimental=True)["release_ready"]
+    assert flow.execute(corpus,out,manifest)["release_ready"]
 
 
 def test_m3_consumes_only_the_verified_b2_native_tables(environment):

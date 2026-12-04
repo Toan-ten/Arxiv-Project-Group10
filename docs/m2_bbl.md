@@ -24,7 +24,7 @@ bbl_projection.py     bbl_fields.py (chuẩn hóa trường, field_evidence, PRE
        bbl_group_a.py (convert Nhóm A, bbl_fallback, prepare_version, notes CSV)
             │
             ▼
-        runner.py ◀── scripts/run_m2.py, scripts/m2_final_export.py (notebooks/m2/M2_Colab.ipynb)
+        runner.py ◀── scripts/m2_final_export.py (notebooks/m2/M2_Colab.ipynb)
 ```
 
 ## Bảng thành phần → trách nhiệm
@@ -103,7 +103,7 @@ Khi có nhiều tệp `.bbl`, `bbl_selection.py` chọn theo bước đầu tiê
 
 BBL được đọc bên trong parser; không có CLI chuyển đổi riêng.
 
-- Local: `python -m scripts.run_m2 --corpus <dir> --output <out> [--tolerant]`.
+- Local: `src.m2.runner.run(corpus, output, tolerant=True)` (pipeline gọi qua `m2_final_export.execute`).
 - Colab: `notebooks/m2/M2_Colab.ipynb` (helper `scripts/m2_final_export.py`) nhận cả gói
   `cohort_NNNN_bbl_artifacts.tar.gz` trong `01_archives/` của M1 và ghi trạng thái dùng/không dùng từng tệp.
 

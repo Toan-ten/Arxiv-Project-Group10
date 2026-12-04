@@ -14,7 +14,6 @@ from src.m2.bibliography import parse_bibtex, unify
 from src.m2.latex import Gatherer, ParseError, normalize, sentences, strip_comments
 from src.m2.parser import parse_versions
 from src.m2.runner import run, validate_tables, TABLE_COLUMNS
-from scripts.run_m2 import main
 
 
 AID = "2508.07872"
@@ -2185,13 +2184,6 @@ class M2Tests(unittest.TestCase):
         result = self.parse({"main.tex": r"\documentclass{article}\newcommand{\loop}{\loop}\begin{document}\loop\end{document}"})
         self.assertIn("limit", result["versions"][0]["error"])
 
-    def test_explicit_selection_and_duplicate_rejection(self):
-        self.paper({1: {"main.tex": tex("One.")}, 2: {"main.tex": tex("Two.")}})
-        selected = [{"arxiv_id": AID, "version": "v2"}]
-        result = run(self.corpus, self.root / "out", selected_versions=selected)
-        self.assertEqual(result["versions"], 1)
-        with self.assertRaises(ParseError):
-            run(self.corpus, self.root / "out", selected_versions=selected + selected)
 
     def test_conditional_compilation_not_silently_followed(self):
         result = self.parse({"main.tex": r"\documentclass{article}\ifdefined\foo\input{wrong}\fi\begin{document}Body.\end{document}"})
@@ -2472,12 +2464,6 @@ class M2Tests(unittest.TestCase):
             table = pq.read_table(path / "data" / name / "part-00000.parquet")
             self.assertEqual(table.column_names, list(TABLE_COLUMNS[name]))
 
-    def test_debug_selection_and_cli(self):
-        self.paper({1: {"main.tex": tex("One.")}, 2: {"main.tex": tex("Two.")}})
-        r = run(self.corpus, self.root / "output", paper=AID, version="v2")
-        self.assertEqual(r["versions"], 1)
-        self.assertEqual(r["statuses"], {"success": 1})
-        self.assertEqual(main(["--corpus", str(self.corpus), "--output", str(self.root / "out2"), "--paper", AID, "--version", "v2"]), 0)
 
     def test_corrupt_output_checkpoint_is_not_overwritten(self):
         self.paper({1: {"main.tex": tex("One.")}})
@@ -2489,13 +2475,11 @@ class M2Tests(unittest.TestCase):
             run(self.corpus, self.root / "output")
         self.assertEqual(p.read_bytes(), before)
 
-    def test_reject_input_output_overlap_and_invalid_selection(self):
+    def test_reject_input_output_overlap(self):
         self.paper({1: {"main.tex": tex("One.")}})
         for output in (self.corpus / "output", self.root):
             with self.assertRaises(ParseError):
                 run(self.corpus, output)
-        with self.assertRaises(ParseError):
-            run(self.corpus, self.root / "out", version="../v1")
 
     def test_dangling_hierarchy_is_rejected(self):
         tables = dict(elements=[], hierarchy=[dict(arxiv_id=AID, version=1, element_id="x", parent_id="y")], bibtex=[])

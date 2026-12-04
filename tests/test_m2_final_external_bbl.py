@@ -1,14 +1,12 @@
 """Candidate external BBL contracts; no production corpus or network writes."""
 import copy
-import io
-import json
 from pathlib import Path
 import shutil
 import tarfile
 from unittest.mock import Mock
 import pytest
 import pyarrow.parquet as pq
-from scripts import m2_final_export as flow, m2_b2_release as b2, m2_b2_audit as audit
+from scripts import m2_final_export as flow, m2_b2_audit as audit
 from src.m2 import runner
 
 
@@ -128,11 +126,9 @@ def test_staging_streams_no_archive_read_bytes_and_enforces_size_budget(external
     with pytest.raises(ValueError,match='budget'):flow.bbl_input(Path(cfg['input_roots'][0]),1)
 
 
-def test_frozen_b2_contract_remains_without_external_argument(external_case,tmp_path):
-    import inspect
+def test_execute_without_artifacts_never_reads_external_bbl(external_case,tmp_path):
     case,external,cfg=prepare(external_case)
-    assert 'bbl_artifacts' not in inspect.signature(b2.execute).parameters
-    baseline=b2.execute(case['paper'].parent,tmp_path/'legacy',Path(cfg['profile_dir'])/'parser.json',allow_experimental=True)
+    baseline=flow.execute(case['paper'].parent,tmp_path/'no-artifacts',Path(cfg['profile_dir'])/'parser.json')
     assert baseline['statuses']=={'parse_error':1}
     assert baseline['tables']['bibtex']==0
 
@@ -144,12 +140,12 @@ def test_native_partial_cache_is_reused_by_adapter(external_case,monkeypatch):
     def interrupted(*args,**kwargs):
         result=native(*args,**kwargs);calls.append(result);raise KeyboardInterrupt('after native output, before receipt')
     monkeypatch.setattr(runner,'run',interrupted)
-    with pytest.raises(KeyboardInterrupt):flow.execute_external(case['paper'].parent,output,profile,
-        artifact_root=external,artifact_identity=identity,allow_experimental=True)
+    with pytest.raises(KeyboardInterrupt):flow.execute(case['paper'].parent,output,profile,
+        artifact_root=external,artifact_identity=identity)
     def cached(*args,**kwargs):
         result=native(*args,**kwargs);assert result['cached_papers']==1;return result
     monkeypatch.setattr(runner,'run',cached)
-    result=flow.execute_external(case['paper'].parent,output,profile,artifact_root=external,artifact_identity=identity,allow_experimental=True)
+    result=flow.execute(case['paper'].parent,output,profile,artifact_root=external,artifact_identity=identity)
     assert result['native_verified'] and result['statuses']=={'success':1}
 
 
@@ -174,8 +170,8 @@ def test_native_staging_mutation_rejected_before_runner(external_case,monkeypatc
     (external/"unexpected.bbl").write_text("unverified data")
     monkeypatch.setattr(runner,"run",Mock(side_effect=AssertionError("must reject before native")))
     with pytest.raises(ValueError,match="Staged BBL identity"):
-        flow.execute_external(case["paper"].parent,Path(cfg["output_root"]),Path(cfg["profile_dir"])/"parser.json",
-            artifact_root=external,artifact_identity=identity,allow_experimental=True)
+        flow.execute(case["paper"].parent,Path(cfg["output_root"]),Path(cfg["profile_dir"])/"parser.json",
+            artifact_root=external,artifact_identity=identity)
     runner.run.assert_not_called()
 
 

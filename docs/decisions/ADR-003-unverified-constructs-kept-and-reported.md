@@ -2,12 +2,12 @@
 
 ## Status
 
-Accepted (2026-12-04). The Colab notebook runs tolerant by default (`TOLERANT = True`);
-the library and CLI keep strict as their default and take the switch
-(`parse_versions(..., tolerant=True)`, `runner.run(..., tolerant=True)`,
-`scripts/run_m2.py --tolerant`). A tolerant run has its own run
-directory (`definition.unverified_constructs_policy = "adr-003-v1"`), so it never reuses
-a strict checkpoint and vice versa.
+Accepted (2026-12-04). The M2 pipeline (`scripts/m2_final_export.py`, Colab notebook)
+runs tolerant only; there is no member switch and no separate parser CLI. The library
+keeps strict as its default for tests (`parse_versions(..., tolerant=True)`,
+`runner.run(..., tolerant=True)`). A tolerant run has its own run directory
+(`definition.unverified_constructs_policy = "adr-003-v1"`), so it never reuses a strict
+checkpoint.
 
 ## Date
 

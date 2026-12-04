@@ -224,7 +224,7 @@ def test_empty_corpus_is_rejected_before_output_or_average(tmp_path):
     corpus = tmp_path / "empty-corpus"
     corpus.mkdir()
     output = tmp_path / "output"
-    with pytest.raises(ParseError, match="No matching versions"):
+    with pytest.raises(ParseError, match="Cohort has no versions"):
         run(corpus, output)
     assert not output.exists()
 
@@ -237,7 +237,7 @@ def test_manifest_without_versions_is_not_a_completed_empty_run(tmp_path):
     (paper / "metadata.json").write_text(json.dumps(identity), encoding="utf8")
     (paper / "manifest.json").write_text(json.dumps(dict(identity, versions={})), encoding="utf8")
     output = tmp_path / "output"
-    with pytest.raises(ParseError, match="No matching versions"):
+    with pytest.raises(ParseError, match="Cohort has no versions"):
         run(corpus, output)
     assert not output.exists()
 

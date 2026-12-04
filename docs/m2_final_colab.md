@@ -33,8 +33,8 @@ PARSER_SHA, PARSER_FINGERPRINT và TOOLS_SHA ghim trong cell cấu hình. Helper
 hằng số parser riêng: `freeze` nhận `--parser-sha/--parser-fingerprint` từ notebook và
 từ chối khi chúng khác commit/fingerprint của runtime thật. Vì helper không ghim cứng parser,
 một commit đã push có thể làm cả PARSER_SHA lẫn TOOLS_SHA. Bản phát hành hiện tại ghim cả
-hai vào `19fd3d8` (fingerprint `d1e5b8b1…`). TOOLS_SHA trống thì Setup dừng. `TOLERANT = True` (mặc định, ADR-003 đã được nhóm chấp nhận)
-tạo profile `sequential-v3-tolerant` và campaign riêng, không trộn với campaign strict.
+hai vào `19fd3d8` (fingerprint `d1e5b8b1…`). TOOLS_SHA trống thì Setup dừng. Pipeline chỉ có một profile (`sequential-v3`):
+parser chạy tolerant (ADR-003, ADR-005, ADR-006), không có tùy chọn strict cho thành viên.
 Setup clone parser/tools riêng, verify Git blobs và actual SHA-256, CPU-only, dependencies.
 Profile riêng từng MSSV. Không trộn helpers/checkpoints/fingerprints cũ.
 
@@ -68,8 +68,8 @@ MSSV/arXiv ID/version và source checksums rồi truyền directory đã verifie
 `runner.run(..., bbl_artifacts=...)`. Native directory staging chỉ gặp files đã cap
 32 MiB; tránh native archive.read_bytes không giới hạn theo kích thước archive.
 
-Adapter candidate riêng trong `m2_final_export.py` kiểm exact native definition có
-`bbl_artifacts_fingerprint`; không sửa `b2.execute`, guards/profiles published.
+`m2_final_export.execute` là bước xử lý một cohort, có hoặc không có gói BBL ngoài;
+khi có, native definition mang thêm `bbl_artifacts_fingerprint`.
 Campaign key chứa corpus identity, BBL archive/sidecar/per-file hashes, native artifact
 fingerprint và helper profile. Đổi BBL làm identity khác: không Resume campaign cũ.
 Chưa có automatic migration từ workflow v1 hoặc helper cũ; không overwrite kết quả cũ.
@@ -134,10 +134,8 @@ thực tế; không tự xóa lock. Native paper checkpoints dở dang chỉ reu
 đúng source/BBL/profile identity. Đổi identity/config sau Mount bị chặn, phải chạy lại các
 bước thiết lập; không âm thầm chuyển campaign.
 
-Smoke UI cũ không được xóa guard trên release đã phát hành. v2 vẫn có workflow/profile
-riêng; tests UI Smoke/arming được chạy trên notebook immutable đã phát hành tại
-`739539ad9ad4a3a972c3a5a94170856ee1929230`. v3 là profile explicit mới (`freeze --sequential`,
-config `workflow=m2-final-native-sequential-v3`), mismatch v2/v3 bị reject. Preflight trước
+Workflow duy nhất là `m2-final-native-sequential-v3`; profile hay campaign mang workflow
+khác (v2, smoke cũ) bị từ chối, không migrate. Preflight trước
 native Run kiểm identity, assignment, đủ triplets, checksums/path bounds/BBL hashes,
 source ownership/version bindings, campaign definitions và native strict audits.
 Không bỏ own-version evidence, quarantine hoặc checkpoint validation. Source/BBL bindings
@@ -235,9 +233,9 @@ Không upload Hugging Face trong notebook này.
 
 ## CLI thật và kiểm thử
 
-`m2_final_export.py freeze --profile-dir PATH --tools-commit FULL_SHA --sequential` tạo profile v3. Không thêm `--sequential` giữ workflow v2; không thay profile cũ.
-Actions `plan`, `smoke`, `run`, `resume`, `report`, `finalize`, `group_finalize` dùng
-`--config CONFIG_JSON`. Helper gọi `archive.materialize`, `b2.execute`, native runner,
+`m2_final_export.py freeze --profile-dir PATH --tools-commit FULL_SHA --parser-sha SHA --parser-fingerprint FP` tạo profile.
+Actions `plan`, `run`, `resume`, `report`, `finalize`, `group_finalize` dùng
+`--config CONFIG_JSON`. Helper gọi `archive.materialize` (`scripts/m2_archives.py`), `execute`, native runner,
 `coverage.audit_publication`, Arrow schemas và bibliography policy hiện có.
 Local fixtures opt-in `freeze --local-development`, config `allow_local_development=true`;
 notebook không dùng opt-in development.

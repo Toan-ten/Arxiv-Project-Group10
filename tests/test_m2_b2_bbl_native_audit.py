@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import pytest
 from src.m2 import runner
-from scripts import m2_b2_bbl_audit as audit
+from scripts import m2_b2_audit as audit
 from tests.m2_bbl.test_group_a import _write_paper_corpus, BBL_BIBITEM
 
 @pytest.fixture

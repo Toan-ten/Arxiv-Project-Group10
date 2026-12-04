@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from ._latex_errors import ParseError
 from ._latex_scanner import command, group
 from ._latex_includes import safe_path

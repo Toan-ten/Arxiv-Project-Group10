@@ -89,7 +89,6 @@ def sentences(text):
             if char in ".?!" and braces == 0:
                 before = text[start:pos + 1]
                 after = text[pos + 1:]
-                token = before.split()[-1] if before.split() else ""
                 abbreviations = r"(?:\b(?:e\.g|i\.e|et al|Fig|Figs|Eq|Eqs|Sec|Secs|Dr|Mr|Prof|vs|etc|cf|No)|\b[A-Z])\.$"
                 protected = (char == "." and (re.search(abbreviations, before, re.I)
                              or (pos and text[pos - 1].isdigit() and after[:1].isdigit())

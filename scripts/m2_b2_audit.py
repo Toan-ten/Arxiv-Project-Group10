@@ -67,7 +67,7 @@ def audit_attempt(attempt, rows, runner, *, expected_parser_commit):
     detail = attempt["versions_detail"]
     if len(detail) != len(expected) or {(r["arxiv_id"], r["version"]) for r in detail} != set(expected):
         raise ValueError("Version coverage mismatch")
-    accepted = {"success", "parse_error", "empty_no_tex", "source_unavailable", "input_error"}
+    accepted = {"success", "parse_error", "empty_no_tex", "source_unavailable", "input_error", "bibliography_only", "bbl_fallback"}
     if any(r["status"] not in accepted or r["mssv"] != expected[r["arxiv_id"], r["version"]] for r in detail):
         raise ValueError("Invalid version identity/status")
     source_rows = {(a, v): (d, rec) for a, _, v, d, rec in rows}
@@ -113,6 +113,35 @@ def audit_attempt(attempt, rows, runner, *, expected_parser_commit):
             if record["status"] != "success":
                 if edges:
                     raise ValueError("Unsuccessful version has hierarchy output")
+                if record["status"] == "empty_no_tex" and record.get("bibliography_evidence"):
+                    # No-TeX version read from its own .bbl: bibliography rows only.
+                    own = {entry["key"] for entry in record["bibliography_evidence"]}
+                    aliases = record.get("citation_aliases", {})
+                    note = record.get("bbl_conversion_note", {})
+                    if (record.get("element_count") != 0 or record.get("edge_count") != 0
+                            or note.get("status") != "converted_no_tex"
+                            or set(aliases) != own or not set(aliases.values()) <= bib):
+                        raise ValueError("No-TeX bibliography lacks own-version canonical evidence")
+                if record["status"] in {"bibliography_only", "bbl_fallback"}:
+                    body_error = record.get("body_parse_error", {})
+                    if (record.get("element_count") != 0 or record.get("edge_count") != 0
+                            or not record.get("error") or body_error.get("status") != "parse_error"
+                            or body_error.get("error") != record["error"]):
+                        raise ValueError("Bibliography fallback lacks rejected-body evidence")
+                    own = {entry["key"] for entry in record.get("bibliography_evidence", [])}
+                    aliases = record.get("citation_aliases", {})
+                    if not own or set(aliases) != own or not set(aliases.values()) <= bib:
+                        raise ValueError("Bibliography fallback lacks own-version canonical evidence")
+                    # Keep the converter export contract in addition to legacy diagnostics.
+                    if (not own or set(aliases) != own or not set(aliases.values()) <= bib
+                            or record.get("element_count") != 0 or record.get("edge_count") != 0
+                            or record.get("bibliography_count") != len(record["bibliography_evidence"])
+                            or not record.get("bibliography_sources") or not record.get("error")
+                            or record.get("body_parse_error") != dict(status="parse_error",
+                                error=record["error"], error_origin=record.get("error_origin"))
+                            or any(n["kind"] == "document" and n["content"] == f"Version {version} root"
+                                   for n in nodes.values())):
+                        raise ValueError("Bibliography-only version lacks evidence or contains body output")
                 continue
             parents = {e["element_id"]: e["parent_id"] for e in edges}
             keys = set()

@@ -107,7 +107,6 @@ def parse_bibitems(body: str, *, enriched: bool = False) -> list[dict]:
                     candidate_people = title_plain(prefix_year[1]) or ""
                 except ParseError:
                     candidate_people = ""
-                truncated = bool(re.search(r",?\s*et\s*al\.?\s*$", candidate_people, re.I))
                 candidate_people = re.sub(r",?\s*et\s*al\.?\s*$", "", candidate_people, flags=re.I)
                 people = [v.strip() for v in re.split(r",\s*(?:and\s+)?|\s+(?:and|&)\s+", candidate_people)]
                 surname_initials = r"[A-ZÀ-ÖØ-Þ][\w'’.-]+(?:[ -][A-ZÀ-ÖØ-Þ][\w'’.-]+)*\s+(?:[A-Z]{1,4}|(?:[A-Z]\.\s*){1,4})"

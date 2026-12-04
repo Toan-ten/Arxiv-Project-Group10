@@ -33,7 +33,7 @@ version order; the quarantine only refused to call that value certified.
    defines, after macro expansion, case aliases and BibLaTeX key aliases, no longer
    refuses the version. The sentence keeps `\cite{...}` with the key unchanged, and the
    version records `unresolved_citation_keys` (sorted, final list). The own-version
-   citation audit (`scripts/m2_b2_audit.py`, `scripts/m2_b2_bbl_audit.py`) accepts a key
+   citation audit (`scripts/m2_b2_audit.py`) accepts a key
    without evidence only if it is declared there, and rejects a declared key that does
    have evidence in the version. Multibib scoped lists (`parser.py`) are not changed.
 2. **Competing field values.** `bibliography_policy` reports them in

@@ -1,27 +1,25 @@
-"""Independent, byte-pinned B2 qualification on extracted read-only M1 cohorts.
+"""Parser identity, durable evidence writes and the bibliography quality policy.
 
-Native success is not metadata adjudication. Unresolved bibliography conflicts
-withhold release certification; original evidence and working Parquet stay intact.
-This experimental workflow never imports A's Colab/migration helpers.
+Used by ``scripts/m2_final_export.py``. Native success is not metadata
+adjudication: publications with an unresolved bibliography stay quarantined in
+``quality.json``; original evidence and working Parquet stay intact.
 """
 from __future__ import annotations
 
-import argparse
 from collections import Counter, defaultdict
 from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
-import platform
 import re
 import subprocess
 import uuid
 
-from scripts import m2_b2_audit as audit, m2_b2_bbl_audit as native_audit
+from scripts import m2_b2_audit as audit
 from src.m2 import runner
 
 POLICY = "b2-bibliography-semantic-quarantine-v3"
-HELPERS = ("scripts/m2_b2_release.py", "scripts/m2_b2_audit.py", "scripts/m2_b2_bbl_audit.py")
+HELPERS = ("scripts/m2_b2_release.py", "scripts/m2_b2_audit.py")
 REPO = Path(__file__).resolve().parents[1]
 
 
@@ -51,9 +49,7 @@ def freeze(repo, manifest_path):
     return manifest
 
 
-def verify(manifest_path, *, allow_experimental=False):
-    if not allow_experimental:
-        raise ValueError("B2 is experimental; no approved committed production release exists")
+def verify(manifest_path):
     if os.environ.get("COLAB_GPU")=="1" or os.environ.get("COLAB_TPU_ADDR"):
         raise ValueError("B2 qualification requires CPU-only runtime")
     import sys
@@ -255,8 +251,8 @@ def writer(root):
     finally:lock.unlink()
 
 
-def audit_native(attempt,rows,manifest_path,*,allow_experimental=False):
-    m=verify(manifest_path,allow_experimental=allow_experimental)
+def audit_native(attempt,rows,manifest_path):
+    m=verify(manifest_path)
     attempt=json.loads(runner.encoded(attempt))
     definition=audit.read(Path(attempt["run_root"])/"definition.json")
     if (definition["parser_fingerprint"]!=m["parser_fingerprint"]
@@ -264,8 +260,8 @@ def audit_native(attempt,rows,manifest_path,*,allow_experimental=False):
         raise ValueError("Foreign parser; B2 cannot reuse A checkpoints")
     if definition["selection"]!=[[a,owner,v] for a,owner,v,_,_ in rows]:
         raise ValueError("B2 selection differs")
-    result=native_audit.audit_attempt(attempt,rows,runner,expected_parser_commit=m["base_commit"])
-    if verify(manifest_path,allow_experimental=allow_experimental)!=m:raise ValueError("B2 changed during audit")
+    result=audit.audit_attempt(attempt,rows,runner,expected_parser_commit=m["base_commit"])
+    if verify(manifest_path)!=m:raise ValueError("B2 changed during audit")
     return result
 
 
@@ -274,89 +270,3 @@ def protected_path(path,root):
     if any(p.is_symlink() for p in [path,*path.parents]) or not path.resolve().is_relative_to(root.resolve()):
         raise ValueError(f"B2 evidence path leaves campaign or uses symlink: {path}")
     return path.resolve()
-
-
-def execute(corpus,output,manifest_path,*,selected_versions=None,allow_experimental=False,tolerant=False):
-    m=verify(manifest_path,allow_experimental=allow_experimental)
-    corpus=Path(corpus).resolve();output_raw=Path(output);output=output_raw.resolve()
-    if any(output.is_relative_to(p) or p.is_relative_to(output) for p in [corpus,REPO]):
-        raise ValueError("B2 output must not overlap corpus/code")
-    if any(p.is_symlink() for p in [output_raw,*output_raw.parents]):raise ValueError("B2 output uses symlink")
-    # A legacy/foreign campaign is never an output parent for this workflow.
-    if any((output/n).exists() for n in ("benchmark.json","campaign.json","definition.json","processed.json")):
-        raise ValueError("Refusing foreign/native/legacy campaign as B2 output parent")
-    rows=runner.selection(corpus,selected_versions=selected_versions)
-    if not rows:raise ValueError("B2 selection is empty")
-    input_hash,_=runner.source_fingerprint(corpus)
-    key=dict(workflow="b2-release-qualification-v1",manifest_sha256=audit.sha(manifest_path),
-        parser_fingerprint=m["parser_fingerprint"],input_fingerprint=input_hash,corpus=str(corpus),
-        selection=[[a,owner,v] for a,owner,v,_,_ in rows],parse_timeout_seconds=300)
-    if tolerant:key["unverified_constructs_policy"]="adr-003-v1"  # ADR-003; own campaign identity.
-    root=output/("b2-"+runner.digest(runner.encoded(key))[:20])
-    if root.exists() and any(p.is_symlink() for p in [root,*root.rglob("*")]):raise ValueError("Symlink inside B2 campaign")
-    root.mkdir(parents=True,exist_ok=True)
-    with writer(root):
-        publish(root/"b2_identity.json",runner.encoded(key))
-        marker_path=root/"processed.json"
-        marker=audit.read(marker_path) if marker_path.exists() else None
-        if marker:
-            if marker.get("identity")!=key:raise ValueError("B2 checkpoint identity differs")
-            for name,h in marker["checksums"].items():
-                if audit.sha(protected_path(root/name,root))!=h:raise ValueError(f"B2 evidence checksum mismatch: {name}")
-            attempt_path=protected_path(marker["attempt_path"],root)
-            attempt=audit.read(attempt_path)
-        else:
-            attempt=json.loads(runner.encoded(runner.run(corpus,root/"native",selected_versions=selected_versions,tolerant=tolerant)))
-            attempts=sorted((Path(attempt["run_root"])/"attempts").glob("*.json"))
-            attempt_path=next(p for p in attempts if audit.read(p)==attempt)
-        run_root=protected_path(attempt["run_root"],root)
-        if Path(attempt["publication_root"]).resolve()!=run_root:raise ValueError("Partial/foreign publication cannot be certified")
-        definition=audit.read(run_root/"definition.json")
-        if definition!={k:key[k] for k in ("input_fingerprint","parser_fingerprint","selection","parse_timeout_seconds","unverified_constructs_policy") if k in key}:
-            raise ValueError("B2 native definition differs from campaign")
-        checked=audit_native(attempt,rows,manifest_path,allow_experimental=allow_experimental)
-        payloads=[audit.read(run_root/"papers"/d.name/"result.json")["payload"] for d in sorted({r[3] for r in rows})]
-        quality=bibliography_policy(payloads,source_versions={(a,v):directory/f"v{v}" for a,_,v,directory,_ in rows})
-        if runner.source_fingerprint(corpus)[0]!=input_hash:raise ValueError("B2 input changed during qualification")
-        result=dict(campaign=str(root),native_verified=True,parser_fingerprint=m["parser_fingerprint"],
-            quality_status=quality["status"],uncertified_success_versions=quality["uncertified_success_versions"],
-            raw_success_versions=quality["native_success_versions"],
-            gate_accepted_success_versions=quality["native_success_versions"]-quality["uncertified_success_versions"],
-            release_ready=quality["status"]=="CLEAR" and checked["all_versions_parsed"],
-            statuses=checked["statuses"],tables=checked["tables"],experimental=True)
-        publish(root/"quality.json",runner.encoded(quality))
-        evidence=[root/"b2_identity.json",root/"quality.json",attempt_path,run_root/"definition.json",run_root/"output_checksums.json"]
-        evidence+=[run_root/"papers"/d.name/"result.json" for d in sorted({r[3] for r in rows})]
-        evidence+=[run_root/"data"/t/"part-00000.parquet" for t in runner.TABLE_COLUMNS]
-        receipt=dict(identity=key,attempt_path=str(attempt_path),result=result,
-            checksums={str(protected_path(p,root).relative_to(root)).replace("\\","/"):audit.sha(p) for p in evidence})
-        if marker and marker!=receipt:raise ValueError("B2 completion receipt differs after re-audit")
-        # This means processing/audit finished, not that every version is successful.
-        publish(marker_path,runner.encoded(receipt))
-        if result["release_ready"]:
-            publish(root/"READY.json",runner.encoded(dict(processed_sha256=audit.sha(marker_path),experimental=True)))
-        elif (root/"READY.json").exists():raise ValueError("Unsafe READY marker for uncertified B2 output")
-        return result
-
-
-def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    sub=p.add_subparsers(dest="action",required=True)
-    freeze_cli=sub.add_parser("freeze");freeze_cli.add_argument("--manifest",required=True)
-    for action in ("plan","run"):
-        cli=sub.add_parser(action);cli.add_argument("--manifest",required=True);cli.add_argument("--corpus",required=True)
-        cli.add_argument("--selection");cli.add_argument("--output",required=True);cli.add_argument("--allow-experimental",action="store_true")
-    args=p.parse_args()
-    if args.action=="freeze":result=freeze(REPO,args.manifest)
-    else:
-        selected=audit.read(args.selection) if args.selection else None
-        if args.action=="plan":
-            m=verify(args.manifest,allow_experimental=args.allow_experimental)
-            rows=runner.selection(Path(args.corpus),selected_versions=selected)
-            result=dict(candidate=m["candidate"],parser_fingerprint=m["parser_fingerprint"],
-                versions=len(rows),publications=len({r[0] for r in rows}),
-                writes=False,input_fingerprint=runner.source_fingerprint(Path(args.corpus))[0])
-        else:result=execute(args.corpus,args.output,args.manifest,selected_versions=selected,allow_experimental=args.allow_experimental)
-    print(json.dumps(result,ensure_ascii=False,indent=2))
-
-if __name__=="__main__":main()

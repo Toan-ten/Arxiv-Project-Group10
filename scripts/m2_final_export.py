@@ -23,16 +23,16 @@ import time
 import traceback
 import uuid
 from scripts import m2_b2_release as b2, m2_b2_audit as audit
-from scripts import m2_b2_workflow as archive
+from scripts import m2_archives as archive
 from src.m2 import runner
 
 SELF = "scripts/m2_final_export.py"
-WORKFLOW = "m2-final-native-external-bbl-v2"
-SEQUENTIAL_WORKFLOW = "m2-final-native-sequential-v3"
+WORKFLOW = "m2-final-native-sequential-v3"
 BBL_MAX_FILES = 100000
 BBL_MAX_FILE_BYTES = 32 * 1024**2
 BBL_MAX_TOTAL_BYTES = 2 * 1024**3
 HELPERS = sorted({*b2.HELPERS, archive.SELF})
+# The only parsing profile: tolerant (ADR-003, with ADR-005/ADR-006 rules in the parser).
 TOLERANT_POLICY = "adr-003-v1"
 
 
@@ -45,9 +45,6 @@ def parser_fp():
     return runner.parser_fingerprint()
 
 
-def tolerant_policy(profile):
-    """ADR-003 policy recorded in a profile, or None for the strict contract."""
-    return TOLERANT_POLICY if profile.get("tolerant") is True else None
 TABLES = tuple(runner.TABLE_COLUMNS)
 
 
@@ -73,13 +70,12 @@ def runtime_files(manifest):
             archive.RANGES: audit.sha(b2.REPO/archive.RANGES)}
 
 
-def freeze(directory, tools_commit=None, *, local_development=False, sequential=False,
-           expected_parser_sha=None, expected_parser_fingerprint=None, tolerant=False):
+def freeze(directory, tools_commit=None, *, local_development=False,
+           expected_parser_sha=None, expected_parser_fingerprint=None):
     """Freeze the runtime identity. A release pins the parser commit and fingerprint
     (notebook PARSER_SHA/PARSER_FINGERPRINT); local development takes the checkout as is."""
     root = archive.no_links(directory)
     if root.is_relative_to(b2.REPO):raise ValueError("Profile must be outside runtime repository")
-    if type(tolerant) is not bool:raise ValueError("tolerant must be a boolean")
     head, fingerprint = parser_sha(), parser_fp()
     if local_development:
         pins_ok = expected_parser_sha in (None, head) and expected_parser_fingerprint in (None, fingerprint)
@@ -101,11 +97,11 @@ def freeze(directory, tools_commit=None, *, local_development=False, sequential=
         if b2.git_head(tools)!=tools_commit or git(tools,"status","--porcelain").strip():
             raise ValueError("Tools checkout must be clean at TOOLS_SHA")
         committed(tools, tools_commit, {SELF:helper_hash})
-    profile = dict(workflow=SEQUENTIAL_WORKFLOW if sequential else WORKFLOW, parser_sha=parser_sha(), parser_fingerprint=parser_fp(),
+    profile = dict(workflow=WORKFLOW, parser_sha=parser_sha(), parser_fingerprint=parser_fp(),
         runtime_files=files, parser_manifest_sha256=audit.sha(root/"parser.json"),
         helper_sha256=helper_hash, tools_commit=tools_commit,
         identity_kind="LOCAL_DEVELOPMENT" if local_development else "IMMUTABLE_TOOLS_CHECKOUT",
-        bibliography_policy=b2.POLICY, production_release=False, tolerant=tolerant)
+        bibliography_policy=b2.POLICY, production_release=False, unverified_constructs_policy=TOLERANT_POLICY)
     b2.publish(root/"workflow.json", runner.encoded(profile))
     return profile
 
@@ -113,14 +109,13 @@ def freeze(directory, tools_commit=None, *, local_development=False, sequential=
 def verify(config):
     profile_path = Path(config["profile_dir"])/"workflow.json"
     p = audit.read(profile_path)
-    m = b2.verify(profile_path.with_name("parser.json"), allow_experimental=True)
-    if (p["workflow"] not in {WORKFLOW,SEQUENTIAL_WORKFLOW}
-        or p["workflow"]!=config.get("workflow",WORKFLOW) or p["parser_sha"]!=parser_sha() or p["parser_fingerprint"]!=parser_fp()
+    m = b2.verify(profile_path.with_name("parser.json"))
+    if (p["workflow"]!=WORKFLOW or p["parser_sha"]!=parser_sha() or p["parser_fingerprint"]!=parser_fp()
         or runner.parser_fingerprint()!=parser_fp() or m["base_commit"]!=parser_sha()
         or p["helper_sha256"]!=audit.sha(Path(__file__))
         or p["parser_manifest_sha256"]!=audit.sha(profile_path.with_name("parser.json"))
         or p["bibliography_policy"]!=b2.POLICY or p["production_release"] is not False
-        or type(p.get("tolerant",False)) is not bool):
+        or p.get("unverified_constructs_policy")!=TOLERANT_POLICY):
         raise ValueError("Workflow/parser/helper profile identity mismatch")
     files = runtime_files(m)
     if files!=p["runtime_files"]:raise ValueError("Runtime inventory mismatch")
@@ -256,10 +251,14 @@ def external_usage(records,identity,bindings):
         status="CONSUMED" if used else "VERIFIED_UNUSED_OR_REJECTED")
 
 
-# Candidate adapter: same strict native/quality checks, explicit artifact identity.
-def execute_external(corpus,output,manifest_path,*,artifact_root,artifact_identity,selected_versions=None,allow_experimental=False,
-                     tolerant=False):
-    m=b2.verify(manifest_path,allow_experimental=allow_experimental)
+def execute(corpus,output,manifest_path,*,artifact_root=None,artifact_identity=None):
+    """Parse one extracted cohort, audit it and record quality; resumable from its receipt.
+
+    ``artifact_root``/``artifact_identity`` give the verified external M1 BBL artifacts of
+    the cohort, when M1 wrote any; they are read only for versions that need them.
+    """
+    if (artifact_root is None)!=(artifact_identity is None):raise ValueError("BBL artifact root and identity go together")
+    m=b2.verify(manifest_path)
     corpus=Path(corpus).resolve();output_raw=Path(output);output=output_raw.resolve()
     if any(output.is_relative_to(p) or p.is_relative_to(output) for p in [corpus,b2.REPO]):
         raise ValueError("B2 output must not overlap corpus/code")
@@ -267,16 +266,17 @@ def execute_external(corpus,output,manifest_path,*,artifact_root,artifact_identi
     # A legacy/foreign campaign is never an output parent for this workflow.
     if any((output/n).exists() for n in ("benchmark.json","campaign.json","definition.json","processed.json")):
         raise ValueError("Refusing foreign/native/legacy campaign as B2 output parent")
-    rows=runner.selection(corpus,selected_versions=selected_versions)
+    rows=runner.selection(corpus)
     if not rows:raise ValueError("B2 selection is empty")
     input_hash,_=runner.source_fingerprint(corpus)
-    verify_staged(artifact_root,artifact_identity)
-    bindings=artifact_bindings(rows,artifact_root)
-    key=dict(workflow="m2-external-bbl-adapter-v1",manifest_sha256=audit.sha(manifest_path),
+    key=dict(workflow="m2-native-cohort-v1",manifest_sha256=audit.sha(manifest_path),
         parser_fingerprint=m["parser_fingerprint"],input_fingerprint=input_hash,corpus=str(corpus),
-        selection=[[a,owner,v] for a,owner,v,_,_ in rows],parse_timeout_seconds=300,external_bbl_identity=artifact_identity,
-        bbl_artifacts_fingerprint=artifact_identity["artifact_fingerprint"])
-    if tolerant:key["unverified_constructs_policy"]=TOLERANT_POLICY
+        selection=[[a,owner,v] for a,owner,v,_,_ in rows],parse_timeout_seconds=300,
+        unverified_constructs_policy=TOLERANT_POLICY)
+    if artifact_root is not None:
+        verify_staged(artifact_root,artifact_identity)
+        bindings=artifact_bindings(rows,artifact_root)
+        key.update(external_bbl_identity=artifact_identity,bbl_artifacts_fingerprint=artifact_identity["artifact_fingerprint"])
     root=output/("b2-"+runner.digest(runner.encoded(key))[:20])
     if root.exists() and any(p.is_symlink() for p in [root,*root.rglob("*")]):raise ValueError("Symlink inside B2 campaign")
     root.mkdir(parents=True,exist_ok=True)
@@ -291,8 +291,8 @@ def execute_external(corpus,output,manifest_path,*,artifact_root,artifact_identi
             attempt_path=b2.protected_path(marker["attempt_path"],root)
             attempt=audit.read(attempt_path)
         else:
-            attempt=json.loads(runner.encoded(runner.run(corpus,root/"native",selected_versions=selected_versions,bbl_artifacts=artifact_root,
-                                                           tolerant=tolerant)))
+            attempt=json.loads(runner.encoded(runner.run(corpus,root/"native",
+                                                           bbl_artifacts=artifact_root,tolerant=True)))
             attempts=sorted((Path(attempt["run_root"])/"attempts").glob("*.json"))
             attempt_path=next(p for p in attempts if audit.read(p)==attempt)
         run_root=b2.protected_path(attempt["run_root"],root)
@@ -300,11 +300,11 @@ def execute_external(corpus,output,manifest_path,*,artifact_root,artifact_identi
         definition=audit.read(run_root/"definition.json")
         if definition!={k:key[k] for k in ("input_fingerprint","parser_fingerprint","selection","parse_timeout_seconds","bbl_artifacts_fingerprint","unverified_constructs_policy") if k in key}:
             raise ValueError("B2 native definition differs from campaign")
-        checked=b2.audit_native(attempt,rows,manifest_path,allow_experimental=allow_experimental)
+        checked=b2.audit_native(attempt,rows,manifest_path)
         payloads=[audit.read(run_root/"papers"/d.name/"result.json")["payload"] for d in sorted({r[3] for r in rows})]
         quality=b2.bibliography_policy(payloads,source_versions={(a,v):directory/f"v{v}" for a,_,v,directory,_ in rows},
             artifact_root=artifact_root)
-        verify_staged(artifact_root,artifact_identity)
+        if artifact_root is not None:verify_staged(artifact_root,artifact_identity)
         if runner.source_fingerprint(corpus)[0]!=input_hash:raise ValueError("B2 input changed during qualification")
         result=dict(campaign=str(root),native_verified=True,parser_fingerprint=m["parser_fingerprint"],
             quality_status=quality["status"],uncertified_success_versions=quality["uncertified_success_versions"],
@@ -313,9 +313,12 @@ def execute_external(corpus,output,manifest_path,*,artifact_root,artifact_identi
             release_ready=quality["status"]=="CLEAR" and checked["all_versions_parsed"],
             statuses=checked["statuses"],tables=checked["tables"],experimental=True)
         b2.publish(root/"quality.json",runner.encoded(quality))
-        usage=external_usage(attempt["versions_detail"],artifact_identity,bindings)
-        b2.publish(root/"external_bbl_usage.json",runner.encoded(usage))
-        evidence=[root/"external_bbl_usage.json",root/"b2_identity.json",root/"quality.json",attempt_path,run_root/"definition.json",run_root/"output_checksums.json"]
+        evidence=[]
+        if artifact_root is not None:
+            usage=external_usage(attempt["versions_detail"],artifact_identity,bindings)
+            b2.publish(root/"external_bbl_usage.json",runner.encoded(usage))
+            evidence.append(root/"external_bbl_usage.json")
+        evidence+=[root/"b2_identity.json",root/"quality.json",attempt_path,run_root/"definition.json",run_root/"output_checksums.json"]
         evidence+=[run_root/"papers"/d.name/"result.json" for d in sorted({r[3] for r in rows})]
         evidence+=[run_root/"data"/t/"part-00000.parquet" for t in runner.TABLE_COLUMNS]
         receipt=dict(identity=key,attempt_path=str(attempt_path),result=result,
@@ -329,7 +332,7 @@ def execute_external(corpus,output,manifest_path,*,artifact_root,artifact_identi
         return result
 
 
-def context(config, *, inputs=True, smoke=False):
+def context(config, *, inputs=True):
     profile = verify(config)
     member=member_assignment(config)
     start,end=config["start_cohort"],config["end_cohort"]
@@ -372,7 +375,7 @@ def context(config, *, inputs=True, smoke=False):
                 if diagnostic:bbl.append(diagnostic)
         definition=dict(workflow=profile["workflow"],profile_sha256=audit.sha(Path(config["profile_dir"])/"workflow.json"),
             parser_sha=parser_sha(),parser_fingerprint=parser_fp(),student_id=config["student_id"],
-            start_cohort=start,end_cohort=end,scope="smoke" if smoke else "full",
+            start_cohort=start,end_cohort=end,
             archives=[item for _,item in items.values()],parse_timeout_seconds=300)
         if member:definition["member_assignment"]=member
         if bbl:definition["external_bbl_diagnostics"]=bbl
@@ -385,7 +388,7 @@ def context(config, *, inputs=True, smoke=False):
         definition=audit.read(campaign/"definition.json")
         expected=dict(workflow=profile["workflow"],profile_sha256=audit.sha(Path(config["profile_dir"])/"workflow.json"),
             parser_sha=parser_sha(),parser_fingerprint=parser_fp(),student_id=config["student_id"],
-            start_cohort=start,end_cohort=end,scope="full",parse_timeout_seconds=300)
+            start_cohort=start,end_cohort=end,parse_timeout_seconds=300)
         if member:expected["member_assignment"]=member
         if any(definition.get(k)!=v for k,v in expected.items()):raise ValueError("Campaign parser/scope/profile identity mismatch")
         if (campaign.name!="native-"+runner.digest(runner.encoded(definition))[:20]
@@ -438,8 +441,7 @@ def sequential_campaign(ctx):
 
 def progress(ctx,number,status):
     # Call only after native audit + durable completion + cohort report publish.
-    if ctx["profile"]["workflow"]==SEQUENTIAL_WORKFLOW:
-        print(f"Cohort {number:04d}: {status}",file=sys.stderr,flush=True)
+    print(f"Cohort {number:04d}: {status}",file=sys.stderr,flush=True)
 
 
 def failure_event(ctx,number,exc):
@@ -449,9 +451,8 @@ def failure_event(ctx,number,exc):
         message=str(exc),parser_sha=parser_sha(),parser_fingerprint=parser_fp(),
         definition_sha256=runner.digest(runner.encoded(ctx["definition"])),
         recorded_at=datetime.now(timezone.utc).isoformat())))
-    if ctx["profile"]["workflow"]==SEQUENTIAL_WORKFLOW:
-        print(f"Cohort {number:04d}: ERROR ({type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else 'interrupted'})",file=sys.stderr,flush=True)
-        print(f"Chi tiết: {event/'traceback.txt'}",file=sys.stderr,flush=True)
+    print(f"Cohort {number:04d}: ERROR ({type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else 'interrupted'})",file=sys.stderr,flush=True)
+    print(f"Chi tiết: {event/'traceback.txt'}",file=sys.stderr,flush=True)
 
 
 class Resources:
@@ -492,25 +493,18 @@ def cohort_run(ctx,number):
     mat=dict(root=ctx["root"],scratch=ctx["scratch"],items={number:item},archives=source)
     with Resources() as measurement:
         corpus,evidence=archive.materialize(mat,dict(number=number))
-        rows=runner.selection(corpus);selected=None
-        if ctx["definition"]["scope"]=="smoke":
-            selected=[dict(arxiv_id=a,version=f"v{v}") for a,_,v,_,_ in rows if a==rows[0][0]]
         external=next((x for x in ctx["definition"].get("external_bbl_diagnostics",[]) if x["number"]==number),None)
         if external:
             bbl_root=next(r for r in map(Path,ctx["config"]["input_roots"]) if (r/external["archive"]).is_file())
             with tempfile.TemporaryDirectory(prefix="m2-external-verified-") as temporary:
                 staged=Path(temporary)/"artifacts";staged.mkdir()
                 if bbl_input(bbl_root,number,destination=staged)!=external:raise ValueError("BBL changed after Plan")
-                result=execute_external(corpus,ctx["root"]/"results"/f"{number:04d}",
-                    Path(ctx["config"]["profile_dir"])/"parser.json",artifact_root=staged,artifact_identity=external,
-                    selected_versions=selected,allow_experimental=True,tolerant=ctx["profile"].get("tolerant") is True)
+                result=execute(corpus,ctx["root"]/"results"/f"{number:04d}",
+                    Path(ctx["config"]["profile_dir"])/"parser.json",artifact_root=staged,artifact_identity=external)
         else:
-            result=b2.execute(corpus,ctx["root"]/"results"/f"{number:04d}",
-                Path(ctx["config"]["profile_dir"])/"parser.json",selected_versions=selected,allow_experimental=True,
-                tolerant=ctx["profile"].get("tolerant") is True)
+            result=execute(corpus,ctx["root"]/"results"/f"{number:04d}",Path(ctx["config"]["profile_dir"])/"parser.json")
         processed=Path(result["campaign"])/"processed.json";proc=audit.read(processed);attempt=audit.read(proc["attempt_path"])
-        chosen=runner.selection(corpus,selected_versions=selected)
-        selection=[[a,owner,v] for a,owner,v,_,_ in chosen]
+        selection=[[a,owner,v] for a,owner,v,_,_ in runner.selection(corpus)]
     perf=ctx["root"]/"metrics"/f"{number:04d}.json"
     if not perf.exists():
         data=measurement.value()
@@ -549,8 +543,8 @@ def inspect_cohort(ctx,number):
         or attempt["provenance"]["parser_fingerprint"]!=parser_fp()
         or attempt["provenance"]["input_fingerprint"]!=key["input_fingerprint"]
         or attempt["retryable"] or Path(attempt["publication_root"])!=run
-        or key.get("unverified_constructs_policy")!=tolerant_policy(ctx["profile"])
-        or nd.get("unverified_constructs_policy")!=tolerant_policy(ctx["profile"])):
+        or key.get("unverified_constructs_policy")!=TOLERANT_POLICY
+        or nd.get("unverified_constructs_policy")!=TOLERANT_POLICY):
         raise ValueError("Native selection/provenance mismatch")
     external=next((x for x in ctx["definition"].get("external_bbl_diagnostics",[]) if x["number"]==number),None)
     if external:
@@ -581,7 +575,7 @@ def inspect_cohort(ctx,number):
     if (quality["policy"]!=b2.POLICY or quality["status"]!=("UNRESOLVED" if quality["issues"] else "CLEAR")
         or quality["unresolved_publications"]!=sorted({i["arxiv_id"] for i in quality["issues"]})):
         raise ValueError("Quality quarantine inconsistent")
-    if ctx["definition"]["scope"]=="full" and (len(records)!=c["input_evidence"]["versions"]
+    if (len(records)!=c["input_evidence"]["versions"]
         or set(aids)!=set(c["input_evidence"]["publications"])):
         raise ValueError("Completed cohort missing publication/version inventory")
     if (quality["native_success_versions"]!=sum(r["status"]=="success" for r in records)
@@ -663,8 +657,8 @@ def snapshot(ctx,*,consolidate=False,allow_partial=False,stop_reason=None):
     import pyarrow.parquet as pq
     root=ctx["root"];numbers=list(range(ctx["definition"]["start_cohort"],ctx["definition"]["end_cohort"]+1))
     done=[n for n in numbers if (root/"completed"/f"{n:04d}.json").is_file()]
-    if consolidate and (done!=numbers or ctx["definition"]["scope"]!="full"):
-        raise ValueError("Finalize requires all requested full-scope cohort receipts")
+    if consolidate and done!=numbers:
+        raise ValueError("Finalize requires all requested cohort receipts")
     recipe=dict(definition=ctx["definition"],receipts={str(n):audit.sha(root/"completed"/f"{n:04d}.json") for n in done},
         consolidate=consolidate,allow_partial=bool(consolidate and allow_partial),stop_reason=stop_reason)
     target=root/("finalized" if consolidate else "reports")/runner.digest(runner.encoded(recipe))[:20]
@@ -672,7 +666,7 @@ def snapshot(ctx,*,consolidate=False,allow_partial=False,stop_reason=None):
     schemas=audit.arrow_schemas()
     writers={n:pq.ParquetWriter(staging/f"{n}.parquet",schema,compression="zstd") for n,schema in schemas.items()} if consolidate else {}
     summary=dict(parser_sha=parser_sha(),parser_fingerprint=parser_fp(),workflow=ctx["profile"]["workflow"],
-        requested_cohorts=numbers,completed_cohorts=done,scope=ctx["definition"]["scope"],
+        requested_cohorts=numbers,completed_cohorts=done,
         external_bbl_diagnostics=ctx["definition"].get("external_bbl_diagnostics",[]),
         processing_status="COMPLETE" if done==numbers else "PARTIAL",dataset_ready=False,
         versions=0,publications=0,statuses={},tables={n:0 for n in TABLES},raw_body_success_versions=0,
@@ -735,7 +729,7 @@ def snapshot(ctx,*,consolidate=False,allow_partial=False,stop_reason=None):
                             ("raw_body_success_fraction_eligible","raw_body_success_versions","eligible_body_versions"),
                             ("gate_accepted_fraction_all","gate_accepted_body_versions","versions")):
             summary[key]=summary[num]/summary[den] if summary[den] else None
-        summary["dataset_ready"]=(done==numbers and stop_reason is None and ctx["definition"]["scope"]=="full" and not summary["omitted_publications"]
+        summary["dataset_ready"]=(done==numbers and stop_reason is None and not summary["omitted_publications"]
             and not summary["unresolved_publications"] and not (set(counts)-{"success","empty_no_tex"}))
         summary["original_cohort_wall_seconds_sum"]=sum(x["wall_seconds"] for x in summary["cohort_metrics"])
         summary["max_sampled_cohort_rss_bytes"]=max((x["peak_rss_bytes"] for x in summary["cohort_metrics"]),default=None)
@@ -873,7 +867,7 @@ def audit_member(path,config,*,expected_target=None):
     numbers=list(range(member["start_cohort"],member["end_cohort"]+1))
     recipe=audit.read(path/"recipe.json")
     receipts={str(n):audit.sha(ctx["root"]/"completed"/f"{n:04d}.json") for n in numbers}
-    if (summary["completed_cohorts"]!=numbers or summary["requested_cohorts"]!=numbers or summary["scope"]!="full"
+    if (summary["completed_cohorts"]!=numbers or summary["requested_cohorts"]!=numbers
         or summary["processing_status"]!="COMPLETE" or manifest["source_receipts"]!=receipts
         or recipe["receipts"]!=receipts or recipe["definition"]!=ctx["definition"]):
         raise ValueError("Member scope/receipt mismatch")
@@ -984,12 +978,9 @@ def group_finalize(config):
 
 def operate(config,action):
     if action=="group_finalize":return group_finalize(config)
-    if action not in {"plan","smoke","run","resume","report","finalize"}:raise ValueError("Unknown action")
-    ctx=context(config,inputs=action not in {"report","finalize"},smoke=action=="smoke")
-    sequential=ctx["profile"]["workflow"]==SEQUENTIAL_WORKFLOW
-    if sequential:
-        if action=="smoke":raise ValueError("Smoke belongs to the historical workflow; sequential uses full preflight")
-        if action in {"plan","run","resume"}:sequential_campaign(ctx)
+    if action not in {"plan","run","resume","report","finalize"}:raise ValueError("Unknown action")
+    ctx=context(config,inputs=action not in {"report","finalize"})
+    if action in {"plan","run","resume"}:sequential_campaign(ctx)
     if action=="plan":
         done=[]
         for n in ctx["items"]:
@@ -1004,7 +995,7 @@ def operate(config,action):
             if action=="finalize" and ctx["member"]:result["member_snapshot"]=publish_member(ctx,result)
             return result
         try:
-            for n in (list(ctx["items"])[:1] if action=="smoke" else ctx["items"]):
+            for n in ctx["items"]:
                 reused=(ctx["root"]/"completed"/f"{n:04d}.json").exists()
                 checked=cohort_run(ctx,n)
                 value=dict(cohort=n,parser_sha=parser_sha(),parser_fingerprint=parser_fp(),
@@ -1027,17 +1018,15 @@ def operate(config,action):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action",choices=("freeze","plan","smoke","run","resume","report","finalize","group_finalize"))
-    p.add_argument("--sequential",action="store_true",help="New v3 sequential profile; never migrate old campaigns")
+    p.add_argument("action",choices=("freeze","plan","run","resume","report","finalize","group_finalize"))
     p.add_argument("--profile-dir");p.add_argument("--tools-commit");p.add_argument("--local-development",action="store_true");p.add_argument("--config")
     p.add_argument("--parser-sha",help="Pinned parser commit (notebook PARSER_SHA)")
     p.add_argument("--parser-fingerprint",help="Pinned parser fingerprint (notebook PARSER_FINGERPRINT)")
-    p.add_argument("--tolerant",action="store_true",help="ADR-003 tolerant parsing; recorded in the profile")
     args=p.parse_args()
     if args.action=="freeze":
         if not args.profile_dir:p.error("freeze requires --profile-dir")
-        result=freeze(args.profile_dir,args.tools_commit,local_development=args.local_development,sequential=args.sequential,
-            expected_parser_sha=args.parser_sha,expected_parser_fingerprint=args.parser_fingerprint,tolerant=args.tolerant)
+        result=freeze(args.profile_dir,args.tools_commit,local_development=args.local_development,
+            expected_parser_sha=args.parser_sha,expected_parser_fingerprint=args.parser_fingerprint)
     else:
         if not args.config:p.error("action requires --config")
         result=operate(audit.read(args.config),args.action)

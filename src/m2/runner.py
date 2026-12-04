@@ -46,7 +46,7 @@ def digest(data):
 
 
 def parser_fingerprint():
-    """Băm phẳng mọi tệp `src/m2/*.py` theo thứ tự tên; giữ đồng bộ với LEGACY_HELPERS."""
+    """Băm phẳng mọi tệp `src/m2/*.py` theo thứ tự tên: danh tính của parser."""
     return digest(b"".join(p.read_bytes() for p in sorted(Path(__file__).resolve().parent.glob("*.py"))))
 
 
@@ -111,7 +111,8 @@ def source_fingerprint(root):
     return digest(encoded(hashes)), len(hashes)
 
 
-def selection(corpus, paper=None, version=None, limit_versions=None, selected_versions=None):
+def selection(corpus):
+    """Every version of every publication in an extracted M1 cohort, in canonical order."""
     selected = []
     for directory in sorted(corpus.iterdir()):
         if not directory.is_dir():
@@ -125,45 +126,18 @@ def selection(corpus, paper=None, version=None, limit_versions=None, selected_ve
         if (metadata.get("arxiv_id") != aid or metadata.get("mssv") != owner
                 or manifest.get("contract_version") != 2 or metadata.get("contract_version") != 2):
             raise ParseError(f"Input metadata/manifest identity mismatch: {directory.name}")
-        if paper is not None and aid != paper:
-            continue
         versions = manifest.get("versions")
         if not isinstance(versions, dict):
             raise ParseError(f"Invalid M1 versions: {aid}")
         for name, record in sorted(versions.items(), key=lambda x: int(x[0][1:]) if re.fullmatch(r"v[1-9]\d*", x[0]) else -1):
             if not re.fullmatch(r"v[1-9]\d*", name) or not isinstance(record, dict):
                 raise ParseError(f"Invalid M1 version record: {aid}")
-            if version is not None and name != version:
-                continue
             selected.append((aid, owner, int(name[1:]), directory, record))
-    if selected_versions is not None:
-        if paper is not None or version is not None or limit_versions is not None:
-            raise ParseError("--selection cannot be combined with other selection flags")
-        if not isinstance(selected_versions, list) or not selected_versions:
-            raise ParseError("Selection must be a nonempty list")
-        requested = []
-        for item in selected_versions:
-            if not isinstance(item, dict) or set(item) != {"arxiv_id", "version"}:
-                raise ParseError("Each selection item needs arxiv_id and version")
-            aid, ver = item["arxiv_id"], item["version"]
-            if not isinstance(aid, str) or not isinstance(ver, str) or not re.fullmatch(r"v[1-9]\d*", ver):
-                raise ParseError("Invalid selection ID/version")
-            requested.append((aid, int(ver[1:])))
-        if len(set(requested)) != len(requested):
-            raise ParseError("Duplicate requested ID/version")
-        available = {(a, ver): row for row in selected for a, _, ver, _, _ in [row]}
-        if any(key not in available for key in requested):
-            raise ParseError("Requested ID/version is absent from M1 manifest")
-        selected = [available[key] for key in requested]
-        # One canonical order for run identity, publication aggregation and audit.
-        selected.sort(key=lambda row: (row[0], row[2]))
-    if limit_versions is not None:
-        selected = selected[:limit_versions]
     identities = [(a, v) for a, _, v, _, _ in selected]
     if len(identities) != len(set(identities)):
         raise ParseError("Duplicate arXiv ID/version in corpus selection")
     if not selected:
-        raise ParseError("No matching versions; check --paper / --version")
+        raise ParseError("Cohort has no versions")
     return selected
 
 
@@ -309,8 +283,7 @@ def _render_bbl_conversion_notes_csv(version_records):
     return buffer.getvalue().encode("utf-8")
 
 
-def run(corpus, output, *, paper=None, version=None, limit_versions=None, selected_versions=None, parse_timeout_seconds=PARSE_TIMEOUT_SECONDS, bbl_artifacts=None,
-        tolerant=False):
+def run(corpus, output, *, parse_timeout_seconds=PARSE_TIMEOUT_SECONDS, bbl_artifacts=None, tolerant=False):
     if (isinstance(parse_timeout_seconds, bool) or not isinstance(parse_timeout_seconds, (int, float))
             or not math.isfinite(parse_timeout_seconds) or parse_timeout_seconds <= 0):
         raise ParseError("parse_timeout_seconds must be finite and positive")
@@ -325,11 +298,7 @@ def run(corpus, output, *, paper=None, version=None, limit_versions=None, select
     for parent in corpus.parents:
         if (parent / ".git").exists() and output.is_relative_to(parent):
             raise ParseError("Output must be outside the source Git repository")
-    if version is not None and not re.fullmatch(r"v[1-9]\d*", version):
-        raise ParseError("--version must be v1, v2, ...")
-    if limit_versions is not None and (type(limit_versions) is not int or limit_versions <= 0):
-        raise ParseError("--limit-versions must be positive")
-    cohort = selection(corpus, paper, version, limit_versions, selected_versions)
+    cohort = selection(corpus)
     # The fingerprint is the reproducibility anchor of a run, so every run pays for it:
     # recording "dev-skip" would make a measurement impossible to certify afterwards.
     before, file_count = source_fingerprint(corpus)
