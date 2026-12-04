@@ -60,7 +60,7 @@ Mã khởi tạo kiểm thử trong `tests/offline_runtime/sitecustomize.py` v�
 - Tiêu đề, nội dung giải thích, ghi chú trong `src/` và `scripts/`, cùng văn bản notebook dùng tiếng Việt. Chỉ giữ tiếng Anh cho tên kỹ thuật cần chính xác như tên API, biến, schema, trạng thái máy đọc được và giao thức. Ghi chú chỉ được giữ khi giải thích quyết định hoặc ràng buộc không hiển nhiên; xóa ghi chú chỉ nhắc lại lệnh kế tiếp.
 - Tài liệu hướng dẫn phải khớp mã hiện hành. Nêu rõ phạm vi, điều kiện chạy, kết quả và cách tiếp tục sau khi dừng.
 
-Khi sửa các pha M1, giữ các điểm vào ở `src.m1_workflow` và `src.m1_phases`. Gói `src.m1_phase_modules` chứa triển khai nội bộ; việc tách hoặc di chuyển hàm phải giữ chữ ký công khai, loại ngoại lệ, thứ tự ghi dữ liệu, schema và các cơ chế thay thế phụ thuộc đã có kiểm thử. Xem [kiến trúc M1](docs/architecture/repository-structure.md) để xác định module chịu trách nhiệm.
+Khi sửa các pha M1, giữ các điểm vào ở `src.m1_workflow` và `src.m1_phases`. Gói `src.m1.phases` chứa triển khai nội bộ; việc tách hoặc di chuyển hàm phải giữ chữ ký công khai, loại ngoại lệ, thứ tự ghi dữ liệu, schema và các cơ chế thay thế phụ thuộc đã có kiểm thử. Xem [kiến trúc M1](docs/architecture/repository-structure.md) để xác định module chịu trách nhiệm.
 
 Tài liệu chính thức mô tả cấu trúc, hợp đồng và quy trình có thể tái hiện. Báo cáo rà soát từng đợt, nhật ký thử nghiệm, bản sao dữ liệu và notebook đối chiếu có đầu ra cần được lưu riêng ngoài tập commit phát hành. Khi bàn giao thay đổi cấu trúc, cập nhật sơ đồ kiến trúc, mô tả API và hướng dẫn vận hành liên quan; không thay đổi định nghĩa dữ liệu hoặc chỉ số nếu hành vi chương trình giữ nguyên.
 

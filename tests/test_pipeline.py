@@ -10,9 +10,12 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError, URLError
 
-from src import arxiv_client as client, arxiv_discovery, arxiv_source, storage
-from src.pipeline import PipelineStopped, run_selected
-from src.storage import CorpusStorage
+from src.m1.arxiv import client
+from src.m1.arxiv import discovery as arxiv_discovery
+from src.m1.arxiv import source as arxiv_source
+from src.m1.storage import corpus as storage
+from src.m1.runtime.paper_pipeline import PipelineStopped, run_selected
+from src.m1.storage.corpus import CorpusStorage
 
 PAIR = ("24120232", "2502.08235")
 OTHER = ("24120035", "2507.16659")
@@ -224,11 +227,9 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("/api/query", self.requests[0])
 
     def test_active_kaggle_mismatch_writes_referenced_evidence_before_fallback(self):
-        from src.kaggle_candidates import (
-            build_candidate_index,
-            file_sha256,
-            validate_discrepancy_checkpoint,
-        )
+        from src.m1.arxiv.kaggle.index import build_candidate_index
+        from src.m1.arxiv.kaggle.snapshot import file_sha256
+        from src.m1.arxiv.kaggle.discrepancy import validate_discrepancy_checkpoint
         snapshot = self.root.parent / "snapshot.json"
         snapshot.write_text(json.dumps({
             "id": PAIR[1],

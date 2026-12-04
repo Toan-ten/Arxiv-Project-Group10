@@ -6,8 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.fast_production import FastProductionRunner, cohort_pairs, verify_cohort_handoff
-from src.storage import arxiv_id_to_folder_key
+from src.m1.archive.handoff import verify_cohort_handoff
+from src.m1.runtime.cohort import cohort_pairs
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.storage.corpus import arxiv_id_to_folder_key
 
 
 class TestVerifyCohortHandoffEdgeCases(unittest.TestCase):
@@ -558,7 +560,7 @@ class TestVerifyCohortHandoffEdgeCases(unittest.TestCase):
                                 "details": {
                                     "arxiv_id": aid_target,
                                     "versioned_id": f"{aid_target}v2",
-                                    "official_url": f"https://arxiv.org/abs/{aid_target}v2",
+                                    "official_url": f"https://export.arxiv.org/abs/{aid_target}v2",
                                     "withdrawal_reason": "This paper has been withdrawn by the author.",
                                 },
                             },

@@ -1,8 +1,7 @@
-"""Deterministic pilot selections for M1 crawling.
+"""Tập chọn pilot tất định cho bước thu thập M1.
 
-The pilot sets are derived only from the assigned ID ranges. They are not
-network samples: ``pilot_10`` is for smoke tests and ``pilot_500`` is for the
-controlled benchmark run.
+Các tập pilot chỉ suy ra từ dải ID được giao, không phải mẫu lấy qua mạng:
+`pilot_10` dùng cho smoke test và `pilot_500` dùng cho đợt benchmark có kiểm soát.
 """
 
 from __future__ import annotations
@@ -59,7 +58,7 @@ def _dedupe(entries: list[PilotEntry]) -> list[PilotEntry]:
 
 
 def build_smoke_set(members: Sequence[AssignedRange]) -> list[PilotEntry]:
-    """Return two boundary IDs per range, plus midpoints for the first two ranges."""
+    """Trả về hai ID biên cho mỗi dải cùng điểm giữa của hai dải đầu tiên."""
 
     _validate_ranges(members)
 
@@ -95,7 +94,7 @@ def build_pilot_set(
     members: Sequence[AssignedRange],
     per_range: int = DEFAULT_PILOT_PER_RANGE,
 ) -> list[PilotEntry]:
-    """Return a deterministic, evenly spread set including both boundaries."""
+    """Trả về tập ID tất định, rải đều và luôn gồm cả hai biên."""
 
     _validate_ranges(members)
 
@@ -118,7 +117,7 @@ def build_pilot_set(
 
 
 def write_pilot_file(path: str | Path, entries: Sequence[PilotEntry]) -> None:
-    """Write a pilot set as UTF-8 JSON with a trailing newline."""
+    """Ghi tập pilot dạng JSON UTF-8 kèm ký tự xuống dòng ở cuối."""
 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)

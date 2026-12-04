@@ -26,9 +26,9 @@ thêm hai Colab Secrets `KAGGLE_API_TOKEN`, `SEMANTIC_SCHOLAR_API_KEY` và nhậ
 Chạy lần lượt `run_m1_arxiv_member()` → `run_m1_s2_member()` →
 `run_m1_validation_member()` → `run_m1_normalization_member()` →
 `run_m1_official_export_member()` (bật `RUN_OFFICIAL_EXPORT` khi đủ điều kiện).
-Bảng chính thức và manifest nằm ở `<drive_root>/exports/<fingerprint>/official/`;
-bảng làm việc ở `working/` chưa chứng nhận bàn giao. Runtime chốt là `54e13ad`,
-commit ghim notebook là `014ea31`; xem [bảng chính sách](docs/operations/m1_production.md#runtime-chốt-m1).
+Bảng chính thức và manifest nằm ở `<drive_root>/07_tables/<phạm vi>/official/` (bố cục Drive: `docs/operations/m1_production.md`);
+bảng làm việc ở `working/` chưa chứng nhận bàn giao. Notebook ghim runtime `f08804f`; bộ official cuối của nhóm
+chạy ở `1fb4f6f`/`f08804f` theo `config/m1_final_runtimes.json`; xem [bảng chính sách](docs/operations/m1_production.md#runtime-chốt-m1).
 
 Quy trình Colab nằm trong [sổ tay M1](notebooks/m1_pipeline_thu_thap_va_kiem_toan.ipynb). Mỗi thành viên dùng danh sách ID xác định theo MSSV và thực hiện theo thứ tự: thu thập arXiv, thu thập Semantic Scholar, kiểm định bằng chứng rồi tạo bảng làm việc. Hai pha thu thập lưu điểm khôi phục riêng; kiểm định lưu báo cáo tiến độ; chuẩn hóa tạo lại bảng từ bằng chứng đã lưu.
 
@@ -88,7 +88,7 @@ Kết thúc thu thập S2 và khớp `referenceCount` là hai kết quả riêng
 
 ### Bảng `papers` và `references`
 
-Hai bảng được chiếu theo hợp đồng `m1-tables-v3` (`src/m1_tables.py`): ngày dạng `YYYY-MM-DD` (UTC), văn bản đã gộp khoảng trắng, khóa `NOT NULL`, `venue` lấy từ `journal-ref` Kaggle rồi tới Semantic Scholar (giải mã HTML và bỏ tên máy chủ preprint). Kiểm định và chuẩn hóa hợp nhất metadata S2 trong bộ nhớ, không sửa corpus.
+Hai bảng được chiếu theo hợp đồng `m1-tables-v3` (`src/m1/tables/projection.py`): ngày dạng `YYYY-MM-DD` (UTC), văn bản đã gộp khoảng trắng, khóa `NOT NULL`, `venue` lấy từ `journal-ref` Kaggle rồi tới Semantic Scholar (giải mã HTML và bỏ tên máy chủ preprint). Kiểm định và chuẩn hóa hợp nhất metadata S2 trong bộ nhớ, không sửa corpus.
 
 1. `run_m1_validation_member()` ghi báo cáo `m1-validation-v2` gồm trạng thái từng bài, `ready_for_m3`, `source_exceptions` và `evidence_fingerprint`.
 2. `run_m1_normalization_member()` tạo bảng làm việc, `coverage.csv` và `normalization_report.json`. Lô S2 chưa hoàn tất được liệt kê, không bị bỏ qua.
@@ -129,9 +129,9 @@ src/         API công khai, các pha M1 và mô-đun xử lý nền
 tests/       Kiểm thử ngoại tuyến
 ```
 
-Notebook nhập các API từ `src.m1_workflow`. Module này xuất lại các điểm vào của `src.m1_phases`; phần xử lý nằm trong `src/m1_phase_modules/`. Hàm tuần tự `run_m1_member()` dùng cùng chiến lược S2 và chính sách tiếp tục 429 như notebook.
+Notebook nhập các API từ `src.m1_workflow`. Module này xuất lại các điểm vào của `src.m1_phases`; phần xử lý nằm trong `src/m1/phases/`. Hàm tuần tự `run_m1_member()` dùng cùng chiến lược S2 và chính sách tiếp tục 429 như notebook.
 
-Xem [hướng dẫn vận hành Colab](docs/guides/colab.md), [quy trình M1](docs/operations/m1_production.md) và [kiến trúc các pha M1](docs/architecture/repository-structure.md).
+Xem [hướng dẫn vận hành Colab](docs/guides/colab.md), [quy trình M1](docs/operations/m1_production.md), [kiến trúc các pha M1](docs/architecture/repository-structure.md) và [hướng dẫn M2 lấy BBL artifact từ Hugging Face](docs/guides/m2_bbl_from_hf.md).
 
 ## Đóng góp và giấy phép
 

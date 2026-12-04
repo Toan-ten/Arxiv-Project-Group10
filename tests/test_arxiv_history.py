@@ -1,15 +1,16 @@
 """Version dates and arXiv-first enrichment: fake HTTP, TEMP only."""
 import copy
 import json
-from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import unittest
 from unittest.mock import patch
 
 import test_pipeline as fx
-from test_s2_integration import S2IntegrationTests as _S2Fixtures
-from src import arxiv_history as history, batch
-from src.storage import StorageError
+from pipeline_fixture import PipelineFixture as _Fixtures
+from src.m1.arxiv import history
+from src.m1.runtime import batch
+from src.m1.s2 import integration as s2_integration
+from src.m1.storage.corpus import StorageError
 
 PAIR, DATE = fx.PAIR, fx.DATE
 DATES = [DATE, "2025-02-13T10:00:00Z", "2025-02-14T11:00:00Z"]
@@ -260,7 +261,7 @@ class HistoryTests(unittest.TestCase):
         self.seed(versions=3)
         before = self.snapshot()
         self.queue_history()
-        from src import storage
+        from src.m1.storage import corpus as storage
         with patch.object(storage.os, 'replace', side_effect=OSError('fixture write failure')):
             with self.assertRaises(OSError):
                 self.fetch()
@@ -278,21 +279,24 @@ class HistoryTests(unittest.TestCase):
 
 
 class EnrichmentTests(unittest.TestCase):
-    # Reuse fixtures without inheriting/re-running the old integration tests.
-    setUp = _S2Fixtures.setUp
-    sleep = _S2Fixtures.sleep
-    open_response = _S2Fixtures.open_response
-    store = _S2Fixtures.store
-    manifest = _S2Fixtures.manifest
-    paper_path = _S2Fixtures.paper_path
-    snapshot = _S2Fixtures.snapshot
-    seed = _S2Fixtures.seed
-    s2_open = _S2Fixtures.s2_open
-    close_remaining = _S2Fixtures.close_remaining
-    s2_success = _S2Fixtures.s2_success
-    saved_metadata = _S2Fixtures.saved_metadata
-    cache_metadata = _S2Fixtures.cache_metadata
-    config = _S2Fixtures.config
+    # Reuse fixtures without inheriting/re-running other test classes.
+    setUp = _Fixtures.setUp
+    sleep = _Fixtures.sleep
+    open_response = _Fixtures.open_response
+    store = _Fixtures.store
+    manifest = _Fixtures.manifest
+    paper_path = _Fixtures.paper_path
+    snapshot = _Fixtures.snapshot
+    seed = _Fixtures.seed
+    close_remaining = _Fixtures.close_remaining
+
+    def cache_metadata(self):
+        """Ghi sẵn metadata S2 vào checkpoint (trạng thái corpus cũ) mà không gọi mạng."""
+        from test_semantic_scholar import paper as s2_paper
+        store = self.store()
+        found = dict(arxiv_id=PAIR[1], status="found", http_status=200, attempts=1,
+                     paper=s2_paper(PAIR[1]), error=None)
+        store.save_metadata(*PAIR, s2_integration.metadata_snapshot(store.read_metadata(*PAIR), found))
 
     def test_history_completes_metadata_without_requerying_or_retimestamping_s2(self):
         self.seed(versions=3, completed=True)
@@ -304,55 +308,8 @@ class EnrichmentTests(unittest.TestCase):
         self.assertEqual(metadata['status'], 'complete')
         self.assertEqual(metadata['missing_fields'], [])
         self.assertEqual(metadata['provenance']['semantic_scholar'], before)
-        self.assertEqual(self.s2_requests, [])
         self.assertEqual(self.manifest()['status'], 'partial')
         self.assertEqual(self.manifest()['versions']['v2']['status'], 'pending')
-
-    def test_arxiv_first_all_versions_then_new_s2_batch_sends_no_arxiv_requests(self):
-        self.outcomes = [fx.xml_response(PAIR[1], 3)] + [fx.Response(fx.TEX) for _ in range(3)]
-        options = dict(max_ids=1, log_root=self.root.parent / 'logs', versions=None,
-                       timeout=15, max_attempts=1, revision_history=False)
-        first = batch.run_batch([PAIR], self.root, batch_id='arxiv-first', s2_config=None, **options)
-        self.assertEqual(len(self.requests), 4)
-        self.assertEqual(first['status'], 'finished')
-        self.assertEqual(self.manifest()['references_status'], 'not_attempted')
-        source = {p.as_posix(): p.read_bytes() for p in self.paper_path().rglob('*.tex')}
-        old_logs = {p.as_posix(): p.read_bytes() for p in (self.root.parent / 'logs/arxiv-first').rglob('*.json')}
-        self.s2_success()
-        second = batch.run_batch([PAIR], self.root, batch_id='s2-enrichment', s2_config=self.config(), **options)
-        self.assertEqual(len(self.requests), 4)
-        self.assertEqual(len(self.s2_requests), 2)
-        result = second['papers'][0]['result']
-        self.assertEqual(result['discovery']['action'], 'cached')
-        self.assertEqual(set(result['skipped']), {'v1', 'v2', 'v3'})
-        self.assertEqual(self.manifest()['status'], 'partial')  # version dates remain unknown
-        self.assertEqual(source, {p.as_posix(): p.read_bytes() for p in self.paper_path().rglob('*.tex')})
-        self.assertTrue(all(Path(p).read_bytes() == body for p, body in old_logs.items()))
-        third = batch.run_batch([PAIR], self.root, batch_id='s2-enrichment', s2_config=self.config(), resume=True, **options)
-        self.assertEqual((len(self.requests), len(self.s2_requests)), (4, 2))
-        self.assertEqual(third['papers'][0]['result']['s2_references']['action'], 'cached')
-
-
-    def test_arxiv_first_then_s2_429_preserves_sources_and_stops_before_next_paper(self):
-        pairs = [PAIR, fx.OTHER]
-        self.outcomes = [r for pair in pairs for r in
-                         (fx.xml_response(pair[1], 1), fx.Response(fx.TEX))]
-        options = dict(max_ids=2, log_root=self.root.parent / 'logs', versions=None,
-                       timeout=15, max_attempts=1, revision_history=False)
-        batch.run_batch(pairs, self.root, batch_id='source-phase', s2_config=None, **options)
-        source = {p.as_posix(): p.read_bytes() for p in self.root.rglob('*.tex')}
-        from test_semantic_scholar import http_error
-        self.s2_outcomes = [http_error(429)]
-        result = batch.run_batch(pairs, self.root, batch_id='s2-phase', s2_config=self.config(), **options)
-        self.assertEqual(result['status'], 'stopped')
-        self.assertEqual((len(self.requests), len(self.s2_requests)), (4, 1))
-        self.assertEqual(result['papers'][1]['state'], 'pending')
-        self.assertEqual(source, {p.as_posix(): p.read_bytes() for p in self.root.rglob('*.tex')})
-        for pair in pairs:
-            self.assertTrue(self.store().should_skip_version(*pair, 'v1'))
-        self.assertEqual(self.store().read_metadata(*fx.OTHER)['provenance']['semantic_scholar'], None)
-        self.assertEqual(self.store().read_references(*PAIR)['status'], 'not_attempted')
-
 
     def test_complete_v1_reused_without_forcing_history_refresh(self):
         self.seed(versions=1, completed=True)
@@ -362,30 +319,27 @@ class EnrichmentTests(unittest.TestCase):
         result = history.enrich_version_history(self.store(), *PAIR, timeout=15)
         self.assertEqual(result['action'], 'cached')
         self.assertEqual(self.snapshot(), before)
-        self.assertEqual((len(self.requests), len(self.s2_requests)), (0, 0))
+        self.assertEqual(len(self.requests), 0)
 
-    def test_history_finishes_only_after_all_versions_metadata_and_references(self):
+    def test_history_completes_dates_and_resume_sends_no_requests(self):
         self.outcomes = [fx.xml_response(PAIR[1], 3)] + [fx.Response(fx.TEX) for _ in range(3)]
-        self.s2_success()
         options = dict(max_ids=1, log_root=self.root.parent / 'logs', versions=None,
-                       timeout=15, max_attempts=1, s2_config=self.config(), revision_history=False)
-        batch.run_batch([PAIR], self.root, batch_id='all-stages', **options)
-        self.assertEqual(self.manifest()['status'], 'partial')
+                       timeout=15, max_attempts=1, revision_history=False)
+        batch.run_batch([PAIR], self.root, batch_id='arxiv-stages', **options)
+        self.assertEqual(self.manifest()['references_status'], 'not_attempted')
         self.outcomes = [fx.Response(entry(f'v{i}'), 'application/atom+xml') for i in range(1, 4)]
         history.enrich_version_history(self.store(), *PAIR, timeout=15)
-        self.assertEqual(self.manifest()['status'], 'complete')
-        self.assertEqual(self.store().read_metadata(*PAIR)['status'], 'complete')
         self.assertEqual(len(history.paper_row(self.store(), *PAIR)['revised_dates']), 2)
-        count = len(self.requests), len(self.s2_requests)
-        resumed = batch.run_batch([PAIR], self.root, batch_id='all-stages', resume=True, **options)
-        self.assertEqual((len(self.requests), len(self.s2_requests)), count)
-        self.assertEqual(resumed['papers'][0]['result']['s2_metadata']['action'], 'cached')
-        self.assertEqual(resumed['papers'][0]['result']['s2_references']['action'], 'cached')
-        self.assertEqual(set(resumed['papers'][0]['result']['skipped']), {'v1', 'v2', 'v3'})
+        count = len(self.requests)
+        resumed = batch.run_batch([PAIR], self.root, batch_id='arxiv-stages', resume=True, **options)
+        self.assertEqual(len(self.requests), count)
+        result = resumed['papers'][0]['result']
+        self.assertEqual(set(result['skipped']), {'v1', 'v2', 'v3'})
+        self.assertNotIn('s2_metadata', result)
 
 
 # unittest discovers imported TestCase classes too; fixtures are not new tests.
-del _S2Fixtures
+del _Fixtures
 
 
 if __name__ == '__main__':

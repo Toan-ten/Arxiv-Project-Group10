@@ -5,8 +5,9 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
+from src.m1.config import M1Config
 from src import m1_phases, m1_workflow
-from src.fast_production import member_cohort_range
+from src.m1.runtime.cohort import member_cohort_range
 from src.id_ranges import load_config
 
 
@@ -66,8 +67,17 @@ class TestSequentialCompatibilityWorkflow(unittest.TestCase):
         return m1_workflow.run_m1_member(
             "24120260", drive_root="/tmp/drive", local_root="/tmp/local",
             kaggle_token="unused", semantic_scholar_api_key="s2-key",
-            cohort_limit=1, budget_seconds=90,
+            cohort_limit=1, config=M1Config.from_options(budget_seconds=90, auto_resume_429=False),
         )
+
+    def test_default_config_enables_batch_m1_and_auto_resume(self):
+        m1_workflow.run_m1_member(
+            "24120260", drive_root="/tmp/drive", local_root="/tmp/local",
+            kaggle_token="unused", semantic_scholar_api_key="s2-key", cohort_limit=1,
+        )
+        for name, _args, kwargs in self.calls[:2]:
+            self.assertTrue(kwargs["config"].auto_resume_429.enabled, name)
+            self.assertEqual(kwargs["config"].s2.reference_strategy, "batch_m1")
 
     def test_runs_arxiv_then_s2_then_audit_with_shared_scope(self):
         result = self.run_compat()
@@ -77,12 +87,13 @@ class TestSequentialCompatibilityWorkflow(unittest.TestCase):
             self.assertEqual(kwargs["drive_root"], "/tmp/drive")
             self.assertEqual(kwargs["local_root"], "/tmp/local")
             self.assertEqual(kwargs["cohort_limit"], 1)
-            if name in {"arxiv", "s2"}:
-                self.assertGreater(kwargs["budget_seconds"], 0)
+            if name in {"arxiv", "s2", "validation"}:
+                # Ngân sách còn lại truyền qua cấu hình; các mục khác giữ nguyên.
+                self.assertGreater(kwargs["config"].session_budget_seconds, 0)
+                self.assertLessEqual(kwargs["config"].session_budget_seconds, 90)
+                self.assertFalse(kwargs["config"].auto_resume_429.enabled)
         self.assertEqual(self.calls[1][2]["semantic_scholar_api_key"], "s2-key")
-        self.assertEqual(self.calls[1][2]["reference_strategy"], "batch_m1")
-        self.assertTrue(self.calls[0][2]["auto_resume_429"])
-        self.assertTrue(self.calls[1][2]["auto_resume_429"])
+        self.assertEqual(self.calls[1][2]["config"].s2.reference_strategy, "batch_m1")
         self.assertEqual(self.calls[0][2]["kaggle_token"], "unused")
         self.assertEqual(result["selection_fingerprint"], "same-selection")
         self.assertEqual(result["handoff_status"], "validated")

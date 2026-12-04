@@ -1,0 +1,50 @@
+{
+  "source_head": "27e79b6ab9bceb72e6972707a590af6eeabd2335",
+  "source_runtime": "462c691fa9e593b7a57f3c5a338e6c999e2f0079",
+  "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]",
+  "pyarrow": "26.0.1",
+  "files": 1868,
+  "atomic_json_writes": 3313,
+  "http_calls": 415,
+  "generation": "PYTHONHASHSEED=0 PYTHONPATH=\"$PWD/tests/offline_runtime:$PWD\" .venv/bin/python tests/m1_golden_fixture.py /tmp/m1-s0-snapshot.json",
+  "sha256_raw_snapshot": "d0082b0614c39ccdb5060e171092653205ea84b009ee1041ab867ebb9191f783",
+  "source_src_tree": "21b32683d1c8124b39e8a387d0b4ce6191cca9ce",
+  "fixture_environment": "Đồng hồ/UUID/PID/tên tạm/tar metadata/resource readers/Git/platform/cpu/cwd được cố định; runtime thật ghi ở các trường trên.",
+  "updates": [
+    {
+      "previous_sha256_raw_snapshot": "95c4c4362facc7aad8de5a7c0340846ae22c19d5d15e53ed57dcf9c06ee302ca",
+      "parent_head": "7d78eedb7623daa32b0797a507322d8fb207a563",
+      "reason": "withdrawal-evidence-v2: trang phiên bản đọc qua export.arxiv.org thay arxiv.org; log HTTP ghi endpoint /abs; bằng chứng ghi evidence_policy. Diff đã soát: chỉ URL, endpoint/query_identifier của 1 request /abs, evidence_policy và checksum/kích thước tar kéo theo."
+    },
+    {
+      "previous_sha256_raw_snapshot": "cf758758af7ad42f0a315d5f77c6f904fc12aec7431d327c957046dd7d9eeac9",
+      "parent_head": "895c52c7869d42c97d3a0e25c5e4c53cdbe5a7f9",
+      "reason": "drive-layout-v1: bố cục Drive đánh số (00_inputs…07_tables, .locks, README.md tự sinh), tên phiên/batch/phạm vi đọc được. Diff đã soát: corpus tex/bib/metadata/references, bảng working/official (rows/schema/bytes) và archive BBL giữ nguyên; chỉ đổi đường dẫn, run_id trong manifest corpus (tên batch) kéo theo checksum archive corpus, và thêm README.md."
+    },
+    {
+      "previous_sha256_raw_snapshot": "1e7109cfe509d11230c164555de94c61f62af91bcfecd4aaaa2b7162e09a9a27",
+      "parent_head": "b2fd8845c59339b504d499fd1f6d0ebc17948b8e",
+      "reason": "run-provenance-v1: session.json (schema 2) và observation ghi runtime_commit, runtime_dirty, environment (provider/is_colab/accelerator từ biến Colab tường minh, python, platform, cpu, RAM). Diff đã soát: chỉ 16 tệp trong 03_sessions và environment_fingerprint của benchmark; dữ liệu khác giữ nguyên."
+    },
+    {
+      "previous_sha256_raw_snapshot": "525ed26206d18bec858c8057291b321d4cbb956e63670d56dd8fb4b8c7f689d6",
+      "parent_head": "6773ad6ee51ba62c50a22fd2e7fa77678ca5193a",
+      "reason": "M1Config: phiên ghi configuration; fixture arXiv dùng cấu hình production (auto_resume bật như notebook); thứ tự khóa root_samples tất định"
+    },
+    {
+      "previous_sha256_raw_snapshot": "4d9aabf104aeb3d474e9976fa31bb8e7b8f0d7d88cefdb34c68db1de214cd1d9",
+      "parent_head": "0f6fcdcbf1d81f56aa10700cae3577531438c717",
+      "reason": "Loại bỏ 3: pha arXiv không còn đường S2; tên batch bỏ _s2-off, nội dung nguồn/bảng không đổi"
+    },
+    {
+      "previous_sha256_raw_snapshot": "226eb44b8a014f48473de16497484f766c2423c9a6c820ff82d8d138223ea456",
+      "parent_head": "b88e879df9d6250dcbab75dadb574a6b3a180af7",
+      "reason": "Sửa data_signature của _member_benchmark_summary: lấy evidence_fingerprint.sha256 khi validation đối chiếu đủ ID và đủ SHA cohort (bỏ fingerprint_complete_corpus vốn luôn trả None vì pha S2 không ghi ngược corpus), đổi stage yêu cầu audit -> validation. Diff đã soát: chỉ đổi results[3].benchmark.data_signature và missing_stages."
+    },
+    {
+      "previous_sha256_raw_snapshot": "788d0e673be7c60990f7108b9b84a79af7275ea36398959906933c63413f08ec",
+      "parent_head": "a12b4c37d83dd23a554d7a7a1365f10b84335763",
+      "reason": "fix(pipeline): mot source version bi chan nhung da la ngoai le vinh vien duoc chinh sach chap nhan (unsafe_archive, Q&A 23.2) khong con chan viec lay version_history: paper_pipeline._run_history() chi con cho khi blocked chua co trong is_accepted_permanent_source_failure(). Diff da soat: chi 2 paper co cohort 151 doi revision_action blocked -> cached (0 HTTP call moi, cache co san qua discovery), keo theo discovery_timings cua benchmark tu incomplete sang complete vi khong con paper thieu do lieu revision_seconds."
+    }
+  ]
+}

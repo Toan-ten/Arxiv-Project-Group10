@@ -10,10 +10,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from src import local_config, semantic_scholar as s2
+from src import local_config
+from src.m1.s2 import client as s2
 import test_semantic_scholar as metadata_fx
 from test_semantic_scholar_references import page
-import test_s2_integration as integration
+from pipeline_fixture import OTHER, THIRD, PipelineFixture
+from src.m1.runtime import benchmark
+from src.m1.runtime import measured_run as benchmark_runner
 
 
 KEY = "SEMANTIC_SCHOLAR_API_KEY"
@@ -284,50 +287,19 @@ class LocalEnvClientTests(unittest.TestCase):
         self.assertNotIn(SECRET, json.dumps(result))
 
 
-class LocalEnvEntrypointTests(unittest.TestCase):
-    sleep = integration.S2IntegrationTests.sleep
-    open_response = integration.S2IntegrationTests.open_response
-    store = integration.S2IntegrationTests.store
-    manifest = integration.S2IntegrationTests.manifest
-    paper_path = integration.S2IntegrationTests.paper_path
-    snapshot = integration.S2IntegrationTests.snapshot
-    seed = integration.S2IntegrationTests.seed
-    s2_open = integration.S2IntegrationTests.s2_open
-    close_remaining = integration.S2IntegrationTests.close_remaining
-    arxiv_success = integration.S2IntegrationTests.arxiv_success
-    s2_success = integration.S2IntegrationTests.s2_success
-    config = integration.S2IntegrationTests.config
-    run_on = integration.S2IntegrationTests.run_on
+class LocalEnvEntrypointTests(PipelineFixture):
+    """Pha arXiv không dùng khóa S2: không đọc .env, kể cả tệp sai cú pháp."""
 
     def setUp(self):
-        integration.S2IntegrationTests.setUp(self)
+        super().setUp()
         configure_file(self)
-        self.env_file.write_text(KEY + "=" + SECRET, encoding="utf-8")
+        self.env_file.write_text(SECRET + " invalid assignment", encoding="utf-8")
 
-    def test_pipeline_resume_uses_cache_with_dotenv_key(self):
+    def test_arxiv_pipeline_batch_and_benchmark_ignore_dotenv(self):
         self.arxiv_success()
-        self.s2_success()
         self.run_on()
-        before = self.snapshot()
-        counts = len(self.requests), len(self.s2_requests)
-        self.run_on()
-        self.assertEqual((len(self.requests), len(self.s2_requests)), counts)
-        self.assertEqual(self.snapshot(), before)
-        self.assertTrue(all(r.get_header("X-api-key") == SECRET for r in self.s2_requests))
-
-    def test_batch_uses_dotenv_without_persisting_secret(self):
-        self.arxiv_success()
-        self.s2_success()
-        settings = integration.S2IntegrationTests.settings(self)
-        integration.batch.run_batch([integration.PAIR], self.root, **settings)
-        self.assertTrue(all(r.get_header("X-api-key") == SECRET for r in self.s2_requests))
-        self.assertEqual(len(self.s2_requests), 2)
-        for path in Path(self.temp.name).rglob("*.json"):
-            self.assertNotIn(SECRET, path.read_text(encoding="utf-8"))
-
-    def test_benchmark_uses_dotenv_with_existing_foundation_and_safe_report(self):
-        self.arxiv_success()
-        self.s2_success()
+        self.arxiv_success(pairs=(OTHER,))
+        self.run_batch(pairs=[OTHER])
 
         def foundation(callback, **options):
             callback()
@@ -335,22 +307,16 @@ class LocalEnvEntrypointTests(unittest.TestCase):
             Path(options["report_path"]).write_text(json.dumps(metrics), encoding="utf-8")
             return metrics
 
-        with patch.object(integration.benchmark, "benchmark_pipeline", side_effect=foundation):
-            report = integration.benchmark_runner.run_benchmark(
-                [integration.PAIR], self.root, report_root=Path(self.temp.name) / "reports",
-                **integration.S2IntegrationTests.settings(self))
+        self.arxiv_success(pairs=(THIRD,))
+        with patch.object(benchmark, "benchmark_pipeline", side_effect=foundation):
+            report = benchmark_runner.run_benchmark(
+                [THIRD], self.root, report_root=Path(self.temp.name) / "reports",
+                **self.settings(batch_id="arxiv-benchmark"))
         self.assertEqual(report["batch_status"], "finished")
-        self.assertTrue(all(r.get_header("X-api-key") == SECRET for r in self.s2_requests))
-        self.assertEqual(len(self.s2_requests), 2)
-        self.assertNotIn(SECRET, json.dumps(report))
+        self.assertTrue(all("semanticscholar" not in str(r) for r in self.requests))
         for path in Path(self.temp.name).rglob("*.json"):
             self.assertNotIn(SECRET, path.read_text(encoding="utf-8"))
 
-    def test_s2_off_does_not_read_even_malformed_dotenv(self):
-        self.env_file.write_text(SECRET + " invalid assignment", encoding="utf-8")
-        self.arxiv_success()
-        self.run_on(s2_config=None)
-        self.assertEqual(self.s2_requests, [])
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,8 @@ Mỗi thư mục là đầu ra ``official/`` của ``run_m1_official_export_memb
 
 Kiểm:
 1. Đủ bốn MSSV được giao, mỗi manifest ``status == official``.
-2. Cùng ``tables_contract`` và cùng ``code_commit`` ở cả bốn thành viên.
+2. Cùng ``tables_contract``; ``code_commit`` của mỗi thành viên đúng runtime chốt khai báo
+   cho chính MSSV đó trong ``config/m1_final_runtimes.json`` (các thành viên có thể khác nhau).
 3. Từng shard khớp số dòng, byte, SHA-256; schema giống hệt nhau giữa mọi shard
    và mọi thành viên; khóa ``NOT NULL``.
 4. ``arxiv_id`` thuộc đúng dải của thành viên, không trùng trong/giữa thành viên;
@@ -31,8 +32,8 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from src.id_ranges import iter_assigned_ids  # noqa: E402
-from src.m1_tables import (TABLES_CONTRACT, file_sha256, schema_for,  # noqa: E402
-                           validate_tables)
+from scripts.m1_final_runtimes import FinalRuntimes, load_final_runtimes  # noqa: E402
+from src.m1.tables.projection import TABLES_CONTRACT, file_sha256, schema_for, validate_tables
 
 EXPECTED_MEMBERS = ("24120010", "24120035", "24120232", "24120260")
 TABLES = ("papers", "references")
@@ -79,7 +80,9 @@ def _read_member(mssv: str, root: Path) -> tuple[dict, dict, list[str]]:
     return manifest, rows, problems
 
 
-def verify(member_roots: dict[str, Path]) -> dict:
+def verify(member_roots: dict[str, Path], runtimes: FinalRuntimes | None = None) -> dict:
+    """Kiểm bốn bộ official; runtime mỗi thành viên lấy từ config runtime chốt."""
+    runtimes = runtimes or load_final_runtimes()
     problems: list[str] = []
     members: dict[str, dict] = {}
     missing = [m for m in EXPECTED_MEMBERS if m not in member_roots]
@@ -113,10 +116,13 @@ def verify(member_roots: dict[str, Path]) -> dict:
             "source_exceptions": len(manifest.get("source_exceptions") or {}),
             "papers_with_venue": sum(row["venue"] is not None for row in rows["papers"]),
         }
-    for field in ("code_commit", "tables_contract"):
-        values = {info[field] for info in members.values()}
-        if len(values) > 1:
-            problems.append(f"members disagree on {field}: {sorted(map(str, values))}")
+    for mssv, info in members.items():
+        expected = runtimes.member_runtimes.get(mssv)
+        if info["code_commit"] != expected:
+            problems.append(f"{mssv}: code_commit {info['code_commit']} differs from final runtime {expected}")
+    values = {info["tables_contract"] for info in members.values()}
+    if len(values) > 1:
+        problems.append(f"members disagree on tables_contract: {sorted(map(str, values))}")
     if any(info["tables_contract"] != TABLES_CONTRACT for info in members.values()):
         problems.append(f"tables_contract differs from {TABLES_CONTRACT}")
     return {"status": "PASS" if not problems and len(members) == len(EXPECTED_MEMBERS) else "FAIL",

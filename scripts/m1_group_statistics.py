@@ -15,9 +15,9 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.id_ranges import iter_assigned_ids
-from src.m1_tables import TABLES_CONTRACT, validate_tables
+from scripts.m1_final_runtimes import FinalRuntimes, load_final_runtimes
+from src.m1.tables.projection import TABLES_CONTRACT, validate_tables
 
-RUNTIME_COMMIT = "54e13ad6ef806546e8c720341c5d502f3f306f35"
 TABLES = ("papers", "references")
 
 
@@ -99,8 +99,10 @@ def _read_tables(official: Path, manifest: dict) -> tuple[dict, str]:
 
 
 def _load_member(root: Path, mssv: str, assigned: set[str],
-                 working: Path | None = None, runtime: str = RUNTIME_COMMIT) -> dict:
-    candidates = (list(working.glob("exports/*/working/normalization_report.json"))
+                 working: Path | None = None, runtime: str | None = None) -> dict:
+    if runtime is None:
+        runtime = load_final_runtimes().member_runtime(mssv)
+    candidates = (list(working.glob("07_tables/*/working/normalization_report.json"))
                   if working else list((root / mssv / "official").glob("**/official/manifest.json")))
     direct = root / mssv / "official" / "manifest.json"
     if not working and direct.is_file():
@@ -125,7 +127,7 @@ def _load_member(root: Path, mssv: str, assigned: set[str],
         if not fingerprint:
             raise ValueError("Official thiếu evidence_fingerprint hợp lệ")
         reports = []
-        for report_path in ((working or root / mssv) / "reports").glob(f"m1_validation_{mssv}_*.json"):
+        for report_path in ((working or root / mssv) / "06_validation").glob("*/validation_report.json"):
             try:
                 if _fingerprint(_json(report_path).get("evidence_fingerprint")) == fingerprint:
                     reports.append(report_path)
@@ -193,7 +195,9 @@ def _load_member(root: Path, mssv: str, assigned: set[str],
                 for version in paper.get("versions", {}).values():
                     for field in ("archive_bytes", "kept_bytes", "extracted_bytes", "removed_files"):
                         version[field] = None
-        return {"status": "PROVISIONAL" if working else "VALID",
+        s2_counts, s2_provenance = _s2_item_counts(working or root / mssv, mssv, assigned)
+        provenance.update(s2_provenance)
+        return {"status": "PROVISIONAL" if working else "VALID", "s2_item_counts": s2_counts,
                 "issues": report.get("issues", []) if working else [], "provenance": provenance,
                 "checksum_status": checksum_status, "report": report,
                 "tables": tables, "integrity": integrity, "coverage": coverage}
@@ -209,7 +213,37 @@ def _metric(numerator: int | None, denominator: int, unit: str, base: str) -> di
             "unit": unit, "base": base}
 
 
-def _raw_count(report: dict, aid: str, row: dict) -> int | None:
+def _s2_item_counts(member_root: Path, mssv: str, assigned: set[str]) -> tuple[dict[str, int], dict]:
+    """Số item S2 thực (``retrieved_count``) từ checkpoint pha S2 của chính thành viên.
+
+    Validation ``m1-validation-v2`` không chép số item; checkpoint S2 ghi nó trong
+    ``reference_quality.papers``. Chỉ nhận bài có ``collection_complete`` true. Mỗi cohort
+    đúng một checkpoint ``complete`` của đúng MSSV, ID thuộc dải được giao, không trùng.
+    """
+    paths = sorted(member_root.glob("**/05_checkpoints/*/s2/cohort_*/checkpoint.json"))
+    counts: dict[str, int] = {}
+    digest = hashlib.sha256()
+    cohorts: set[int] = set()
+    for path in paths:
+        checkpoint = _json(path)
+        cohort = checkpoint.get("cohort")
+        if (checkpoint.get("stage") != "s2" or checkpoint.get("mssv") != mssv
+                or checkpoint.get("status") != "complete" or not _integer(cohort) or cohort in cohorts):
+            raise ValueError(f"Checkpoint S2 sai giai đoạn, MSSV, trạng thái hoặc trùng cohort: {path}")
+        cohorts.add(cohort)
+        digest.update(f"{path.relative_to(member_root).as_posix()}\0{_sha(path)}\n".encode())
+        papers = (checkpoint.get("reference_quality") or {}).get("papers") or {}
+        for aid, quality in papers.items():
+            if aid not in assigned or aid in counts:
+                raise ValueError(f"Checkpoint S2 có ID ngoài dải hoặc trùng: {aid}")
+            if quality.get("collection_complete") is True and _integer(quality.get("retrieved_count")):
+                counts[aid] = quality["retrieved_count"]
+    return counts, {"s2_checkpoints": len(paths), "s2_checkpoints_sha256": digest.hexdigest()}
+
+
+def _raw_count(report: dict, aid: str, row: dict, s2_counts: dict[str, int] | None = None) -> int | None:
+    if s2_counts and aid in s2_counts:
+        return s2_counts[aid]
     for key in ("reference_item_count", "references_item_count"):
         if _integer(row.get(key)):
             return row[key]
@@ -241,7 +275,7 @@ def _collect(data: dict) -> tuple[Counter, dict[str, Counter]]:
             counts["references_complete"] += row.get("references_status") == "complete"
             counts["references_not_found"] += row.get("references_status") == "not_found"
             if row.get("references_status") == "complete":
-                raw = _raw_count(report, aid, row)
+                raw = _raw_count(report, aid, row, data.get("s2_item_counts"))
                 if raw is not None:
                     counts["raw_count_papers"] += 1
                     counts["raw_items"] += raw
@@ -328,7 +362,7 @@ def _metrics(c: Counter, assigned: int) -> dict:
             "bài tồn tại có references complete; số item thực, không dùng referenceCount"),
         "s2_item_count_coverage": (
             c["raw_count_papers"], c["references_complete"], "percent",
-            "bài có references complete và report ghi số item thực"),
+            "bài có references complete và checkpoint S2 (hoặc report) ghi số item thực"),
         "average_reference_rows": (
             c["reference_rows"], c["papers"], "row/paper",
             "mọi bài trong papers, gồm bài có 0 dòng references"),
@@ -383,12 +417,20 @@ def _drop_ids(data: dict, drop: set[str]) -> None:
     report = dict(data["report"])
     report["papers"] = {aid: row for aid, row in report.get("papers", {}).items() if aid not in drop}
     data["report"] = report
+    if data.get("s2_item_counts") is not None:
+        data["s2_item_counts"] = {aid: n for aid, n in data["s2_item_counts"].items() if aid not in drop}
 
 
 def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | None = None,
-                     excluded: dict[str, dict[str, str]] | None = None
-                     ) -> tuple[dict, list[dict]]:
-    """Đối chiếu từng thành viên rồi tính lại chỉ số nhóm từ số đếm hợp lệ."""
+                     runtimes: FinalRuntimes | None = None,
+                     excluded: dict[str, dict[str, str]] | None = None) -> tuple[dict, list[dict]]:
+    """Đối chiếu từng thành viên rồi tính lại chỉ số nhóm từ số đếm hợp lệ.
+
+    Official của mỗi thành viên phải đúng runtime khai báo trong
+    ``config/m1_final_runtimes.json``; working dùng runtime truyền tường minh.
+    ``excluded`` loại các ID có lý do khai báo khỏi mẫu số của thành viên.
+    """
+    runtimes = runtimes or load_final_runtimes()
     assigned = defaultdict(set)
     for mssv, aid in iter_assigned_ids():
         assigned[mssv].add(aid)
@@ -400,10 +442,10 @@ def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | 
     if set(working_members) - set(assigned):
         raise ValueError("Thành viên working ngoài phân công")
     for mssv, ids in sorted(assigned.items()):
-        working, runtime = working_members.get(mssv, (None, RUNTIME_COMMIT))
+        working, runtime = working_members.get(mssv, (None, runtimes.member_runtime(mssv)))
         data = _load_member(root, mssv, ids, working, runtime)
         info = {k: v for k, v in data.items()
-                if k not in {"report", "tables", "integrity", "coverage"}}
+                if k not in {"report", "tables", "integrity", "coverage", "s2_item_counts"}}
         info["assigned_positions"] = len(ids)
         drop = excluded.get(mssv, {})
         if set(drop) - ids:
@@ -450,7 +492,7 @@ def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | 
         "provisional_members": provisional, "missing_members": missing, "invalid_members": invalid,
         "unavailable_members": sorted(missing + invalid),
         "provenance": {"generated_at": datetime.now(timezone.utc).isoformat(),
-                       "root": str(root.resolve()), "runtime_commit": RUNTIME_COMMIT,
+                       "root": str(root.resolve()), "runtimes": runtimes.provenance(),
                        "statistics_script_sha256": _sha(Path(__file__)),
                        "python_version": sys.version.split()[0],
                        "assignment_source": "config/group10_id_ranges.json",
@@ -497,7 +539,7 @@ def build_statistics(root: Path, working_members: dict[str, tuple[Path, str]] | 
         long_rows.extend(_distribution_rows("GROUP_PROVISIONAL", temporary_distributions))
         summary["notes"].append(
             "group chỉ gồm thành viên official runtime chốt; group_provisional cộng đủ 4 khi có dữ liệu. "
-            "Khôi dùng working runtime cũ, giữ issues S2; kích thước thiếu archive manifest là null. "
+            "Thành viên working dùng runtime truyền tường minh, giữ issues; kích thước thiếu archive manifest là null. "
             "INCOMPLETE chỉ việc chưa chốt official; is_placeholder chỉ việc thiếu dữ liệu thành viên.")
     return summary, long_rows
 
@@ -569,7 +611,7 @@ def main(argv: list[str] | None = None) -> int:
         if not reason.strip() or aid in excluded.get(mssv, {}):
             parser.error("--exclude-id cần lý do và không trùng")
         excluded.setdefault(mssv, {})[aid] = reason
-    summary, distributions = build_statistics(args.root, working_members, excluded)
+    summary, distributions = build_statistics(args.root, working_members, excluded=excluded)
     write_outputs(summary, distributions, args.out_dir)
     print(json.dumps({"status": summary["status"], "missing_members": summary["missing_members"],
                       "invalid_members": summary["invalid_members"], "out_dir": str(args.out_dir)}))

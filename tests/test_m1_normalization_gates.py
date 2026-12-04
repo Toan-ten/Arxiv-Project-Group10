@@ -5,9 +5,9 @@ import copy
 
 import pytest
 
-from src.m1_phase_modules import audit_phase
-from src.m1_tables import validate_tables
-from src.storage import SOURCE_EXTRACTION_POLICY
+from src.m1.phases import audit as audit_phase
+from src.m1.tables.projection import validate_tables
+from src.m1.storage.corpus import SOURCE_EXTRACTION_POLICY
 from test_m1_tables import corpus_metadata, s2_result
 
 
@@ -143,7 +143,7 @@ class TestOfficialBlockers:
 
 class TestLoadEvidence:
     def test_incomplete_and_missing_s2_cohorts_are_reported_not_skipped(self, tmp_path, monkeypatch):
-        from src.m1_phase_modules import common
+        from src.m1.phases import common
         selection = common.build_member_selection("24120260", 2)
         first, second = selection["cohorts"]
         aid = selection["pairs"][0][1]

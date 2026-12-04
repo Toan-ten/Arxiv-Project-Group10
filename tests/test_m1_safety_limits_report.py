@@ -8,6 +8,14 @@ import pytest
 
 from scripts import m1_safety_limits_report as e5
 
+FAKE_RUNTIME = "1fb4f6f0b30461a1ce0a95bde2bec0205c1dc1cf"
+
+
+@pytest.fixture(autouse=True)
+def fake_member_runtimes(monkeypatch):
+    """Thành viên giả "1", "2" dùng runtime khai báo riêng, như config thật theo MSSV."""
+    monkeypatch.setitem(e5.FINAL_RUNTIMES, "member_runtimes", {"1": FAKE_RUNTIME, "2": FAKE_RUNTIME})
+
 
 def version(**updates):
     return {"versioned_id": "2501.00001v1", "status": "success",
@@ -18,7 +26,7 @@ def version(**updates):
 
 
 def validation(member="1", **updates):
-    return {"mssv": member, "code_commit": e5.RUNTIME, "status": "completed",
+    return {"mssv": member, "code_commit": FAKE_RUNTIME, "status": "completed",
             "scope": "member_full_assignment", "updated_at": "2026-12-02T00:00:00Z",
             "cohorts": {"1": {"integrity": {"papers": {"2501.00001": {
                 "arxiv_id": "2501.00001", "mssv": member,
@@ -35,7 +43,7 @@ def inputs(tmp_path, members=("1", "2")):
 
 
 def save(root, member="1", name="a", **updates):
-    path = root / member / "reports" / f"m1_validation_{name}.json"
+    path = root / member / "06_validation" / name / "validation_report.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(validation(member, **updates)))
     return path
@@ -159,3 +167,9 @@ def test_cli_incomplete_and_output_json(tmp_path, capsys):
     assert e5.main(["--root", str(root), "--out-prefix", str(tmp_path / "result")]) == 1
     assert "INCOMPLETE" in capsys.readouterr().out
     assert json.loads((tmp_path / "result.json").read_text())["group"]["versions"] == 0
+
+
+def test_repository_runtime_config_declares_every_member():
+    real = json.loads((e5.REPO / "config" / "m1_final_runtimes.json").read_text(encoding="utf-8"))
+    members = [m["mssv"] for m in json.loads((e5.REPO / "config" / "group10_id_ranges.json").read_text())["members"]]
+    assert sorted(real["member_runtimes"]) == sorted(members)

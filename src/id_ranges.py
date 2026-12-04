@@ -27,7 +27,7 @@ def _positive_integer(value: object, field: str) -> None:
 
 
 def format_arxiv_id(month: str, serial: int) -> str:
-    """Format an assigned five-digit ID, not an arbitrary reference ID."""
+    """Định dạng ID arXiv 5 chữ số được giao, không dùng cho `ref_arxiv_id` tùy ý."""
 
     if not isinstance(month, str) or not re.fullmatch(
         r"[0-9]{4}-(0[1-9]|1[0-2])", month
@@ -42,9 +42,9 @@ def format_arxiv_id(month: str, serial: int) -> str:
 
 
 def arxiv_id_to_folder_key(arxiv_id: str) -> str:
-    """Convert an assigned five-digit base ID to a storage folder key.
+    """Chuyển ID gốc 5 chữ số được giao thành khóa thư mục lưu trữ.
 
-    This helper is not a validator for historical or reference IDs.
+    Helper này không phải bộ kiểm định cho ID lịch sử hay ID tham khảo.
     """
 
     if not isinstance(arxiv_id, str):

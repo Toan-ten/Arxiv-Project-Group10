@@ -7,9 +7,8 @@ from unittest.mock import patch
 from urllib.error import URLError
 
 import test_pipeline as fixtures
-from src import batch, storage
-from src.id_ranges import load_config
-from src.pilots import build_smoke_set
+from src.m1.runtime import batch
+from src.m1.storage import corpus as storage
 
 
 PAIR, OTHER, THIRD = fixtures.PAIR, fixtures.OTHER, fixtures.THIRD
@@ -54,6 +53,21 @@ class BatchTests(unittest.TestCase):
             [json.loads(p.read_text(encoding="utf-8")) for p in directory.glob("*.json")],
             key=lambda value: value["attempt_number"],
         )
+
+    def test_resume_refuses_legacy_definition_with_s2(self):
+        """Pha arXiv không còn gọi S2: batch.json cũ có khóa S2 không được tiếp tục."""
+        self.successes(pairs=(PAIR,))
+        self.run_batch(pairs=[PAIR], max_ids=1)
+        for key in ("s2", "s2_config"):
+            with self.subTest(key=key):
+                path = Path(self.temp.name) / "logs" / "offline-batch" / "batch.json"
+                data = json.loads(path.read_text(encoding="utf-8"))
+                data["definition"].pop("s2", None)
+                data["definition"].pop("s2_config", None)
+                data["definition"][key] = {"timeout": 15.0, "max_attempts": 1, "min_interval": 1.0}
+                path.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaisesRegex(batch.BatchError, "definition changed"):
+                    self.run_batch(pairs=[PAIR], max_ids=1, resume=True)
 
     def test_three_papers_success_ownership_checksums_and_precise_stats(self):
         self.successes(versions=3)
@@ -107,18 +121,6 @@ class BatchTests(unittest.TestCase):
         definition = json.loads(next((Path(self.temp.name) / "logs").rglob("batch.json")).read_text())["definition"]
         self.assertEqual(definition["selection"], [list(PAIR)])
         self.assertEqual(len(definition["input_pairs"]), 3)
-
-    def test_pilot_adapter_preserves_order_and_delegates_validation(self):
-        entries = build_smoke_set(list(load_config().values()))
-        pairs = batch.pilot_pairs(entries)
-        self.assertEqual(pairs, [(e.mssv, e.arxiv_id) for e in entries])
-        self.successes(pairs[:2])
-        result = self.run_batch(pairs, max_ids=2)
-        self.assertEqual([(r["mssv"], r["arxiv_id"]) for r in result["papers"]], pairs[:2])
-        self.assertEqual(self.opener.open.call_count, 4)
-        for invalid in ([{}], "not entries"):
-            with self.assertRaises(batch.BatchError):
-                batch.pilot_pairs(invalid)
 
     def test_invalid_inputs_including_beyond_limit_fail_before_io(self):
         invalid = [
@@ -410,35 +412,6 @@ class BatchTests(unittest.TestCase):
                            max_ids=1, resume=True)
         self.opener.open.assert_not_called()
         self.assertEqual(self.logs(), before)
-
-    @patch("src.pipeline._run_s2")
-    def test_batch_resume_with_legacy_s2_config_key(self, mock_s2):
-        """BUG-002: batch.run_batch accepts legacy 's2_config' key on resume."""
-        s2_cfg = {"timeout": 15.0, "max_attempts": 1, "min_interval": 1.0, "reference_limit": 50}
-        self.successes((PAIR,))
-        self.run_batch(max_ids=1, s2_config=s2_cfg)
-
-        manifest_path = Path(self.temp.name) / "logs" / "offline-batch" / "batch.json"
-        data = json.loads(manifest_path.read_text(encoding="utf-8"))
-        norm_s2 = data["definition"].pop("s2")
-        data["definition"]["s2_config"] = norm_s2
-        manifest_path.write_text(json.dumps(data), encoding="utf-8")
-
-        self.successes((PAIR,))
-        result = self.run_batch(max_ids=1, resume=True, s2_config=s2_cfg)
-        self.assertEqual(result["status"], "finished")
-
-    @patch("src.pipeline._run_s2")
-    def test_batch_resume_with_changed_s2_config_fails(self, mock_s2):
-        """BUG-002: batch.run_batch rejects resume when s2_config differs."""
-        s2_cfg = {"timeout": 15.0, "max_attempts": 1, "min_interval": 1.0, "reference_limit": 50}
-        s2_changed = {"timeout": 25.0, "max_attempts": 1, "min_interval": 1.0, "reference_limit": 50}
-        self.successes((PAIR,))
-        self.run_batch(max_ids=1, s2_config=s2_cfg)
-
-        with self.assertRaisesRegex(batch.BatchError, "definition changed"):
-            self.run_batch(max_ids=1, resume=True, s2_config=s2_changed)
-
 
 if __name__ == "__main__":
     unittest.main()

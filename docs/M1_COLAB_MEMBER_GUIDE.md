@@ -15,7 +15,7 @@ Notebook ghim mã chạy bằng SHA `M1_RUNTIME_COMMIT`. Hướng dẫn phát h�
 1. Chạy ô thu thập arXiv. Ô này xác minh ID, lịch sử phiên bản và mã nguồn; checkpoint được ghi vào Drive.
 2. Chạy ô thu thập Semantic Scholar. Ô này lưu metadata và references cùng checkpoint, có thể tiếp tục từ trang đã lưu.
 3. Chạy ô kiểm định. Bước này kiểm tra gói nén và checkpoint, in tiến độ theo lô và lưu báo cáo sau mỗi lô hoàn tất. Bước kiểm định không nhập dữ liệu Semantic Scholar vào corpus.
-4. Chỉ khi kiểm định kết thúc với `status = "completed"`, notebook mới chạy chuẩn hóa và tạo bảng làm việc. Bảng được lưu dưới `exports/<selection_fingerprint>/working/`.
+4. Chỉ khi kiểm định kết thúc với `status = "completed"`, notebook mới chạy chuẩn hóa và tạo bảng làm việc. Bảng được lưu dưới `07_tables/<phạm vi>/working/`.
 
 Khi bảng làm việc được tạo, ô 4 đọc `papers.parquet` theo đường dẫn `WORKING_RESULT["output_dir"]`, in kích thước, tên cột và số giá trị thiếu, rồi hiển thị 20 dòng đầu. Phần xem mẫu chỉ đọc bảng; các tệp `papers.parquet`, `references.parquet` và `normalization_report.json` được giữ trong thư mục làm việc.
 
@@ -23,6 +23,6 @@ Nếu bước kiểm định bị dừng bởi ngân sách, notebook lưu các l
 
 ## 3. Theo dõi và tiếp tục
 
-Nhật ký kiểm định hiển thị lô hiện tại, khôi phục gói nén, số bài đã kiểm tra và trạng thái bàn giao. Báo cáo `m1_validation_<MSSV>_<fingerprint>.json` có danh sách lô đã hoàn tất, lô kế tiếp, trạng thái từng bài và lỗi cần xử lý.
+Nhật ký kiểm định hiển thị lô hiện tại, khôi phục gói nén, số bài đã kiểm tra và trạng thái bàn giao. Báo cáo `06_validation/<phạm vi>/validation_report.json` có danh sách lô đã hoàn tất, lô kế tiếp, trạng thái từng bài và lỗi cần xử lý.
 
 Giữ nguyên MSSV, `COHORT_LIMIT` và Drive root khi tiếp tục. Không xóa checkpoint và không chạy hai runtime ghi cùng phạm vi. Lượt thử 100 ID dùng để kiểm tra vận hành, không đại diện cho toàn bộ phạm vi thành viên hoặc nhóm.

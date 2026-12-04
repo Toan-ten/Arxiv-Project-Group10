@@ -5,7 +5,10 @@ import json
 import pytest
 
 from scripts import m1_group_statistics as stats
-from src.m1_tables import write_table, write_table_shards
+from scripts.m1_final_runtimes import load_final_runtimes
+from src.m1.tables.projection import write_table, write_table_shards
+
+RUNTIMES = load_final_runtimes()
 
 
 def dump(path, value):
@@ -28,7 +31,7 @@ def campaign(tmp_path, monkeypatch):
     paths = {}
     for index, (mssv, ids) in enumerate(assignments.items()):
         fingerprint = str(index + 1) * 64
-        official = root / mssv / "official" / mssv / "exports" / fingerprint / "official"
+        official = root / mssv / "official" / mssv / "07_tables" / fingerprint / "official"
         papers, references, integrity, statuses, coverage = [], [], {}, {}, []
         for pos, aid in enumerate(ids):
             pdf = index == 0 and pos == 1
@@ -58,7 +61,7 @@ def campaign(tmp_path, monkeypatch):
             coverage.append({"arxiv_id": aid, "venue_source": "s2_venue" if pos == 0 else ""})
         shards = {table: write_table_shards(rows, table, official / "data", rows_per_shard=2)
                   for table, rows in [("papers", papers), ("references", references)]}
-        manifest = {"status": "official", "mssv": mssv, "code_commit": stats.RUNTIME_COMMIT,
+        manifest = {"status": "official", "mssv": mssv, "code_commit": RUNTIMES.member_runtime(mssv),
                     "tables_contract": "m1-tables-v3", "evidence_fingerprint": fingerprint,
                     "selection_fingerprint": fingerprint, "created_at": "2026-12-01T00:00:00Z",
                     "rows": {"papers": len(papers), "references": len(references)}, "shards": shards}
@@ -66,11 +69,11 @@ def campaign(tmp_path, monkeypatch):
         dump(manifest_path, manifest)
         report = {"status": "completed", "mssv": mssv, "rules_version": "m1-validation-v2",
                   "scope": "member_full_assignment", "expected_id_count": len(ids),
-                  "code_commit": stats.RUNTIME_COMMIT, "selection_fingerprint": fingerprint,
+                  "code_commit": RUNTIMES.member_runtime(mssv), "selection_fingerprint": fingerprint,
                   "evidence_fingerprint": {"sha256": fingerprint}, "papers": statuses,
                   "cohorts": {str(index): {"integrity": {"papers": integrity}}}, "issues": [],
                   "updated_at": "2026-12-01T00:00:00Z"}
-        report_path = root / mssv / "reports" / f"m1_validation_{mssv}_test.json"
+        report_path = root / mssv / "06_validation" / "test" / "validation_report.json"
         dump(report_path, report)
         with (official / "coverage.csv").open("w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=["arxiv_id", "venue_source"])
@@ -181,7 +184,7 @@ def test_newest_export_and_matching_report_not_latest_unrelated(campaign):
     mp, rp = paths["24120010"]
     unrelated = stats._json(rp)
     unrelated.update(updated_at="2027-01-01T00:00:00Z", evidence_fingerprint={"sha256": "f" * 64})
-    dump(rp.with_name("m1_validation_24120010_unrelated.json"), unrelated)
+    dump(rp.parent.parent / "unrelated" / "validation_report.json", unrelated)
     summary, _ = stats.build_statistics(root)
     assert summary["status"] == "COMPLETE"
     # Một official mới sai runtime phải lộ lỗi, không quay về official cũ hợp lệ.
@@ -354,7 +357,7 @@ def working_campaign(campaign):
     tables, _ = stats._read_tables(mp.parent, manifest)
     runtime = 'f4e91276c0fd41942c2788cc76e93b2d90b48802'
     working_root = root / '24120010_old'
-    working = working_root / 'exports' / manifest['selection_fingerprint'] / 'working'
+    working = working_root / '07_tables' / manifest['selection_fingerprint'] / 'working'
     working.mkdir(parents=True)
     files = {}
     for name in stats.TABLES:
@@ -367,7 +370,7 @@ def working_campaign(campaign):
                          papers_count=len(tables['papers']), references_count=len(tables['references']))
     dump(working / 'normalization_report.json', normalization)
     report.update(code_commit=runtime, issues=[{'issue': 's2_checkpoint_invalid', 'cohort': 1}])
-    dump(working_root / 'reports' / rp.name, report)
+    dump(working_root / '06_validation' / 'test' / rp.name, report)
     return root, working_root, working, runtime
 
 
@@ -414,7 +417,7 @@ def test_working_invalid_evidence_rejected(working_campaign, defect):
     elif defect == 'runtime':
         d['code_commit'] = '0' * 40
     elif defect == 'scope':
-        rp = next((wr / 'reports').glob('*.json'))
+        rp = next((wr / '06_validation').glob('*/validation_report.json'))
         report = stats._json(rp)
         report['papers'].pop(next(iter(report['papers'])))
         dump(rp, report)
@@ -437,16 +440,77 @@ def test_working_cli_and_output_guard(working_campaign, tmp_path):
         stats.main(args + ['--out-dir', str(wr / 'out')])
 
 
+def test_official_must_match_member_runtime_not_any_accepted(campaign):
+    """Runtime chấp nhận cho phiên khác chưa đủ: official phải đúng runtime của chính MSSV."""
+    root, paths, _ = campaign
+    mssv = "24120010"
+    other = next(sha for sha in RUNTIMES.accepted_session_runtimes
+                 if sha != RUNTIMES.member_runtime(mssv))
+    mp, rp = paths[mssv]
+    manifest, report = stats._json(mp), stats._json(rp)
+    manifest["code_commit"] = report["code_commit"] = other
+    dump(mp, manifest)
+    dump(rp, report)
+    summary, _ = stats.build_statistics(root)
+    assert mssv in summary["invalid_members"]
+    assert summary["status"] == "INCOMPLETE"
+    assert summary["provenance"]["runtimes"]["member_runtimes"][mssv] == RUNTIMES.member_runtime(mssv)
+
+
+def _s2_checkpoint(root, mssv, cohort, papers, override=None):
+    value = {"stage": "s2", "mssv": mssv, "cohort": cohort, "status": "complete",
+             "reference_quality": {"papers": papers}}
+    value.update(override or {})
+    dump(root / mssv / "evidence" / mssv / "05_checkpoints" / "run" / "s2"
+         / f"cohort_{cohort:04d}" / "checkpoint.json", value)
+
+
+def test_s2_item_count_read_from_s2_checkpoint(campaign):
+    """m1-validation-v2 không chép số item; checkpoint S2 là nguồn, report chỉ là dự phòng."""
+    root, paths, _ = campaign
+    _, rp = paths["24120010"]
+    report = stats._json(rp)
+    report["papers"]["2508.07872"].pop("reference_item_count")
+    dump(rp, report)
+    _s2_checkpoint(root, "24120010", 1, {
+        "2508.07872": {"collection_complete": True, "retrieved_count": 7},
+        "2508.07873": {"collection_complete": False, "retrieved_count": 3}})
+    summary, _ = stats.build_statistics(root)
+    member = summary["members"]["24120010"]
+    assert member["metrics"]["average_s2_items"]["numerator"] == 7
+    assert member["provenance"]["s2_checkpoints"] == 1
+    assert len(member["provenance"]["s2_checkpoints_sha256"]) == 64
+    assert summary["group"]["metrics"]["average_s2_items"]["numerator"] == 19
+
+
+@pytest.mark.parametrize("defect", ["foreign_id", "other_member", "incomplete", "duplicate_cohort"])
+def test_invalid_s2_checkpoint_rejects_member(campaign, defect):
+    root, _, _ = campaign
+    papers = {"2508.07872": {"collection_complete": True, "retrieved_count": 7}}
+    if defect == "foreign_id":
+        papers = {"2501.02642": {"collection_complete": True, "retrieved_count": 7}}
+    override = {"other_member": {"mssv": "24120260"}, "incomplete": {"status": "running"}}.get(defect, {})
+    _s2_checkpoint(root, "24120010", 1, papers, override)
+    if defect == "duplicate_cohort":
+        dump(root / "24120010" / "evidence" / "24120010" / "05_checkpoints" / "other" / "s2"
+             / "cohort_0001" / "checkpoint.json",
+             {"stage": "s2", "mssv": "24120010", "cohort": 1, "status": "complete",
+              "reference_quality": {"papers": {}}})
+    summary, _ = stats.build_statistics(root)
+    assert summary["members"]["24120010"]["status"] == "INVALID"
+    assert "24120010" in summary["invalid_members"]
+
+
 def test_excluded_ids_removed_from_counts_and_denominator(working_campaign):
     root, wr, _, runtime = working_campaign
     base, _ = stats.build_statistics(root, {'24120010': (wr, runtime)})
     member = base['members']['24120010']
     papers = member['counts']['papers']
     assigned = member['assigned_positions']
-    rp = next((wr / 'reports').glob('*.json'))
+    rp = next((wr / '06_validation').rglob('*.json'))
     victim = sorted(stats._json(rp)['papers'])[0]
     summary, rows = stats.build_statistics(
-        root, {'24120010': (wr, runtime)}, {'24120010': {victim: 'lý do thử'}})
+        root, {'24120010': (wr, runtime)}, excluded={'24120010': {victim: 'lý do thử'}})
     member = summary['members']['24120010']
     assert member['excluded_ids'] == {victim: 'lý do thử'}
     assert member['assigned_positions'] == assigned
@@ -458,4 +522,5 @@ def test_excluded_ids_removed_from_counts_and_denominator(working_campaign):
 def test_excluded_id_outside_assignment_rejected(working_campaign):
     root, wr, _, runtime = working_campaign
     with pytest.raises(ValueError):
-        stats.build_statistics(root, {'24120010': (wr, runtime)}, {'24120010': {'9999.99999': 'x'}})
+        stats.build_statistics(root, {'24120010': (wr, runtime)},
+                               excluded={'24120010': {'9999.99999': 'x'}})

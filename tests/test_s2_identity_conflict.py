@@ -13,11 +13,16 @@ from unittest.mock import Mock
 
 import pytest
 
-from src import m1_phases, s2_batch, s2_integration, semantic_scholar as s2
-from src.fast_production import FastProductionRunner
-from src.m1_phase_modules import s2_evidence, s2_phase
-from src.m1_phase_modules.common import M1PhaseError
-from src.storage import StorageError
+from src.m1.config import M1Config
+from src import m1_phases
+from src.m1.s2 import batch as s2_batch
+from src.m1.s2 import integration as s2_integration
+from src.m1.s2 import client as s2
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.phases import s2_evidence
+from src.m1.phases import s2 as s2_phase
+from src.m1.phases.common import M1PhaseError
+from src.m1.storage.corpus import StorageError
 from test_s2_batch_optimization import batch_paper, fetch, transport  # noqa: F401
 from test_semantic_scholar import identifiers, paper
 
@@ -214,7 +219,7 @@ def test_s2_resume_replaces_foreign_references_and_completes_cohort(tmp_path, mo
     monkeypatch.setattr(s2_batch, "fetch_enrichment", Mock(return_value=stuck_rows))
     settings = dict(drive_root=tmp_path / "drive", local_root=tmp_path / "local",
                     semantic_scholar_api_key="offline-key", cohort_limit=1,
-                    reference_strategy="batch_m1")
+                    config=M1Config.from_options(auto_resume_429=False))
     first = m1_phases.run_m1_s2_member("24120260", **settings)
     assert (first["metadata_complete"], first["references_complete"]) == (99, 100)
 

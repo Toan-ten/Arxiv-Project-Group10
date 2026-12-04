@@ -1,7 +1,7 @@
-"""Read the optional root .env for S2, lazily and without modifying os.environ.
+"""Đọc tùy chọn tệp `.env` ở thư mục gốc cho S2 theo kiểu lười và không sửa `os.environ`.
 
-This deliberately supports single-line assignments, not the full dotenv language.
-No filesystem reads, key reads, logging or network activity happen on import.
+Chỉ hỗ trợ phép gán một dòng, không phải toàn bộ cú pháp dotenv.
+Không đọc đĩa, không đọc khóa, không ghi log hay gọi mạng lúc import.
 """
 import os
 from pathlib import Path
@@ -66,10 +66,10 @@ def _root_file_key():
 
 
 def get_semantic_scholar_api_key():
-    """Return a validated key or None; never print or persist credentials.
+    """Trả về khóa API hợp lệ hoặc `None`; không bao giờ in hoặc lưu credential.
 
-    An explicitly set environment value, including an empty value, wins over
-    .env. Invalid environment values raise instead of silently using another key.
+    Biến môi trường được đặt tường minh (kể cả chuỗi rỗng) ưu tiên hơn `.env`.
+    Giá trị biến môi trường không hợp lệ sẽ ném lỗi thay vì âm thầm dùng khóa khác.
     """
     value = os.environ.get(KEY_NAME)
     if value is None:

@@ -2,7 +2,7 @@
 
 ## Luồng vận hành
 
-Notebook gọi `run_m1_s2_member()` từ `src.m1_workflow`. Module này xuất API của `src.m1_phases`. `src.m1_phase_modules.s2_phase` điều phối pha S2; `src.m1_phase_modules.s2_evidence` quản lý manifest và bằng chứng. `src.s2_integration` xác minh và chuyển đổi dữ liệu S2 theo hợp đồng lưu trữ. Xem [kiến trúc M1](../architecture/repository-structure.md).
+Notebook gọi `run_m1_s2_member()` từ `src.m1_workflow`. Module này xuất API của `src.m1_phases`. `src.m1.phases.s2` điều phối pha S2; `src.m1.phases.s2_evidence` quản lý manifest và bằng chứng. `src.m1.s2.integration` xác minh và chuyển đổi dữ liệu S2 theo hợp đồng lưu trữ. Xem [kiến trúc M1](../architecture/repository-structure.md).
 
 Theo trình tự vận hành M1, pha S2 chạy sau arXiv trên cùng danh sách ID xác định theo MSSV. Pha này lưu bằng chứng trong điểm khôi phục riêng; việc lấy S2 không phụ thuộc trạng thái hoàn tất mã nguồn từng bài. Pha kiểm định xác minh điểm khôi phục S2 nhưng không nhập dữ liệu S2 vào corpus. Pha chuẩn hóa đọc riêng corpus arXiv và bằng chứng S2 để tạo bảng làm việc. Runtime notebook được quyết định bởi SHA đã ghim, theo [hướng dẫn Colab](colab.md).
 
@@ -12,7 +12,7 @@ Trạng thái S2 `not_found` chỉ mô tả kết quả tra cứu của Semantic
 
 S2 dùng Semantic Scholar Graph API: truy vấn batch tại `POST /graph/v1/paper/batch` lấy metadata và references; endpoint `/paper/{paper_id}/references` xử lý những bài cần phân trang. Xem [tài liệu API chính thức](https://api.semanticscholar.org/api-docs) để biết trường dữ liệu và giới hạn dịch vụ.
 
-Notebook và hàm tuần tự `run_m1_member()` dùng `reference_strategy="batch_m1"` để truy vấn metadata cùng references. Khi metadata cần thử lại nhưng references đã hoàn tất trong checkpoint, pha chỉ truy vấn metadata và giữ nguyên references đã lưu. Notebook dùng SHA trong `M1_RUNTIME_COMMIT`; [hướng dẫn Colab](colab.md) nêu cách kiểm tra mã thực thi.
+Notebook và hàm tuần tự `run_m1_member()` dùng mặc định `M1Config().s2.reference_strategy == "batch_m1"` để truy vấn metadata cùng references. Khi metadata cần thử lại nhưng references đã hoàn tất trong checkpoint, pha chỉ truy vấn metadata và giữ nguyên references đã lưu. Notebook dùng SHA trong `M1_RUNTIME_COMMIT`; [hướng dẫn Colab](colab.md) nêu cách kiểm tra mã thực thi.
 
 | Tham số | Giá trị trong pha S2 | Phạm vi |
 |---|---:|---|

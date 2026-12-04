@@ -13,14 +13,14 @@ def test_real_nested_discovery_and_checkpoint_are_distinct(tmp_path, monkeypatch
     member, aid = "24120260", "2501.02642"
     monkeypatch.setattr(timeline, "iter_assigned_ids", lambda: iter([(member, aid)]))
     root = tmp_path / member / "evidence" / member
-    log = root / "logs" / "batch" / "attempts" / "attempt.json"
+    log = root / "04_arxiv_batches" / "logs" / "batch" / "attempts" / "attempt.json"
     # cached giữ ngày retrieved_at cũ; mốc xuất/checkpoint không đổi ngày discovery.
     write(log, {"batch_id": "batch", "attempt_id": "attempt", "papers": [{
         "arxiv_id": aid, "result": {
             "discovery": {"action": "queried", "query_started_at": "2026-11-13T06:11:26+00:00",
                           "queried_at": "2026-11-13T06:11:27+00:00"},
             "revision_history": {"action": "cached", "retrieved_at": "2026-11-12T01:56:59Z"}}}]})
-    checkpoint = root / "reports" / "phase_checkpoints" / "fp" / "s2" / "cohort_0151" / "checkpoint.json"
+    checkpoint = root / "05_checkpoints" / "fp" / "s2" / "cohort_0151" / "checkpoint.json"
     write(checkpoint, {"stage": "s2", "cohort": 151, "updated_at": "2026-11-30T10:00:00Z",
                        "status": "complete", "session_id": "s2"})
     manifest = tmp_path / member / "official" / "manifest.json"
@@ -62,7 +62,7 @@ def test_missing_member_and_unclosed_observations_do_not_invent_sessions(tmp_pat
     assert all(r["sessions"] == 0 for r in rows)
     assert details["members"]["missing"]["discovery"]["timestamped_id_count"] == 0
     assert timeline.bounds(["2026-12-01T10:00:00", None, "bad"]) == (None, None)
-    obs = tmp_path / "missing/evidence/missing/reports/stage_observations/unfinished.json"
+    obs = tmp_path / "missing/evidence/missing/03_sessions/s/stages/unfinished.json"
     write(obs, {"started_at": "2026-11-30T10:00:00Z", "finished_at": "2026-11-30T11:00:00Z"})
     rows, details = timeline.build_timeline(tmp_path, {"sessions": [{
         "mssv": "missing", "phase": "s2", "session_id": "unfinished", "wall_seconds": None,

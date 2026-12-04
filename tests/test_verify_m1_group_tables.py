@@ -6,7 +6,10 @@ import json
 import pytest
 
 from scripts import verify_m1_group_tables as verifier
-from src.m1_tables import TABLES_CONTRACT, write_table_shards
+from scripts.m1_final_runtimes import load_final_runtimes
+from src.m1.tables.projection import TABLES_CONTRACT, write_table_shards
+
+RUNTIMES = load_final_runtimes()
 
 FIRST_IDS = {"24120010": "2508.07872", "24120035": "2507.16659",
              "24120232": "2502.08235", "24120260": "2501.02642"}
@@ -17,8 +20,9 @@ def paper(aid):
             "revised_dates": [], "venue": None}
 
 
-def official(root, mssv, *, commit="c" * 40, papers=None, refs=None):
+def official(root, mssv, *, commit=None, papers=None, refs=None):
     aid = FIRST_IDS[mssv]
+    commit = RUNTIMES.member_runtime(mssv) if commit is None else commit
     papers = [paper(aid)] if papers is None else papers
     refs = ([{"arxiv_id": aid, "ref_arxiv_id": "hep-th/9901001", "ref_title": "R", "ref_authors": None,
               "ref_submission_date": None, "ref_s2_id": None}] if refs is None else refs)
@@ -53,6 +57,17 @@ def test_missing_member_fails(roots):
 def test_different_code_commit_fails(roots, tmp_path):
     roots["24120010"] = official(tmp_path / "other", "24120010", commit="d" * 40)
     assert any("code_commit" in p for p in verifier.verify(roots)["problems"])
+
+
+def test_member_runtimes_may_differ_but_must_match_own_declaration(roots, tmp_path):
+    """24120035 xuất ở f08804f, ba người còn lại ở 1fb4f6f: hợp lệ theo config."""
+    assert len({RUNTIMES.member_runtime(m) for m in verifier.EXPECTED_MEMBERS}) > 1
+    assert verifier.verify(roots)["status"] == "PASS"
+    swapped = RUNTIMES.member_runtime("24120035")
+    roots["24120010"] = official(tmp_path / "swapped", "24120010", commit=swapped)
+    report = verifier.verify(roots)
+    assert report["status"] == "FAIL"
+    assert any(p.startswith("24120010: code_commit") for p in report["problems"])
 
 
 def test_tampered_shard_fails(roots):

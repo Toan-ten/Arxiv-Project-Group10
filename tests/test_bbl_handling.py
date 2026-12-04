@@ -9,14 +9,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from src.bbl_handling import (
+from src.m1.archive.bbl import (
     BblConversionError,
     apply_bbl_source_policy,
     audit_bbl_sources,
     convert_structured_bbl,
     validate_bbl_source_policy,
 )
-from src.storage import CorpusStorage
+from src.m1.storage.corpus import CorpusStorage
 
 
 class TestBblHandling(unittest.TestCase):
@@ -287,7 +287,7 @@ class TestBblHandling(unittest.TestCase):
         directory.mkdir(parents=True)
         (directory / "main.tex").write_bytes(b"\\documentclass{article}")
         (directory / "refs.bbl").write_bytes(b"source")
-        with patch("src.bbl_handling._tex_has_bibitem", return_value=(None, "tex_unreadable")):
+        with patch("src.m1.archive.bbl._tex_has_bibitem", return_value=(None, "tex_unreadable")):
             with self.assertRaisesRegex(BblConversionError, "tex_unreadable"):
                 apply_bbl_source_policy(
                     directory, ["main.tex", "refs.bbl"],
@@ -320,7 +320,7 @@ class TestBblHandling(unittest.TestCase):
             "main.tex": b"\\documentclass{article}",
             "refs.bbl": b"\\entry{x}{article}{}\\field{title}{Title}\\endentry",
         }
-        with patch("src.bbl_handling.os.link", side_effect=OSError("hardlinks unsupported")):
+        with patch("src.m1.archive.bbl.os.link", side_effect=OSError("hardlinks unsupported")):
             _directory, (_remaining, policy) = self._apply_policy(files)
         derived = self.root / "artifacts" / policy["items"][0]["derived_bib_path"]
         self.assertTrue(derived.is_file())
@@ -333,7 +333,7 @@ class TestBblHandling(unittest.TestCase):
         (directory / "refs.bbl").write_bytes(
             b"\\entry{x}{article}{}\\field{title}{Title}\\endentry"
         )
-        with patch("src.bbl_handling.os.fsync", side_effect=OSError("simulated interruption")):
+        with patch("src.m1.archive.bbl.os.fsync", side_effect=OSError("simulated interruption")):
             with self.assertRaises(OSError):
                 apply_bbl_source_policy(
                     directory, ["main.tex", "refs.bbl"],

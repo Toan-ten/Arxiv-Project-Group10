@@ -80,7 +80,7 @@ def test_markdown_main_table_has_only_book_rows_and_matches_values():
 def test_rate_limiter_inventory_distinguishes_keyed_scope_from_defaults():
     _, rows = read_csv("m1_parameters.csv")
     inventory = {row["name"]: row for row in rows}
-    semantic = source("src/semantic_scholar.py")
+    semantic = source("src/m1/s2/client.py")
     limiter = next(node for node in semantic.body
                    if isinstance(node, ast.ClassDef) and node.name == "RateLimiter")
     init = function(limiter, "__init__")
@@ -93,9 +93,9 @@ def test_rate_limiter_inventory_distinguishes_keyed_scope_from_defaults():
         assert row["group"] == "A" and row["in_final_flow"] == "no"
         assert ast.literal_eval(row["default"]) == ast.literal_eval(defaults[field])
         path, line = row["location"].rsplit(":", 1)
-        assert path == "src/semantic_scholar.py"
+        assert path == "src/m1/s2/client.py"
         assert field in (ROOT / path).read_text().splitlines()[int(line) - 1]
-    phase = source("src/m1_phase_modules/s2_phase.py")
+    phase = source("src/m1/phases/s2.py")
     scope = function(phase, "_s2_request_scope")
     call, = attribute_calls(scope, "RateLimiter")
     window, = [kw.value for kw in call.keywords if kw.arg == "max_requests_per_window"]
@@ -115,7 +115,7 @@ def test_rate_limiter_inventory_distinguishes_keyed_scope_from_defaults():
 def test_effective_sampler_and_metadata_branch_are_not_marked_unused():
     _, rows = read_csv("m1_parameters.csv")
     inventory = {row["name"]: row for row in rows}
-    runner = function(source("src/benchmark_runner.py"), "run_benchmark")
+    runner = function(source("src/m1/runtime/measured_run.py"), "run_benchmark")
     calls = attribute_calls(runner, "benchmark_pipeline")
     assert len(calls) == 1
     for field in ("sample_interval", "disk_interval"):
@@ -124,11 +124,11 @@ def test_effective_sampler_and_metadata_branch_are_not_marked_unused():
         assert row["in_final_flow"] == "yes" and row["group"] == "P"
     assert "legacy.benchmark.join_timeout" not in inventory
     assert not any("enrich_cohort_s2" in name for name in inventory)
-    phase = source("src/m1_phase_modules/s2_phase.py")
+    phase = source("src/m1/phases/s2.py")
     metadata = function(phase, "_fetch_s2_metadata_batch")
     call, = attribute_calls(metadata, "fetch_metadata")
     batch, = [kw.value for kw in call.keywords if kw.arg == "batch_size"]
-    assert isinstance(batch, ast.Name) and batch.id == "S2_METADATA_BATCH_SIZE"
+    assert ast.unparse(batch) == "_scope_settings().metadata_batch_size"
     cohort = function(phase, "_process_s2_cohort")
     batch_branch = next(node for node in ast.walk(cohort)
                         if isinstance(node, ast.If)
@@ -139,7 +139,7 @@ def test_effective_sampler_and_metadata_branch_are_not_marked_unused():
     assert batch_branch is not None
     assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                and node.func.id == "fetch" for node in ast.walk(cohort))
-    row = inventory["s2_phase.S2_METADATA_BATCH_SIZE"]
+    row = inventory["config.S2Settings.metadata_batch_size"]
     assert row["group"] == "C" and row["in_final_flow"] == "yes"
 
 
@@ -152,3 +152,52 @@ def test_source_scan_hashes_match_current_inventory_sources():
     for path, digest in hashes.items():
         assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest
     assert "live_smoke.md" not in text
+
+
+def test_every_m1config_field_has_one_inventory_row_at_its_declaration():
+    from dataclasses import fields
+    from src.m1.config import ArxivSettings, AutoResume429, M1Config, S2Settings
+    _, rows = read_csv("m1_parameters.csv")
+    inventory = {row["name"]: row for row in rows}
+    lines = (ROOT / "src/m1/config.py").read_text(encoding="utf-8").splitlines()
+    expected = {"config.M1Config.session_budget_seconds"} | {
+        f"config.{cls.__name__}.{field.name}"
+        for cls in (ArxivSettings, S2Settings, AutoResume429) for field in fields(cls)}
+    assert expected == {name for name in inventory if name.startswith("config.")}
+    defaults = M1Config()
+    for name in expected:
+        path, line = inventory[name]["location"].rsplit(":", 1)
+        field = name.rsplit(".", 1)[1]
+        assert path == "src/m1/config.py"
+        assert lines[int(line) - 1].lstrip().startswith(f"{field}:"), name
+    assert not any(name.startswith(("s2_phase.S2_DEFAULTS", "notebook.run_m1_")) for name in inventory)
+    assert defaults.s2.reference_strategy == "batch_m1"
+
+
+# Tên ngữ nghĩa: dòng nguồn không chứa nguyên văn tên tham số hay giá trị mặc định
+# (ví dụ khóa ``Lock()``, ``random.uniform``, ``1024 * 1024``). Đã duyệt tay từng dòng.
+SEMANTIC_LOCATION_ROWS = {
+    "arxiv.concurrent_connections", "arxiv.backoff_jitter", "arxiv.default_exponential_schedule",
+    "arxiv.single_response_bytes", "bbl.read_chunk", "sampler.join_grace",
+    "fast.scratch_selection", "fast.effective_max_attempts", "kaggle.hash_chunk",
+    "kaggle.progress_hash_chunk", "kaggle.progress_hash_threshold", "checkpoint.hash_chunk",
+    "s2.concurrent_connections", "s2.backoff_jitter",
+}
+
+
+def test_every_inventory_location_points_at_its_parameter():
+    """Bắt lỗi số dòng trôi sau khi sửa mã: vị trí phải chỉ đúng dòng khai báo/dùng."""
+    _, rows = read_csv("m1_parameters.csv")
+    cache, drifted = {}, []
+    for row in rows:
+        path, line_number = row["location"].rsplit(":", 1)
+        lines = cache.setdefault(path, (ROOT / path).read_text(encoding="utf-8").splitlines())
+        index = int(line_number) - 1
+        line = lines[index] if 0 <= index < len(lines) else ""
+        default = row["default"].split(" ")[0]
+        if (row["name"].rsplit(".", 1)[-1] in line
+                or default.replace("_", "") in line.replace("_", "")
+                or row["name"] in SEMANTIC_LOCATION_ROWS):
+            continue
+        drifted.append(f"{row['name']} @ {row['location']}: {line.strip()[:60]}")
+    assert drifted == []

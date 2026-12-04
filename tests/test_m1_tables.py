@@ -9,9 +9,10 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import pytest
 
-from src import m1_tables as tables
-from src import s2_integration
-from src.kaggle_candidates import file_sha256, reuse_or_build_venue_index
+from src.m1.tables import projection as tables
+from src.m1.s2 import integration as s2_integration
+from src.m1.arxiv.kaggle.snapshot import file_sha256
+from src.m1.arxiv.kaggle.index import reuse_or_build_venue_index
 from test_semantic_scholar import paper as s2_paper
 
 

@@ -4,7 +4,7 @@ import time
 import unittest
 from pathlib import Path
 
-from src.benchmark import benchmark_pipeline
+from src.m1.runtime.benchmark import benchmark_pipeline
 
 
 class BenchmarkPipelineTests(unittest.TestCase):

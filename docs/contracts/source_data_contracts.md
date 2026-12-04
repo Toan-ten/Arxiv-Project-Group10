@@ -32,7 +32,7 @@ Notebook dùng batch làm đường chính và chỉ phân trang bài có refere
 
 ## 4. Bảng xuất (hợp đồng `m1-tables-v3`)
 
-Bảng xuất được chiếu từ bằng chứng corpus và checkpoint S2 bởi `src/m1_tables.py`. Bằng chứng gốc (datetime arXiv, chuỗi S2 thô) không bị sửa; quy tắc chiếu áp dụng như nhau cho mọi thành viên:
+Bảng xuất được chiếu từ bằng chứng corpus và checkpoint S2 bởi `src/m1/tables/projection.py`. Bằng chứng gốc (datetime arXiv, chuỗi S2 thô) không bị sửa; quy tắc chiếu áp dụng như nhau cho mọi thành viên:
 
 - **Ngày:** mọi cột ngày là `YYYY-MM-DD` theo UTC. Datetime có múi giờ được đổi về UTC rồi lấy ngày. Chuỗi không phải ISO bị từ chối, không cắt bừa. Lý do: lịch sử phiên bản Kaggle chỉ có ngày, nên không thể có giờ cho mọi phiên bản; một định dạng thống nhất tốt hơn trộn hai dạng.
 - **Văn bản:** `title`, `ref_title`, tên tác giả, `venue` được gộp khoảng trắng (kể cả xuống dòng/tab) thành một dấu cách, bỏ ký tự điều khiển và strip. LaTeX và ký hiệu toán được giữ nguyên.
@@ -77,7 +77,7 @@ Chỉ bài có references S2 `complete` mới có hàng. Cạnh trùng `(arxiv_i
 - `evidence_fingerprint` của kiểm định và chuẩn hóa trùng nhau.
 - Bảng đạt `validate_tables()`, và không bài tồn tại nào bị loại.
 
-Bản công bố nằm trong `official/data/{papers,references}/part-XXXXX.parquet` kèm `official/manifest.json` (số dòng, byte, SHA-256 từng shard, commit, fingerprint, ngoại lệ). Thư mục `official/` cũ được đổi tên thành `official_superseded_<UTC>` thay vì bị ghi đè. `scripts/verify_m1_group_tables.py` kiểm bốn bộ `official/` cùng commit, cùng hợp đồng, cùng schema, đúng checksum và không chồng ID trước khi tách dữ liệu lên Hugging Face.
+Bản công bố nằm trong `official/data/{papers,references}/part-XXXXX.parquet` kèm `official/manifest.json` (số dòng, byte, SHA-256 từng shard, commit, fingerprint, ngoại lệ). Thư mục `official/` cũ được đổi tên thành `official_superseded_<UTC>` thay vì bị ghi đè. `scripts/verify_m1_group_tables.py` kiểm bốn bộ `official/` đúng runtime chốt của từng thành viên (`config/m1_final_runtimes.json`), cùng hợp đồng, cùng schema, đúng checksum và không chồng ID trước khi tách dữ liệu lên Hugging Face.
 
 ## 5. Mã nguồn và tệp `.bbl`
 

@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request
 
-from src import semantic_scholar as s2
+from src.m1.s2 import client as s2
 
 
 def identifiers(count):
@@ -741,7 +741,7 @@ class SemanticScholarTests(unittest.TestCase):
 
 class RateLimiterTests(unittest.TestCase):
     def test_rolling_window_100_requests_per_300_seconds(self):
-        from src.semantic_scholar import RateLimiter
+        from src.m1.s2.client import RateLimiter
         clock = [0.0]
         slept = []
         def fake_monotonic():

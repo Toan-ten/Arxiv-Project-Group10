@@ -8,9 +8,13 @@ from urllib.error import HTTPError
 
 import pytest
 
-from src import m1_phases, s2_batch, s2_integration, semantic_scholar as s2
-from src.fast_production import FastProductionRunner
-from src.m1_phase_modules import s2_phase
+from src.m1.config import M1Config
+from src import m1_phases
+from src.m1.s2 import batch as s2_batch
+from src.m1.s2 import integration as s2_integration
+from src.m1.s2 import client as s2
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.phases import s2 as s2_phase
 from test_semantic_scholar import Response, http_error, identifiers, paper
 
 
@@ -217,7 +221,7 @@ def test_one_session_limiter_is_reused_across_cohorts_and_scope_is_reset(tmp_pat
     monkeypatch.setattr(s2_phase, "observe_stage", lambda runner, stage, cohort, fn, **kw: fn())
     result = s2_phase.run_m1_s2_member(
         "24120260", drive_root=tmp_path / "drive", local_root=tmp_path / "local",
-        semantic_scholar_api_key="offline-key", cohort_limit=2, reference_strategy="batch_m1",
+        semantic_scholar_api_key="offline-key", cohort_limit=2, config=M1Config.from_options(reference_strategy="batch_m1", auto_resume_429=False),
         runner_factory=lambda **kw: FastProductionRunner(**kw, scratch_root=tmp_path / "scratch"),
     )
     assert result["references_complete"] == 200
@@ -241,7 +245,7 @@ def test_batch_phase_checkpoints_all_papers_and_second_run_uses_no_http(tmp_path
     monkeypatch.setattr(s2, "fetch_references", paginated)
     settings = dict(drive_root=tmp_path / "drive", local_root=tmp_path / "local",
                     semantic_scholar_api_key="offline-key", cohort_limit=1,
-                    reference_strategy="batch_m1")
+                    config=M1Config.from_options(auto_resume_429=False))
     first = m1_phases.run_m1_s2_member("24120260", **settings)
     assert first["metadata_complete"] == first["references_complete"] == 100
     assert batch.call_count == 1
@@ -271,7 +275,7 @@ def test_batch_resume_uses_metadata_only_when_references_are_already_complete(tm
     monkeypatch.setattr(s2_batch, "fetch_enrichment", enrichment)
     settings = dict(drive_root=tmp_path / "drive", local_root=tmp_path / "local",
                     semantic_scholar_api_key="offline-key", cohort_limit=1,
-                    reference_strategy="batch_m1")
+                    config=M1Config.from_options(auto_resume_429=False))
 
     first = m1_phases.run_m1_s2_member("24120260", **settings)
     assert first["metadata_complete"] == 0
@@ -334,7 +338,7 @@ def test_unverified_batch_uses_paginated_fallback_for_only_the_affected_paper(tm
     monkeypatch.setattr(s2, "fetch_references", paginated)
     result = m1_phases.run_m1_s2_member(
         "24120260", drive_root=tmp_path / "drive", local_root=tmp_path / "local",
-        semantic_scholar_api_key="offline-key", cohort_limit=1, reference_strategy="batch_m1",
+        semantic_scholar_api_key="offline-key", cohort_limit=1, config=M1Config.from_options(reference_strategy="batch_m1", auto_resume_429=False),
     )
     assert result["references_complete"] == 100
     assert paginated.call_count == 1
@@ -357,7 +361,7 @@ def test_batch_phase_saves_failure_and_stops_without_paginated_requests(tmp_path
     monkeypatch.setattr(s2, "fetch_references", paginated)
     result = m1_phases.run_m1_s2_member(
         "24120260", drive_root=tmp_path / "drive", local_root=tmp_path / "local",
-        semantic_scholar_api_key="offline-key", cohort_limit=1, reference_strategy="batch_m1",
+        semantic_scholar_api_key="offline-key", cohort_limit=1, config=M1Config.from_options(reference_strategy="batch_m1", auto_resume_429=False),
     )
     assert result["stopped"] is True
     assert result["stop_reason"]["http_status"] == code
@@ -384,7 +388,8 @@ def test_old_partial_snapshot_keeps_relation_data_and_uses_paginated_resume(tmp_
     initial = Mock(return_value=copy.deepcopy(old))
     monkeypatch.setattr(s2, "fetch_references", initial)
     settings = dict(drive_root=tmp_path / "drive", local_root=tmp_path / "local",
-                    semantic_scholar_api_key="offline-key", cohort_limit=1)
+                    semantic_scholar_api_key="offline-key", cohort_limit=1,
+                    config=M1Config.from_options(reference_strategy="paginated", auto_resume_429=False))
     assert m1_phases.run_m1_s2_member("24120260", **settings)["stopped"]
     resumed = []
 
@@ -406,7 +411,8 @@ def test_old_partial_snapshot_keeps_relation_data_and_uses_paginated_resume(tmp_
 
     monkeypatch.setattr(s2, "fetch_references", paginated)
     monkeypatch.setattr(s2_batch, "fetch_enrichment", batch)
-    result = m1_phases.run_m1_s2_member("24120260", reference_strategy="batch_m1", **settings)
+    settings["config"] = M1Config.from_options(reference_strategy="batch_m1", auto_resume_429=False)
+    result = m1_phases.run_m1_s2_member("24120260", **settings)
     assert result["references_complete"] == 100
     assert resumed == [old]
     assert resumed[0]["items"][0]["raw"]["contexts"] == ["Saved context"]

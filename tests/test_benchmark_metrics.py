@@ -9,7 +9,10 @@ import unittest
 from unittest.mock import Mock, patch
 
 import test_pipeline as fixtures
-from src import benchmark, benchmark_metrics as metrics, benchmark_runner as runner, pipeline
+from src.m1.runtime import benchmark
+from src.m1.runtime import resources as metrics
+from src.m1.runtime import measured_run as runner
+from src.m1.runtime import paper_pipeline as pipeline
 
 
 PAIR, OTHER = fixtures.PAIR, fixtures.OTHER
@@ -334,7 +337,7 @@ class IntegratedMetricsTests(unittest.TestCase):
         self.outcomes = [xml_response(), Response(TEX)]
         settings = self.settings()
         settings.pop("report_root")
-        from src.batch import run_batch
+        from src.m1.runtime.batch import run_batch
         run_batch([PAIR], self.root, **settings)
         directory = settings["log_root"] / "metrics-batch" / "attempts"
         path = next(directory.glob("*.json"))
@@ -352,7 +355,7 @@ class IntegratedMetricsTests(unittest.TestCase):
         self.outcomes = [xml_response(), Response(TEX)]
         settings = self.settings()
         settings.pop("report_root")
-        from src.batch import run_batch
+        from src.m1.runtime.batch import run_batch
         run_batch([PAIR], self.root, **settings)
         result = self.run_adapter(resume=True)
         value = result["benchmark_metrics"]

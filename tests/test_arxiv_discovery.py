@@ -1,7 +1,7 @@
 import unittest
 from xml.sax.saxutils import escape
 
-from src.arxiv_discovery import parse_arxiv_response, parse_arxiv_batch_response
+from src.m1.arxiv.discovery import parse_arxiv_response, parse_arxiv_batch_response
 from src.id_ranges import iter_assigned_ids
 
 

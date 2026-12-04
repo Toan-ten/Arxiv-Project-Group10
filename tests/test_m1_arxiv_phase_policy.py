@@ -7,13 +7,16 @@ from contextlib import ExitStack
 from unittest.mock import patch
 
 import pytest
-from m1_refactor_fixture import baseline_module
 
-from src import arxiv_client, batch, benchmark_runner, m1_phases, semantic_scholar
-from src.fast_production import FastProductionRunner
+from src.m1.config import M1Config
+from src import m1_phases
+from src.m1.arxiv import client as arxiv_client
+from src.m1.runtime import batch
+from src.m1.runtime import measured_run as benchmark_runner
+from src.m1.s2 import client as semantic_scholar
+from src.m1.runtime.cohort_runner import FastProductionRunner
 
 
-@pytest.mark.parametrize("implementation", ["baseline", "current"])
 @pytest.mark.parametrize(
     "status,durable,budget,limit,expected_calls,deferred",
     [
@@ -25,9 +28,9 @@ from src.fast_production import FastProductionRunner
     ],
 )
 def test_arxiv_policy_preserves_stop_and_resume_boundaries(
-    tmp_path, implementation, status, durable, budget, limit, expected_calls, deferred,
+    tmp_path, status, durable, budget, limit, expected_calls, deferred,
 ):
-    phases = baseline_module() if implementation == "baseline" else m1_phases
+    phases = m1_phases
     member = "24120260"
     selection = phases.build_member_selection(member, 1)
     identifier = selection["pairs"][0][1]
@@ -37,8 +40,8 @@ def test_arxiv_policy_preserves_stop_and_resume_boundaries(
     snapshot = tmp_path / "snapshot.json"
     snapshot.write_bytes(b"offline Kaggle snapshot")
     snapshot_sha = hashlib.sha256(snapshot.read_bytes()).hexdigest()
-    index = drive / "kaggle_indices" / "fixture.json"
-    index.parent.mkdir()
+    index = drive / "00_inputs" / "kaggle_indices" / "fixture.json"
+    index.parent.mkdir(parents=True)
     index.write_text(json.dumps({"snapshot_sha256": snapshot_sha}), encoding="utf-8")
     reason = {"type": "http_policy", "stage": "discovery", "http_status": status,
               "arxiv_id": identifier}
@@ -69,11 +72,11 @@ def test_arxiv_policy_preserves_stop_and_resume_boundaries(
                 "http_status": 429,
             }}}}))
         stack.enter_context(patch.object(benchmark_runner, "_load", return_value=({}, history)))
-        stack.enter_context(patch("src.archive_validation.validate_archive_sidecars"))
-        stack.enter_context(patch("src.kaggle_candidates.prepare_snapshot", return_value={
+        stack.enter_context(patch("src.m1.archive.sidecars.validate_archive_sidecars"))
+        stack.enter_context(patch("src.m1.arxiv.kaggle.snapshot.prepare_snapshot", return_value={
             "status": "ready", "snapshot_path": str(snapshot), "snapshot_sha256": snapshot_sha,
         }))
-        stack.enter_context(patch("src.kaggle_candidates.reuse_or_build_index", return_value={
+        stack.enter_context(patch("src.m1.arxiv.kaggle.index.reuse_or_build_index", return_value={
             "index_path": str(index), "reused": True, "index": {"candidates": {}},
         }))
         stack.enter_context(patch.object(batch, "check_arxiv_cooldown", side_effect=
@@ -86,24 +89,27 @@ def test_arxiv_policy_preserves_stop_and_resume_boundaries(
         s2 = stack.enter_context(patch.object(semantic_scholar, "fetch_metadata"))
         result = phases.run_m1_arxiv_member(
             member, drive_root=drive, local_root=local, cohort_limit=1,
-            kaggle_token="offline-kaggle-token", auto_resume_429=True,
-            auto_resume_429_max_per_cohort=limit, budget_seconds=budget,
+            kaggle_token="offline-kaggle-token", config=M1Config.from_options(auto_resume_429=True, auto_resume_429_max_per_cohort=limit, budget_seconds=budget),
         )
     factory.assert_called_once()
     s2.assert_not_called()
+    # time.sleep is the process-wide function: subprocess.Popen.wait(timeout=...)
+    # also polls it with 0.001 s steps (e.g. the git runtime probe). Only the
+    # cooldown sleep belongs to the policy under test.
+    cooldown_sleeps = [c.args for c in sleep.call_args_list if c.args and c.args[0] >= 1]
     assert len(calls) == expected_calls
     assert result["m1_complete"] is False
-    assert not list((drive / "reports" / "phase_locks").glob("*.lock"))
+    assert not list((drive / ".locks").glob("phase_writer_*.lock"))
     if expected_calls == 2:
         assert result["stopped"] is False
         assert result["auto_resume_429"]["resume_attempts"] == 1
-        assert sleep.call_args.args == (450.0,)
+        assert cooldown_sleeps == [(450.0,)]
         events = result["cohorts"][str(selection["cohorts"][0])]["auto_resume_429"]["events"]
         assert events[0]["outcome"] == "resumed"
     else:
         assert result["stopped"] is True
         assert result["stop_reason"] == reason
-        sleep.assert_not_called()
+        assert cooldown_sleeps == []
         if deferred:
             events = result["cohorts"][str(selection["cohorts"][0])]["auto_resume_429"]["events"]
             assert events[-1]["deferred_reason"] == deferred

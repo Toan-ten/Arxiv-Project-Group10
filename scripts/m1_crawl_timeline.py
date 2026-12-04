@@ -46,7 +46,7 @@ def build_timeline(base: Path, benchmark: dict) -> tuple[list[dict], dict]:
                 starts.append(session["started_at_utc"])
                 ends.append(session["finished_at_utc"])
                 for relative in session["evidence_files"]:
-                    if "/stage_observations/" in relative:
+                    if "/stages/" in relative:
                         value = evidence.read(base / relative)
                         if value:
                             starts.append(value.get("started_at"))
@@ -64,7 +64,7 @@ def build_timeline(base: Path, benchmark: dict) -> tuple[list[dict], dict]:
 
         attached = {p: s for s in own for p in s["evidence_files"] if "/logs/" in p}
         events, seen, discovery_sessions, unmatched = {}, set(), {}, set()
-        for path in sorted((root / "logs").glob("*/attempts/*.json")):
+        for path in sorted((root / "04_arxiv_batches" / "logs").glob("*/attempts/*.json")):
             value = evidence.read(path)
             if not value:
                 continue
@@ -102,7 +102,7 @@ def build_timeline(base: Path, benchmark: dict) -> tuple[list[dict], dict]:
                          runtime_commits=";".join(commits)))
         checkpoints = []
         for pattern in ("*/arxiv/cohort_*.json", "*/s2/cohort_*/checkpoint.json"):
-            for path in sorted((root / "reports" / "phase_checkpoints").glob(pattern)):
+            for path in sorted((root / "05_checkpoints").glob(pattern)):
                 value = evidence.read(path)
                 if value:
                     checkpoints.append({"path": str(path.relative_to(base)), "stage": value.get("stage"),

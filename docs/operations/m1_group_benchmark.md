@@ -7,8 +7,25 @@ từ `config/group10_id_ranges.json`. Công cụ không gọi mạng hoặc ch�
 ```bash
 .venv/bin/python scripts/m1_group_benchmark.py \
   --base-dir /duong/dan/local_validations/m1_group_final_2026-12 \
-  --output-dir /duong/dan/local_runs/m1_final_2026-12-02/benchmark
+  --output-dir /duong/dan/local_runs/m1_final_2026-12-02/benchmark \
+  --archive-listing-dir /duong/dan/archive_sizes
 ```
+
+`--archive-listing-dir` chứa `<MSSV>.json` là kết quả `rclone lsjson` (chỉ đọc)
+của thư mục `01_archives` từng thành viên; dùng khi manifest official chưa ghi
+`source_archives`.
+
+## Phạm vi benchmark
+
+Đề đo hiệu năng **bộ thu thập** (scraper). Schema `m1-group-benchmark-v2` vì vậy
+chỉ cộng hai pha thu thập vào tổng và trạng thái: `arxiv` (Kaggle, discovery,
+lịch sử phiên bản, tải source) và `s2`. Ba pha sau thu thập nằm ngoài phạm vi
+(`out_of_scope_phases`), không cộng vào tổng, không làm benchmark thiếu:
+
+- `validation`: kiểm định ngoại tuyến bằng chứng đã có, không gọi arXiv/S2. Có
+  phép đo, báo riêng trong `out_of_scope` của từng thành viên và nhóm.
+- `normalization`, `export`: chiếu và xuất bảng từ corpus. Runtime không ghi
+  envelope/observation cho hai pha này, nên trạng thái pha là `NOT_MEASURED`.
 
 Thư mục kết quả phải nằm ngoài dữ liệu đầu vào. CLI chỉ chạy khi
 `<base>/evidence_copy.log` có dòng `24120260 done` hoặc
@@ -27,8 +44,15 @@ SHA-256 các JSON đầu vào đã đọc để truy nguyên kết quả.
   Các khoảng envelope chồng nhau của cùng session ID chỉ được tính một lần;
   công cụ giữ wall monotonic và phân bổ phần chồng theo khoảng UTC, đồng thời
   gắn cờ khi có nhiều khoảng envelope hoặc lệch đồng hồ quá hai giây.
-- Thiếu envelope đã chốt thì `wall_seconds=null`; `known_wall_seconds` chỉ
-  cộng hợp các observation đã đo. Khoảng nghỉ theo thành viên nằm riêng trong
+- Phiên bị dừng trước khi đóng envelope (VM Colab ngắt) được dựng lại:
+  `wall_seconds` = sự kiện bền vững cuối − `started_at`, `wall_source =
+  recovered_last_durable_event`, cờ ghi chú `recovered_from_logs`. Sự kiện bền
+  vững gồm `started_at`/`finished_at` của observation, attempt log của batch
+  (ghép theo batch, hoặc theo cohort khi observation source còn `running`;
+  `ended_at`, hoặc `started_at + wall_seconds` đã checkpoint khi attempt còn
+  chạy), `ended_at` từng bài và mốc HTTP request. Đuôi phiên sau mốc này không
+  có bằng chứng; phần việc dở được làm lại và đo ở phiên kế tiếp. Không có mốc
+  nào thì `wall_seconds=null` với cờ chặn `unrecoverable_envelope`. Khoảng nghỉ theo thành viên nằm riêng trong
   `session_gaps_seconds`. Không cộng khoảng nghỉ của nhiều thành viên thành
   thời gian lịch của nhóm.
 - `processed_papers` đếm ID duy nhất có bằng chứng từng bài. Source lưu lịch sử
@@ -64,14 +88,37 @@ peak lấy mẫu có thể bỏ sót biến động ngắn.
 và bản Parquet tương thích thực sự được lưu. `manifest_shard_bytes` ghi riêng
 tổng byte shard khai báo trong manifest. `source_archives_bytes` chỉ có khi
 manifest ghi danh sách archive cohort cuối (`source_archives`, mỗi mục có
-`path` duy nhất và `bytes`). Manifest hiện hành có thể chưa ghi phần này;
-khi đó tổng archive và `final_output_storage_bytes` để `null`. Không lấy
+`path` duy nhất và `bytes`) hoặc khi danh sách tệp Drive có đủ bộ ba corpus
+của mọi cohort trong `selection.json` (cộng cả bộ ba BBL artifact, bỏ
+`*.bak_*`). Thiếu cả hai thì tổng archive và `final_output_storage_bytes` để
+`null`. Không lấy
 `archive_bytes` của từng version trong validation làm kích thước archive cohort.
 Nhóm chỉ có tổng chính thức khi đủ cả bốn thành viên; `known_*` giữ tổng phụ.
 
 ## Cờ và giới hạn
 
-Runtime khác `54e13ad` hoặc không xác định đều có cờ theo phiên. Bằng chứng
+`status` của phiên chỉ là `INCOMPLETE` khi có cờ thuộc `blocking_flags`:
+pha không xác định, runtime không xác định, testbed không phải Colab CPU,
+envelope không dựng lại được, không gán được bài source vào phiên, bản sao mâu
+thuẫn, observation thiếu ID, phiên trong index nhưng mất bằng chứng,
+observation nằm ngoài envelope, hoặc phiên có làm việc nhưng không có mẫu RAM
+nào (`missing_rss_evidence`, `missing_system_ram_evidence`). Các cờ còn lại là
+ghi chú và vẫn được liệt kê: mẫu đĩa một phần/thiếu ở observation ngắn, một
+observation dở chưa kịp ghi mẫu RAM, chế độ cold/resume chưa xác định,
+`runtime_mismatch` cho phiên chạy runtime trước bản chốt (dữ liệu của phiên đó
+đã được validation ở runtime chốt kiểm lại), `no_work_session` cho phiên mở rồi
+đóng ngay (thời gian có thật, 0 bài).
+
+Thời gian từng ID (`paper_timings`, `discovery_timings`) đọc bản sao observation
+đã điều chỉnh, số dòng ghi ở `timing_cleanup`: bỏ observation source `running`
+chưa có kết quả, bỏ dòng `in_progress` chưa có `wall_seconds` (bài dở khi VM
+dừng, đo lại ở attempt sau), tính 0 giây cho `revision_action = blocked` không
+gửi request. Wall của phiên không đổi.
+
+Runtime chốt khai báo ở `config/m1_final_runtimes.json`: bộ official của mỗi
+thành viên phải đúng `member_runtimes[MSSV]`, mỗi phiên phải có commit thuộc
+`accepted_session_runtimes` (24120035 có phiên ở cả `1fb4f6f` và `f08804f`).
+Runtime ngoài tập này hoặc không xác định đều có cờ theo phiên. Bằng chứng
 Colab và chế độ CPU phải được ghi tường minh trong `environment`; Linux,
 `cpu_count=2` và đường dẫn `/content` chưa chứng minh Colab CPU. Log được ghép
 theo session ID hoặc khoảng attempt nằm trọn trong observation của đúng batch;
@@ -84,7 +131,7 @@ Cold cần starting state rỗng và phiên đầu trong session index; resume c
 `resume=True` chỉ bật khả năng tiếp tục, không đủ xác định chế độ thực tế.
 
 Runtime M1 hiện tại chưa ghi envelope/observation cho normalization và export.
-Công cụ vẫn tạo mục cho hai pha, để thiếu phép đo và `INCOMPLETE`; timestamp
+Công cụ vẫn tạo mục cho hai pha với trạng thái `NOT_MEASURED`; timestamp
 manifest không được biến thành thời gian thực thi. Thành viên chưa có dữ liệu
 hoặc official export cũng giữ `INCOMPLETE`.
 

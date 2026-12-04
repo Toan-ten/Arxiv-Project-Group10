@@ -9,8 +9,8 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from src import semantic_scholar as s2
-from src.storage import CorpusStorage
+from src.m1.s2 import client as s2
+from src.m1.storage.corpus import CorpusStorage
 from test_semantic_scholar import Response, http_error, identifiers, paper
 
 

@@ -8,9 +8,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from src import m1_phases, semantic_scholar
-from src.fast_production import FastProductionRunner, cohort_pairs
-from src.storage import _atomic_json
+from src.m1.config import M1Config
+from src.m1.storage.layout import DriveLayout
+from src import m1_phases
+from src.m1.s2 import client as semantic_scholar
+from src.m1.runtime.cohort import cohort_pairs
+from src.m1.runtime.cohort_runner import FastProductionRunner
+from src.m1.storage.corpus import _atomic_json
 
 
 MSSV = "24120260"
@@ -132,7 +136,7 @@ class TestIndependentS2Phase(unittest.TestCase):
         self.first_response_is_429 = True
 
         def fetch_metadata(ids, **_kwargs):
-            self.assertLessEqual(len(ids), m1_phases.S2_METADATA_BATCH_SIZE)
+            self.assertLessEqual(len(ids), M1Config().s2.metadata_batch_size)
             self.metadata_batches.append(list(ids))
             self.metadata_calls.extend(ids)
             if self.first_id in ids and self.first_response_is_429:
@@ -165,17 +169,18 @@ class TestIndependentS2Phase(unittest.TestCase):
         self.temp.cleanup()
 
     def run_s2(self, **options):
-        settings = {
-            "budget_seconds": 60,
-            "semantic_scholar_api_key": "offline-s2-fixture-key",
-        }
-        settings.update(options)
+        api_key = options.pop("semantic_scholar_api_key", "offline-s2-fixture-key")
+        # Các ca này kiểm đường phân trang và tắt tự tiếp tục trừ khi ca bật rõ.
+        options.setdefault("budget_seconds", 60)
+        options.setdefault("auto_resume_429", False)
+        options.setdefault("reference_strategy", "paginated")
         return m1_phases.run_m1_s2_member(
             MSSV,
             drive_root=self.drive,
             local_root=self.local,
             cohort_limit=1,
-            **settings,
+            semantic_scholar_api_key=api_key,
+            config=M1Config.from_options(**options),
         )
 
     def test_s2_requires_key_before_creating_phase_state(self):
@@ -183,7 +188,7 @@ class TestIndependentS2Phase(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SEMANTIC_SCHOLAR_API_KEY"):
                 self.run_s2(semantic_scholar_api_key=" ")
         runner_class.assert_not_called()
-        self.assertFalse((self.drive / "reports").exists())
+        self.assertFalse(DriveLayout(self.drive).checkpoints.exists())
 
     def _failed_references_429(self, arxiv_id):
         return {
@@ -230,7 +235,7 @@ class TestIndependentS2Phase(unittest.TestCase):
         self.assertEqual([len(batch) for batch in self.metadata_batches], [50, 50, 50])
         self.assertEqual(len(self.reference_calls), 100)
         checkpoint = (
-            self.drive / "reports" / "phase_checkpoints" / self.selection["fingerprint"]
+            DriveLayout(self.drive).checkpoint_dir(self.selection)
             / "s2" / "cohort_0151" / "checkpoint.json"
         )
         saved = json.loads(checkpoint.read_text(encoding="utf-8"))
@@ -286,8 +291,8 @@ class TestIndependentS2Phase(unittest.TestCase):
         self.assertEqual(saved_events["selection_fingerprint"], self.selection["fingerprint"])
         self.assertEqual(saved_events["events"], result["auto_resume_429"]["events"])
         observations = list(
-            (self.drive / "reports" / "stage_observations").glob(
-                f"{result['session_id']}_*_s2_retry_wait_*.json"
+            (DriveLayout(self.drive).session_dir(result["session_id"]) / "stages").glob(
+                "*_s2_retry_wait_*.json"
             )
         )
         self.assertEqual(len(observations), 1)
@@ -392,7 +397,7 @@ class TestIndependentS2Phase(unittest.TestCase):
             with self.assertRaisesRegex(m1_phases.M1PhaseError, "batch không khớp"):
                 self.run_s2()
         checkpoint = (
-            self.drive / "reports" / "phase_checkpoints" / self.selection["fingerprint"]
+            DriveLayout(self.drive).checkpoint_dir(self.selection)
             / "s2" / "cohort_0151" / "checkpoint.json"
         )
         saved = json.loads(checkpoint.read_text(encoding="utf-8"))
@@ -417,7 +422,7 @@ class TestIndependentS2Phase(unittest.TestCase):
         self.assertFalse(result["stopped"])
         self.assertEqual(sizes, [50, 25, 25, 50])
         checkpoint = (
-            self.drive / "reports" / "phase_checkpoints" / self.selection["fingerprint"]
+            DriveLayout(self.drive).checkpoint_dir(self.selection)
             / "s2" / "cohort_0151" / "checkpoint.json"
         )
         saved = json.loads(checkpoint.read_text(encoding="utf-8"))
@@ -428,7 +433,7 @@ class TestIndependentS2Phase(unittest.TestCase):
             self.first_response_is_429 = False
             self.run_s2()
         checkpoint = (
-            self.drive / "reports" / "phase_checkpoints" / self.selection["fingerprint"]
+            DriveLayout(self.drive).checkpoint_dir(self.selection)
             / "s2" / "cohort_0151" / "checkpoint.json"
         )
         saved = json.loads(checkpoint.read_text(encoding="utf-8"))
@@ -508,7 +513,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
 
     def test_validation_first_run_initializes_missing_progress_report(self):
         from types import SimpleNamespace
-        from src.m1_phase_modules import audit_phase
+        from src.m1.phases import audit as audit_phase
 
         with (
             patch.object(audit_phase, "_source_state_manifest", return_value={}),
@@ -519,7 +524,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
             patch.object(audit_phase, "_member_benchmark_summary", return_value={}),
             patch.object(FastProductionRunner, "restore_cohort", return_value=100),
             patch(
-                "src.storage_integrity.audit_cohort_integrity",
+                "src.m1.validation.cohort.audit_cohort_integrity",
                 return_value=SimpleNamespace(to_dict=lambda: {"status": "ok"}),
             ),
         ):
@@ -528,7 +533,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
                 drive_root=self.drive,
                 local_root=self.local,
                 cohort_limit=1,
-                budget_seconds=60,
+                config=M1Config.from_options(budget_seconds=60, auto_resume_429=False),
             )
 
         self.assertEqual(result["status"], "completed")
@@ -536,7 +541,7 @@ class TestArxivAndAuditGates(unittest.TestCase):
         self.assertEqual(result["completed_cohorts"], [self.cohort])
 
     def test_validation_accepts_source_verified_archive_without_m1_handoff(self):
-        from src.m1_phase_modules.audit_phase import _verify_source_archive
+        from src.m1.phases.audit import _verify_source_archive
 
         runner = FastProductionRunner(local_root=self.local, drive_root=self.drive)
         archive = runner.archives_dir / f"cohort_{self.cohort:04d}_corpus.tar.gz"
@@ -589,15 +594,15 @@ class TestArxivAndAuditGates(unittest.TestCase):
             patch.object(FastProductionRunner, "count_source_completed_papers", return_value=100),
             patch.object(m1_phases, "_mark_archive_arxiv_only"),
             patch.object(semantic_scholar, "fetch_metadata", side_effect=AssertionError("S2 must stay separate")),
-            patch("src.kaggle_candidates.prepare_snapshot", return_value=prepared),
-            patch("src.kaggle_candidates.reuse_or_build_index", return_value=indexed),
+            patch("src.m1.arxiv.kaggle.snapshot.prepare_snapshot", return_value=prepared),
+            patch("src.m1.arxiv.kaggle.index.reuse_or_build_index", return_value=indexed),
         ):
             result = m1_phases.run_m1_arxiv_member(
                 MSSV,
                 drive_root=self.drive,
                 local_root=self.local,
                 cohort_limit=1,
-                budget_seconds=60,
+                config=M1Config.from_options(budget_seconds=60, auto_resume_429=False),
                 kaggle_token="offline-kaggle-fixture-token",
             )
         self.assertEqual(result["source_complete_papers"], 100)
@@ -615,18 +620,18 @@ class TestArxivAndAuditGates(unittest.TestCase):
                     cohort_limit=1, kaggle_token=" ",
                 )
         runner_class.assert_not_called()
-        self.assertFalse((self.drive / "reports").exists())
+        self.assertFalse(DriveLayout(self.drive).checkpoints.exists())
 
     def test_arxiv_stops_without_discovery_when_required_kaggle_snapshot_is_unavailable(self):
         with (
-            patch("src.kaggle_candidates.prepare_snapshot", return_value={
+            patch("src.m1.arxiv.kaggle.snapshot.prepare_snapshot", return_value={
                 "status": "fallback", "reason": "kaggle_download_failed",
             }),
             patch.object(FastProductionRunner, "run_cohort") as run_cohort,
         ):
             result = m1_phases.run_m1_arxiv_member(
                 MSSV, drive_root=self.drive, local_root=self.local,
-                cohort_limit=1, budget_seconds=60,
+                cohort_limit=1, config=M1Config.from_options(budget_seconds=60, auto_resume_429=False),
                 kaggle_token="offline-kaggle-fixture-token",
             )
         self.assertTrue(result["stopped"])
