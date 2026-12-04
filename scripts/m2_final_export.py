@@ -560,7 +560,7 @@ def inspect_cohort(ctx,number):
         if aid in aids:raise ValueError("Duplicate publication checkpoint")
         aids.add(aid)
         rows=[(a,owner,v,paper,{}) for a,owner,v in c["selection"] if a==aid]
-        payload,_=audit.audit_publication(payload,rows)
+        payload,_=audit.audit_publication(payload,rows,tolerant=True)
         source_issues.extend(b2.bibliography_policy([payload])["issues"])
         records.extend(payload["versions"])
         for n in TABLES:

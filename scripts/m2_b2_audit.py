@@ -58,6 +58,9 @@ def audit_attempt(attempt, rows, runner, *, expected_parser_commit):
     if publication.resolve() != root.resolve() or attempt["retryable"]:
         raise ValueError("Retryable/partial attempt is not a completed export; resume required")
     definition = read(root / "definition.json")
+    # ADR-005: a tolerant run reads empty citation items as LaTeX does (no entry
+    # requested); the audit must read the stored content with the same rule.
+    tolerant = definition.get("unverified_constructs_policy") == "adr-003-v1"
     provenance = attempt["provenance"]
     if (provenance["git_commit"] != expected_parser_commit
             or provenance["input_fingerprint"] != definition["input_fingerprint"]
@@ -148,7 +151,7 @@ def audit_attempt(attempt, rows, runner, *, expected_parser_commit):
             for edge in edges:
                 node = edge["element_id"]
                 content = nodes[node]["content"] or ""
-                cited = set(citation_keys(content))
+                cited = set(citation_keys(content, allow_empty=tolerant))
                 if "*" in cited and (r"\nocite{*}" not in content or r"\cite{*}" in content):
                     raise ValueError("Invalid wildcard citation")
                 keys.update(cited - {"*"})
@@ -200,11 +203,12 @@ def error_family(message):
     return text.split(":", 1)[0][:160] or "none"
 
 
-def audit_publication(payload, rows):
+def audit_publication(payload, rows, *, tolerant=False):
     """Same native structural/own-version invariants, without Parquet I/O.
 
     Arrow schema conversion and JSON equality are checked in memory. This does
     not certify an exported dataset: there is intentionally no Parquet artifact.
+    ``tolerant`` must match the parsing profile (ADR-005 empty citation items).
     """
     import pyarrow as pa
     from src.m2 import runner
@@ -263,7 +267,7 @@ def audit_publication(payload, rows):
         for edge in edges:
             node = edge["element_id"]
             content = nodes[node]["content"] or ""
-            cited = set(citation_keys(content))
+            cited = set(citation_keys(content, allow_empty=tolerant))
             if "*" in cited and (r"\nocite{*}" not in content or r"\cite{*}" in content):
                 raise ValueError("Invalid wildcard citation")
             keys.update(cited - {"*"})

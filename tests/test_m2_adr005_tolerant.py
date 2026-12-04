@@ -137,3 +137,38 @@ def test_pos_acknowledgments_is_a_declaration(tmp_path):
     components = [e for e in result["elements"] if e["kind"] == "component"]
     assert [c["content"] for c in components] == ["acknowledgments"]
     assert "We thank the board." in _sentences(result)
+
+
+def _rows(payload):
+    for record in payload["versions"]:
+        record.update(arxiv_id="2501.00001", mssv="24120260")
+    return [("2501.00001", "24120260", r["version"], None, {}) for r in payload["versions"]]
+
+
+@pytest.mark.parametrize("citation", [r"\cite{}", r"\cite{ }", r"\citep[p.~3]{}", r"\nocite{}"])
+def test_audit_reads_fully_empty_citation_like_the_tolerant_parser(tmp_path, citation):
+    """Cohort 0051 (24120035): the tolerant parser kept ``\\cite{}`` literal, the audit refused it."""
+    from scripts import m2_b2_audit as audit
+    result, record = _run(tmp_path, "Text " + citation + r" and \cite{a}.")
+    assert record["status"] == "success"
+    rows = _rows(result)
+    assert audit.audit_publication(result, rows, tolerant=True)[1]["verified"]
+    with pytest.raises(ParseError, match="Unsupported/empty citation key syntax"):
+        audit.audit_publication(result, rows)  # strict profile still refuses
+
+
+def test_attempt_audit_takes_profile_from_run_definition(tmp_path, monkeypatch):
+    import json
+    from scripts import m2_b2_audit as audit
+    from src.m2 import runner
+    from tests.m2_bbl.test_group_a import _write_paper_corpus
+    monkeypatch.setattr(runner, "VersionExecutor", lambda seconds: lambda version, func, args: func(*args))
+    corpus = tmp_path / "corpus"
+    _write_paper_corpus(corpus, "2508.10001", {1: {
+        "main.tex": "\\documentclass{article}\\begin{document}Text \\cite{} and \\cite{a}."
+                    "\\bibliography{refs}\\end{document}", "refs.bib": BIB}})
+    attempt = json.loads(runner.encoded(runner.run(corpus, tmp_path / "output", tolerant=True)))
+    assert attempt["statuses"] == {"success": 1}
+    result = audit.audit_attempt(attempt, runner.selection(corpus), runner,
+                                 expected_parser_commit=attempt["provenance"]["git_commit"])
+    assert result["verified"]
